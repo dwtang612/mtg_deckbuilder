@@ -32,7 +32,31 @@
   .colors button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
   main { display: grid; grid-template-columns: 1fr 340px; min-height: calc(100vh - 160px); }
   #results { padding: 16px 20px; }
-  #summary { color: var(--muted); margin-bottom: 12px; }
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+         margin-bottom: 12px; }
+  #summary { color: var(--muted); }
+  .views { display: flex; flex-shrink: 0; border: 1px solid var(--line); border-radius: 6px;
+           overflow: hidden; }
+  .views button { background: var(--panel); color: var(--muted); border: 0; padding: 5px 12px;
+                  font-size: 12px; font-weight: 600; cursor: pointer; }
+  .views button + button { border-left: 1px solid var(--line); }
+  .views button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+  #grid.list { display: block; }
+  .row, .head { display: grid; grid-template-columns: minmax(150px, 2fr) minmax(70px, 1fr)
+                minmax(140px, 2.4fr) 44px 64px 56px 78px; gap: 10px; align-items: baseline;
+                padding: 7px 10px; }
+  .head { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .03em;
+          border-bottom: 1px solid var(--line); }
+  .row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line);
+         color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .row:hover, .row:focus-visible { background: var(--panel); }
+  .row .name { font-weight: 600; }
+  .row .cost, .row .type { color: var(--muted); overflow: hidden; text-overflow: ellipsis;
+                           white-space: nowrap; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .row .set { color: var(--muted); white-space: nowrap; }
+  @media (max-width: 820px) { .row, .head { grid-template-columns: 1fr 64px 56px 78px; }
+    .row .cost, .row .type, .row .mv, .head .cost, .head .type, .head .mv { display: none; } }
   #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   .card { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: inherit;
           content-visibility: auto; contain-intrinsic-size: auto 150px auto 235px; }
@@ -103,7 +127,13 @@
 
 <main>
   <section id="results" aria-live="polite">
-    <div id="summary"></div>
+    <div class="bar">
+      <div id="summary"></div>
+      <div class="views" role="group" aria-label="View">
+        <button type="button" data-view="tiles" aria-pressed="true">Tiles</button>
+        <button type="button" data-view="list" aria-pressed="false">List</button>
+      </div>
+    </div>
     <div id="grid"></div>
     <button id="more" class="primary" hidden>Load more</button>
   </section>
@@ -120,6 +150,8 @@ const colorButtons = [...document.querySelectorAll("#colors button")];
 const PAGE = 60;
 let offset = 0, cards = [], identityActive = false, timer;
 let inFlight = null;  // AbortController of the search still running, if any
+const viewButtons = [...document.querySelectorAll(".views button")];
+let view = localStorage.getItem("card_browser_view") === "list" ? "list" : "tiles";
 
 // Image windowing: only cards within ~2 screens of the viewport hold a decoded image.
 // Without this, every thumbnail ever loaded stays in memory as you page through results.
@@ -156,7 +188,9 @@ async function load(reset) {
   summary.textContent = "Searching...";
   let data;
   try {
-    const res = await fetch("/api/cards?" + params(), { signal: mine.signal });
+    // Tiles show one card each; the list shows every printing (reprints are their own rows).
+    const url = view === "list" ? "/api/cards/printings?" : "/api/cards?";
+    const res = await fetch(url + params(), { signal: mine.signal });
     if (!res.ok) { summary.textContent = "Error: " + (await res.text()); return; }
     data = await res.json();
   } catch (e) {
@@ -165,22 +199,58 @@ async function load(reset) {
   } finally {
     if (inFlight === mine) inFlight = null;
   }
-  if (reset) { cards = []; imageWindow.disconnect(); grid.innerHTML = ""; }
-  cards.push(...data.cards);
-  grid.insertAdjacentHTML("beforeend", data.cards.map((c, i) => `
-    <button class="card" data-i="${offset + i}" title="${esc(c.name)}">
+  if (reset) { cards = []; clearResults(); }
+  const rows = data.printings ?? data.cards;
+  cards.push(...rows);
+  render(rows, offset);
+  offset += rows.length;
+  const sortLabel = form.sort.options[form.sort.selectedIndex].text.toLowerCase();
+  const noun = data.printings ? ["printing matches", "printings match"] : ["card matches", "cards match"];
+  summary.textContent = `${data.total.toLocaleString()} ${noun[data.total === 1 ? 0 : 1]}, sorted by ${sortLabel}`;
+  more.hidden = offset >= data.total;
+}
+
+const price = c => c.price_usd != null ? "$" + c.price_usd.toFixed(2) : "";
+
+function clearResults() {
+  imageWindow.disconnect();
+  grid.innerHTML = view === "list" ? `
+    <div class="head"><span>Name</span><span class="cost">Cost</span><span class="type">Type</span>
+      <span class="mv num">MV</span><span class="num">Price</span><span class="num">Rank</span>
+      <span>Set</span></div>` : "";
+  grid.classList.toggle("list", view === "list");
+}
+
+// Appends cards (whose index in `cards` starts at `start`) in the current view.
+function render(list, start) {
+  if (view === "list") {
+    grid.insertAdjacentHTML("beforeend", list.map((c, i) => `
+      <button class="row" data-i="${start + i}">
+        <span class="name">${esc(c.name)}</span><span class="cost">${esc(c.mana_cost)}</span>
+        <span class="type">${esc(c.type_line)}</span><span class="mv num">${c.cmc}</span>
+        <span class="num">${price(c)}</span>
+        <span class="num">${c.edhrec_rank ? "#" + c.edhrec_rank : ""}</span>
+        <span class="set" title="${esc(c.set_name)}">${esc(c.set_code)} ${esc(c.collector_number)}</span>
+      </button>`).join(""));
+    return;
+  }
+  grid.insertAdjacentHTML("beforeend", list.map((c, i) => `
+    <button class="card" data-i="${start + i}" title="${esc(c.name)}">
       <img data-src="${esc(c.thumbs[0] || "")}" alt="${esc(c.name)}" decoding="async">
-      <div class="meta"><span>${c.price_usd != null ? "$" + c.price_usd.toFixed(2) : "no price"}</span>
+      <div class="meta"><span>${price(c) || "no price"}</span>
         <span>${c.edhrec_rank ? "#" + c.edhrec_rank : ""}</span></div>
     </button>`).join(""));
   grid.querySelectorAll("img[data-src]:not([data-watched])").forEach(img => {
     img.dataset.watched = "1";
     imageWindow.observe(img);
   });
-  offset += data.cards.length;
-  const sortLabel = form.sort.options[form.sort.selectedIndex].text.toLowerCase();
-  summary.textContent = `${data.total.toLocaleString()} ${data.total === 1 ? "card matches" : "cards match"}, sorted by ${sortLabel}`;
-  more.hidden = offset >= data.total;
+}
+
+function setView(next) {
+  view = next;
+  localStorage.setItem("card_browser_view", view);
+  viewButtons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+  load(true);  // tiles list cards, the list lists printings: a different search
 }
 
 function show(c) {
@@ -190,6 +260,7 @@ function show(c) {
     <div class="type">${esc(c.type_line)}</div>
     <div class="oracle">${esc(c.oracle_text) || "<i>no rules text</i>"}</div>
     <dl>
+      ${c.set_code ? `<dt>Printing</dt><dd>${esc(c.set_name)} (${esc(c.set_code)} ${esc(c.collector_number)})${c.rarity ? ", " + esc(c.rarity) : ""}${c.released_at ? ", " + esc(c.released_at) : ""}</dd>` : ""}
       <dt>Layout</dt><dd>${esc(c.layout)}</dd>
       <dt>Mana value</dt><dd>${c.cmc}</dd>
       <dt>Identity</dt><dd>${esc(c.color_identity.join("") || "colorless")}</dd>
@@ -203,7 +274,7 @@ function show(c) {
 }
 
 grid.addEventListener("click", e => {
-  const b = e.target.closest(".card");
+  const b = e.target.closest(".card, .row");
   if (b) show(cards[+b.dataset.i]);
 });
 form.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => load(true), 250); });
@@ -214,6 +285,8 @@ colorButtons.forEach(b => b.addEventListener("click", () => {
   load(true);
 }));
 more.addEventListener("click", () => load(false));
+viewButtons.forEach(b => b.addEventListener("click", () => { if (b.dataset.view !== view) setView(b.dataset.view); }));
+viewButtons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
 
 fetch("/api/cards/stats").then(r => r.json()).then(s => {
   document.getElementById("stats").textContent =

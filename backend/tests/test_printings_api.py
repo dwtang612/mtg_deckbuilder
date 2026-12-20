@@ -87,3 +87,59 @@ def test_printing_routes_share_the_free_rate_limit(client, monkeypatch):
         client.get(f"/api/cards/{SOL_RING['oracle_id']}/printings").status_code,
     ]
     assert codes == [200, 200, 200, 429]
+
+
+# ---- /api/cards/printings: the card browser's list of every printing -----------------
+
+
+def _codes(body):
+    return [(p["set_code"], p["collector_number"]) for p in body["printings"]]
+
+
+def test_printings_list_shows_each_reprint_as_its_own_row(client):
+    body = client.get("/api/cards/printings", params={"q": "sol ring"}).json()
+    assert body["total"] == 3
+    assert _codes(body) == [("SLD", "1500"), ("CMM", "400"), ("C21", "263")]  # newest first
+    c21 = body["printings"][2]
+    assert c21["name"] == "Sol Ring" and c21["oracle_id"] == SOL_RING["oracle_id"]
+    assert c21["scryfall_id"] == C21["id"]
+    assert c21["set_name"] and c21["released_at"] == "2021-04-23"
+    assert c21["price_usd"] == 1.49 and c21["prices"]["usd"] == 1.49
+    # card fields the detail panel needs come along with each printing
+    assert {"oracle_text", "legal_in", "type_line", "images", "thumbs"} <= c21.keys()
+
+
+def test_printings_list_covers_every_card_with_printings(client):
+    body = client.get("/api/cards/printings").json()
+    assert body["total"] == 4  # Fire // Ice has no printing, so no row
+    assert {p["name"] for p in body["printings"]} == {
+        "Sol Ring",
+        "Delver of Secrets // Insectile Aberration",
+    }
+
+
+def test_a_printings_price_is_its_cheapest_finish(client):
+    star = client.get("/api/cards/printings", params={"q": "delver"}).json()["printings"][0]
+    assert star["price_usd"] == 2.10  # only a foil price exists
+
+
+def test_max_price_and_price_sort_use_each_printings_own_price(client):
+    cheap = client.get("/api/cards/printings", params={"max_price": 1}).json()
+    assert _codes(cheap) == [("CMM", "400")]  # unpriced SLD is not "under $1"
+    by_price = client.get("/api/cards/printings", params={"sort": "price_asc"}).json()
+    assert _codes(by_price) == [("CMM", "400"), ("C21", "263"), ("ISD", "51★"), ("SLD", "1500")]
+
+
+def test_printings_pages_never_repeat_or_skip(client):
+    seen = []
+    for offset in range(4):
+        page = client.get("/api/cards/printings", params={"limit": 1, "offset": offset}).json()
+        seen += _codes(page)
+    assert len(seen) == len(set(seen)) == 4
+
+
+def test_printings_list_rejects_bad_input_without_echoing_it(client):
+    resp = client.get("/api/cards/printings", params={"sort": "<script>"})
+    assert resp.status_code == 422 and "<script>" not in resp.text
+    assert client.get("/api/cards/printings", params={"format": "nope"}).status_code == 422
+    assert client.get("/api/cards/printings", params={"limit": 500}).status_code == 422
