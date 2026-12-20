@@ -675,9 +675,19 @@ The API runs as one container on Cloud Run in `us-east4` (Virginia, next to Supa
 - **Least privilege.** The runtime account can read its one secret, nothing else. The
   deployer can push to the one registry, update the one service, and run it as the runtime
   account; it cannot read the secret or change permissions.
+- **Tests on every pull request** (`.github/workflows/tests.yml`), as four jobs that run
+  side by side: `lint` (ruff), `unit_tests` (every test that needs no database,
+  `pytest -m "not db and not live"`), `db_tests` (the rest, against a throwaway Postgres 17,
+  `pytest -m db`, with `TEST_DB_REQUIRED=1` so a missing database fails instead of skipping)
+  and `terraform` (`fmt` and `validate`). `conftest.py` marks a test `db` automatically when
+  it uses the test database, so no list needs keeping up to date. No secrets, so fork pull
+  requests run it safely. A branch ruleset on `main` makes all four checks required:
+  changes reach `main` only through a pull request whose checks passed, and force-pushes
+  and deleting `main` are blocked. Every test runs every time (about 15 seconds), rather
+  than guessing which tests a change could affect.
 - **Keyless deploys** (`.github/workflows/deploy_api.yml`): on a push to `main` that
-  touches the API (or by hand), a test job (ruff, then pytest against a throwaway Postgres
-  17) gates a deploy job that logs in to Google with GitHub's short-lived OIDC token
+  touches the API (or by hand), the same `tests.yml` (reused, not copied) gates a deploy
+  job that logs in to Google with GitHub's short-lived OIDC token
   (Workload Identity Federation), builds, pushes, deploys by image digest, and fails unless
   `/health` answers 200. Google accepts the token only from this repository, matched by its
   numeric ID, and only from `refs/heads/main`. No Google key exists anywhere. Actions are
@@ -791,7 +801,7 @@ errors never echo input; a test drives every tool through an in-process MCP clie
 ├── frontend/                # Next.js (TS + Tailwind)
 ├── Dockerfile               # the API image for Cloud Run
 ├── infra/                   # Terraform: Cloud Run, registry, secret, keyless deploys, budget
-└── .github/workflows/       # sync_scryfall.yml (daily data), deploy_api.yml (test + deploy)
+└── .github/workflows/       # tests.yml (every PR), deploy_api.yml, sync_scryfall.yml (daily data)
 ```
 
 ## Conventions
@@ -830,6 +840,7 @@ uv run --project backend uvicorn app.main:app --app-dir backend --port 8010 --re
 #      put your own Anthropic key in the X-Provider-Key header (it is never stored)
 
 cd backend && uv run pytest      # DB tests use <db>_test next to DATABASE_URL; skipped if DB is down
+cd backend && uv run pytest -m "not db and not live"   # only the tests that need no database
 cd backend && uv run pytest --live   # also checks the real ingested DB (read-only); after ingests
 cd backend && uv run pytest --live --cov=app --cov-report=term-missing   # 99% on 2026-12-15
 cd backend && uv run ruff check . ../scripts && uv run ruff format . ../scripts

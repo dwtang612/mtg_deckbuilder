@@ -1,4 +1,4 @@
-# Deploy the API to Google Cloud Run on every merge to main that changes it: test, build the
+# Deploy the API to Google Cloud Run on every merge to main that changes it: test (tests.yml), build the
 # container, push it, roll it out, check /health. Logs in to Google with GitHub's short-lived
 # OIDC token (Workload Identity Federation): no key or password is stored anywhere.
 # Setup: docs/architecture.md, "Deployment".
@@ -29,45 +29,7 @@ env:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: mtg
-          POSTGRES_PASSWORD: mtg
-          POSTGRES_DB: mtg_deckbuilder
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U mtg -d mtg_deckbuilder"
-          --health-interval 5s --health-timeout 3s --health-retries 10
-    env:
-      # A throwaway database in this job only; the tests build <db>_test next to it.
-      DATABASE_URL: postgresql://mtg:mtg@localhost:5432/mtg_deckbuilder
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-        with:
-          enable-cache: true
-
-      - name: Install
-        run: uv sync --project backend --frozen
-
-      - name: Lint
-        working-directory: backend
-        run: |
-          uv run ruff check . ../scripts
-          uv run ruff format --check . ../scripts
-
-      - name: Test
-        working-directory: backend
-        # -rs lists skips; a database test that skips here means the service is broken.
-        run: uv run pytest -q -rs
+    uses: ./.github/workflows/tests.yml # the same lint and tests every pull request runs
 
   deploy:
     needs: test
@@ -119,7 +81,7 @@ jobs:
       - name: Check the new revision is healthy
         run: |
           url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
-          for attempt in 1 2 3 4 5 6; do
+          for _ in 1 2 3 4 5 6; do
             if curl --fail --silent --show-error --max-time 20 "$url/health"; then
               echo
               echo "Deployed: $url"
