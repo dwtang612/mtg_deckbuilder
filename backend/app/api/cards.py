@@ -1,4 +1,8 @@
-"""Read-only card browsing for the dev page: plain SQL filters (no ranking by text)."""
+"""Read-only card browsing for the dev page: plain SQL filters (no ranking by text).
+
+`/api/cards` lists cards (one row per Oracle card); `/api/cards/printings` lists every paper
+printing of the matching cards, with the same filters, so reprints show as separate rows.
+"""
 
 from __future__ import annotations
 
@@ -25,32 +29,52 @@ SORTS = {
     "cmc_desc": "cmc DESC, edhrec_rank ASC NULLS LAST, oracle_id",
 }
 
+# The same sort keys for printings: card order first, then newest printing first.
+# The price of a printing is its cheapest finish (as for cards); LEAST skips NULL prices.
+PRINTING_PRICE = "LEAST(p.usd, p.usd_foil, p.usd_etched)"
+_NEWEST = "p.released_at DESC NULLS LAST, p.set_code, p.collector_number, p.scryfall_id"
+PRINTING_SORTS = {
+    "popular": f"c.edhrec_rank ASC NULLS LAST, c.name, c.oracle_id, {_NEWEST}",
+    "name": f"c.name ASC, c.oracle_id, {_NEWEST}",
+    "price_asc": f"{PRINTING_PRICE} ASC NULLS LAST, c.edhrec_rank ASC NULLS LAST, {_NEWEST}",
+    "price_desc": f"{PRINTING_PRICE} DESC NULLS LAST, c.edhrec_rank ASC NULLS LAST, {_NEWEST}",
+    "cmc_asc": f"c.cmc ASC, c.edhrec_rank ASC NULLS LAST, c.oracle_id, {_NEWEST}",
+    "cmc_desc": f"c.cmc DESC, c.edhrec_rank ASC NULLS LAST, c.oracle_id, {_NEWEST}",
+}
+
 FORMATS = {
     "standard", "pioneer", "modern", "legacy", "vintage", "commander",
     "pauper", "historic", "brawl", "oathbreaker", "timeless", "premodern",
 }  # fmt: skip
 
 
-@router.get("")
-def list_cards(
-    q: Annotated[str | None, Query(max_length=100, description="name contains")] = None,
-    text: Annotated[str | None, Query(max_length=100, description="oracle text contains")] = None,
-    fmt: Annotated[str | None, Query(alias="format")] = None,
-    identity: Annotated[
-        str | None, Query(max_length=5, description="commander color identity, e.g. UB")
-    ] = None,
-    type_line: Annotated[str | None, Query(alias="type", max_length=50)] = None,
-    max_cmc: Annotated[float | None, Query(ge=0, le=20)] = None,
-    max_price: Annotated[float | None, Query(ge=0)] = None,
-    limit: Annotated[int, Query(ge=1, le=120)] = 60,
-    offset: Annotated[int, Query(ge=0)] = 0,
-    sort: Annotated[str, Query(description=", ".join(SORTS))] = "popular",
-) -> dict[str, Any]:
-    if sort not in SORTS:
-        raise HTTPException(422, f"Unknown sort; use one of: {', '.join(SORTS)}.")
-    where: list[str] = []
-    params: dict[str, Any] = {"limit": limit, "offset": offset}
+Q = Annotated[str | None, Query(max_length=100, description="name contains")]
+TEXT = Annotated[str | None, Query(max_length=100, description="oracle text contains")]
+FMT = Annotated[str | None, Query(alias="format")]
+IDENTITY = Annotated[
+    str | None, Query(max_length=5, description="commander color identity, e.g. UB")
+]
+TYPE = Annotated[str | None, Query(alias="type", max_length=50)]
+MAX_CMC = Annotated[float | None, Query(ge=0, le=20)]
+MAX_PRICE = Annotated[float | None, Query(ge=0)]
+LIMIT = Annotated[int, Query(ge=1, le=120)]
+OFFSET = Annotated[int, Query(ge=0)]
+SORT = Annotated[str, Query(description=", ".join(SORTS))]
 
+
+def _filters(
+    q: str | None,
+    text: str | None,
+    fmt: str | None,
+    identity: str | None,
+    type_line: str | None,
+    max_cmc: float | None,
+    max_price: float | None,
+    price_column: str,
+) -> tuple[list[str], dict[str, Any]]:
+    """WHERE fragments (fixed text only) and their bound values, shared by both listings."""
+    where: list[str] = []
+    params: dict[str, Any] = {}
     if q:
         where.append(
             r"(name ILIKE %(q)s ESCAPE '\' OR EXISTS "
@@ -79,9 +103,30 @@ def list_cards(
         where.append("cmc <= %(max_cmc)s")
         params["max_cmc"] = Decimal(str(max_cmc))
     if max_price is not None:
-        where.append("prices_usd <= %(max_price)s")
+        where.append(f"{price_column} <= %(max_price)s")  # price_column: a constant above
         params["max_price"] = Decimal(str(max_price))
+    return where, params
 
+
+@router.get("")
+def list_cards(
+    q: Q = None,
+    text: TEXT = None,
+    fmt: FMT = None,
+    identity: IDENTITY = None,
+    type_line: TYPE = None,
+    max_cmc: MAX_CMC = None,
+    max_price: MAX_PRICE = None,
+    limit: LIMIT = 60,
+    offset: OFFSET = 0,
+    sort: SORT = "popular",
+) -> dict[str, Any]:
+    if sort not in SORTS:
+        raise HTTPException(422, f"Unknown sort; use one of: {', '.join(SORTS)}.")
+    where, params = _filters(
+        q, text, fmt, identity, type_line, max_cmc, max_price, price_column="prices_usd"
+    )
+    params |= {"limit": limit, "offset": offset}
     where_sql = ("WHERE " + " AND ".join(where)) if where else ""
     sql = f"""
         SELECT oracle_id::text, name, layout, mana_cost, cmc, type_line, oracle_text,
@@ -98,6 +143,49 @@ def list_cards(
 
     total = rows[0]["total"] if rows else 0
     return {"total": total, "cards": [_shape(r) for r in rows]}
+
+
+@router.get("/printings")
+def list_printings(
+    q: Q = None,
+    text: TEXT = None,
+    fmt: FMT = None,
+    identity: IDENTITY = None,
+    type_line: TYPE = None,
+    max_cmc: MAX_CMC = None,
+    max_price: MAX_PRICE = None,
+    limit: LIMIT = 60,
+    offset: OFFSET = 0,
+    sort: SORT = "popular",
+) -> dict[str, Any]:
+    """Every paper printing of the matching cards: reprints are separate rows, each with its
+    set, collector number, rarity and own price (its cheapest finish). Card filters apply to
+    the card; `max_price` applies to the printing."""
+    if sort not in PRINTING_SORTS:
+        raise HTTPException(422, f"Unknown sort; use one of: {', '.join(PRINTING_SORTS)}.")
+    where, params = _filters(
+        q, text, fmt, identity, type_line, max_cmc, max_price, price_column=PRINTING_PRICE
+    )
+    params |= {"limit": limit, "offset": offset}
+    where_sql = ("WHERE " + " AND ".join(where)) if where else ""
+    sql = f"""
+        SELECT c.oracle_id::text, c.name, c.layout, c.mana_cost, c.cmc, c.type_line,
+               c.oracle_text, c.color_identity, c.legalities, c.game_changer, c.edhrec_rank,
+               {PRINTING_PRICE} AS prices_usd, c.scryfall_uri,
+               COALESCE(p.image_uris, c.image_uris) AS image_uris,
+               p.scryfall_id::text, p.set_code, p.set_name, p.collector_number, p.rarity,
+               p.released_at, p.usd, p.usd_foil, p.usd_etched,
+               count(*) OVER () AS total
+        FROM printings p JOIN cards c USING (oracle_id) {where_sql}
+        ORDER BY {PRINTING_SORTS[sort]}
+        LIMIT %(limit)s OFFSET %(offset)s
+    """  # where_sql is built only from fixed fragments; values are bound parameters
+
+    with get_pool().connection() as conn:
+        rows = conn.execute(sql, params).fetchall()
+
+    total = rows[0]["total"] if rows else 0
+    return {"total": total, "printings": [_shape_printing(r) for r in rows]}
 
 
 @router.get("/stats")
@@ -133,4 +221,22 @@ def _shape(r: dict[str, Any]) -> dict[str, Any]:
         "thumbs": [f.get("small") or f.get("normal") for f in faces if f],
         "images": [f.get("normal") or f.get("small") for f in faces if f],
         "scryfall_uri": r["scryfall_uri"],
+    }
+
+
+def _price(value: Any) -> float | None:
+    return float(value) if value is not None else None
+
+
+def _shape_printing(r: dict[str, Any]) -> dict[str, Any]:
+    """A card row (same fields as /api/cards, with this printing's price and images) plus
+    the printing's own details."""
+    return _shape(r) | {
+        "scryfall_id": r["scryfall_id"],
+        "set_code": r["set_code"].upper(),
+        "set_name": r["set_name"],
+        "collector_number": r["collector_number"],
+        "rarity": r["rarity"],
+        "released_at": r["released_at"].isoformat() if r["released_at"] else None,
+        "prices": {k: _price(r[k]) for k in ("usd", "usd_foil", "usd_etched")},
     }
