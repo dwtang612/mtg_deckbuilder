@@ -12,9 +12,11 @@ from app.main import app
 from tests.scryfall_samples import DELVER, FIRE_ICE, REVERSIBLE, SOL_RING, printing
 
 C21 = printing(SOL_RING, "c21", "263", released_at="2021-04-23", prices={"usd": "1.49"})
-CMM = printing(SOL_RING, "cmm", "400", released_at="2023-08-04", prices={"usd": "0.89"})
+CMM = printing(
+    SOL_RING, "cmm", "400", released_at="2023-08-04", prices={"usd": "0.89"}, rarity="rare"
+)
 SLD = printing(REVERSIBLE, "sld", "1500", released_at="2024-02-01", finishes=["foil"])
-STAR = printing(DELVER, "isd", "51★", lang="ja", prices={"usd_foil": "2.10"})
+STAR = printing(DELVER, "isd", "51★", lang="ja", prices={"usd_foil": "2.10"}, rarity="common")
 
 
 @pytest.fixture
@@ -143,3 +145,36 @@ def test_printings_list_rejects_bad_input_without_echoing_it(client):
     assert resp.status_code == 422 and "<script>" not in resp.text
     assert client.get("/api/cards/printings", params={"format": "nope"}).status_code == 422
     assert client.get("/api/cards/printings", params={"limit": 500}).status_code == 422
+
+
+def test_rarity_filters_printings_by_their_own_rarity(client):
+    rare = client.get("/api/cards/printings", params={"rarity": "rare"}).json()
+    assert _codes(rare) == [("CMM", "400")] and rare["printings"][0]["rarity"] == "rare"
+    common = client.get("/api/cards/printings", params={"rarity": "common"}).json()
+    assert _codes(common) == [("ISD", "51★")]
+
+
+def test_rarity_filters_cards_by_any_of_their_printings(client):
+    def names(rarity):
+        body = client.get("/api/cards", params={"rarity": rarity}).json()
+        return [c["name"] for c in body["cards"]]
+
+    assert names("rare") == ["Sol Ring"]  # one row, though it has three printings
+    assert names("uncommon") == ["Sol Ring"]
+    assert names("common") == ["Delver of Secrets // Insectile Aberration"]
+    assert names("mythic") == []  # Fire // Ice has no printing at all
+
+
+def test_unknown_rarity_is_422_without_echoing_it(client):
+    for route in ("/api/cards", "/api/cards/printings"):
+        resp = client.get(route, params={"rarity": "<script>"})
+        assert resp.status_code == 422 and "<script>" not in resp.text
+
+
+@pytest.mark.parametrize(
+    ("limit", "offset", "rows"),
+    [(2, 0, 2), (10, 0, 4), (2, 2, 2), (3, 2, 2), (2, 10, 0)],  # full, short, last, past end
+)
+def test_total_is_right_whether_or_not_the_page_is_full(client, limit, offset, rows):
+    body = client.get("/api/cards/printings", params={"limit": limit, "offset": offset}).json()
+    assert (body["total"], len(body["printings"])) == (4, rows)

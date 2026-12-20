@@ -60,6 +60,8 @@ MAX_PRICE = Annotated[float | None, Query(ge=0)]
 LIMIT = Annotated[int, Query(ge=1, le=120)]
 OFFSET = Annotated[int, Query(ge=0)]
 SORT = Annotated[str, Query(description=", ".join(SORTS))]
+RARITY = Annotated[str | None, Query(description="common, uncommon, rare, mythic or special")]
+RARITIES = ("common", "uncommon", "rare", "mythic", "special")
 
 
 def _filters(
@@ -70,7 +72,9 @@ def _filters(
     type_line: str | None,
     max_cmc: float | None,
     max_price: float | None,
+    rarity: str | None,
     price_column: str,
+    rarity_sql: str,
 ) -> tuple[list[str], dict[str, Any]]:
     """WHERE fragments (fixed text only) and their bound values, shared by both listings."""
     where: list[str] = []
@@ -105,6 +109,11 @@ def _filters(
     if max_price is not None:
         where.append(f"{price_column} <= %(max_price)s")  # price_column: a constant above
         params["max_price"] = Decimal(str(max_price))
+    if rarity:
+        if rarity not in RARITIES:
+            raise HTTPException(422, f"Unknown rarity; use one of: {', '.join(RARITIES)}.")
+        where.append(rarity_sql)  # rarity_sql: a constant from the route
+        params["rarity"] = rarity
     return where, params
 
 
@@ -117,6 +126,7 @@ def list_cards(
     type_line: TYPE = None,
     max_cmc: MAX_CMC = None,
     max_price: MAX_PRICE = None,
+    rarity: RARITY = None,
     limit: LIMIT = 60,
     offset: OFFSET = 0,
     sort: SORT = "popular",
@@ -124,24 +134,34 @@ def list_cards(
     if sort not in SORTS:
         raise HTTPException(422, f"Unknown sort; use one of: {', '.join(SORTS)}.")
     where, params = _filters(
-        q, text, fmt, identity, type_line, max_cmc, max_price, price_column="prices_usd"
-    )
+        q, text, fmt, identity, type_line, max_cmc, max_price, rarity,
+        price_column="prices_usd",
+        # a card matches if any of its printings has that rarity
+        rarity_sql="EXISTS (SELECT 1 FROM printings pr"
+        " WHERE pr.oracle_id = cards.oracle_id AND pr.rarity = %(rarity)s)",
+    )  # fmt: skip
     params |= {"limit": limit, "offset": offset}
     where_sql = ("WHERE " + " AND ".join(where)) if where else ""
-    sql = f"""
+    # Speed: pick the page's ids from narrow rows first, then read full details for those
+    # rows only, and count separately. Counting with a window function over the full rows
+    # made Postgres write every matching row to disk on each request (seconds on Supabase).
+    count_sql = f"SELECT count(*) AS total FROM cards {where_sql}"
+    page_sql = f"""
+        WITH page AS (
+            SELECT oracle_id FROM cards {where_sql}
+            ORDER BY {SORTS[sort]}
+            LIMIT %(limit)s OFFSET %(offset)s
+        )
         SELECT oracle_id::text, name, layout, mana_cost, cmc, type_line, oracle_text,
                color_identity, legalities, game_changer, edhrec_rank, prices_usd,
-               image_uris, scryfall_uri,
-               count(*) OVER () AS total
-        FROM cards {where_sql}
+               image_uris, scryfall_uri
+        FROM page JOIN cards USING (oracle_id)
         ORDER BY {SORTS[sort]}
-        LIMIT %(limit)s OFFSET %(offset)s
     """  # where_sql is built only from fixed fragments; values are bound parameters
 
     with get_pool().connection() as conn:
-        rows = conn.execute(sql, params).fetchall()
-
-    total = rows[0]["total"] if rows else 0
+        rows = conn.execute(page_sql, params).fetchall()
+        total = _total(conn, count_sql, params, offset, len(rows), limit)
     return {"total": total, "cards": [_shape(r) for r in rows]}
 
 
@@ -154,6 +174,7 @@ def list_printings(
     type_line: TYPE = None,
     max_cmc: MAX_CMC = None,
     max_price: MAX_PRICE = None,
+    rarity: RARITY = None,
     limit: LIMIT = 60,
     offset: OFFSET = 0,
     sort: SORT = "popular",
@@ -164,28 +185,44 @@ def list_printings(
     if sort not in PRINTING_SORTS:
         raise HTTPException(422, f"Unknown sort; use one of: {', '.join(PRINTING_SORTS)}.")
     where, params = _filters(
-        q, text, fmt, identity, type_line, max_cmc, max_price, price_column=PRINTING_PRICE
-    )
+        q, text, fmt, identity, type_line, max_cmc, max_price, rarity,
+        price_column=PRINTING_PRICE, rarity_sql="p.rarity = %(rarity)s",
+    )  # fmt: skip
     params |= {"limit": limit, "offset": offset}
     where_sql = ("WHERE " + " AND ".join(where)) if where else ""
-    sql = f"""
+    # Same shape as list_cards: narrow page of ids, then details for those rows only.
+    joined = f"FROM printings p JOIN cards c USING (oracle_id) {where_sql}"
+    count_sql = f"SELECT count(*) AS total {joined}"
+    page_sql = f"""
+        WITH page AS (
+            SELECT p.scryfall_id {joined}
+            ORDER BY {PRINTING_SORTS[sort]}
+            LIMIT %(limit)s OFFSET %(offset)s
+        )
         SELECT c.oracle_id::text, c.name, c.layout, c.mana_cost, c.cmc, c.type_line,
                c.oracle_text, c.color_identity, c.legalities, c.game_changer, c.edhrec_rank,
                {PRINTING_PRICE} AS prices_usd, c.scryfall_uri,
                COALESCE(p.image_uris, c.image_uris) AS image_uris,
                p.scryfall_id::text, p.set_code, p.set_name, p.collector_number, p.rarity,
-               p.released_at, p.usd, p.usd_foil, p.usd_etched,
-               count(*) OVER () AS total
-        FROM printings p JOIN cards c USING (oracle_id) {where_sql}
+               p.released_at, p.usd, p.usd_foil, p.usd_etched
+        FROM page JOIN printings p USING (scryfall_id) JOIN cards c USING (oracle_id)
         ORDER BY {PRINTING_SORTS[sort]}
-        LIMIT %(limit)s OFFSET %(offset)s
     """  # where_sql is built only from fixed fragments; values are bound parameters
 
     with get_pool().connection() as conn:
-        rows = conn.execute(sql, params).fetchall()
-
-    total = rows[0]["total"] if rows else 0
+        rows = conn.execute(page_sql, params).fetchall()
+        total = _total(conn, count_sql, params, offset, len(rows), limit)
     return {"total": total, "printings": [_shape_printing(r) for r in rows]}
+
+
+def _total(
+    conn: Any, count_sql: str, params: dict[str, Any], offset: int, got: int, limit: int
+) -> int:
+    """How many rows match. A short page already tells us (unless it is empty past the
+    end), which saves the count query on small result sets."""
+    if 0 < got < limit or (got == 0 and offset == 0):
+        return offset + got
+    return conn.execute(count_sql, params).fetchone()["total"]
 
 
 @router.get("/stats")

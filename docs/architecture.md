@@ -273,8 +273,8 @@ Request flow for `/deck/suggest`:
 | `POST /deck/validate` | none | free | parse, resolve, validate; returns cards, issues, parse errors, stats |
 | `POST /deck/analyze` | `X-Provider-Key` | ai | the above, then a Claude audit (simple tier), cached |
 | `POST /deck/suggest` | `X-Provider-Key` | ai | audit (cached or fresh), then the upgrade agent (deckbuilding tier), then validator re-checks |
-| `GET /api/cards` | none | free | dev card browser listing (replaced in Phase 5) |
-| `GET /api/cards/printings` | none | free | dev card browser list view: every paper printing of the matching cards (same filters and sorts; price and `max_price` are the printing's cheapest finish), with set, number and rarity |
+| `GET /api/cards` | none | free | dev card browser listing (replaced in Phase 5); `rarity=` keeps cards with any printing of that rarity |
+| `GET /api/cards/printings` | none | free | dev card browser list view: every paper printing of the matching cards (same filters and sorts; price, `max_price` and `rarity` are the printing's own), with set, number and rarity |
 | `GET /api/printings?set=C21&number=263` | none | free | one printing by its code (set case-insensitive); 404 if none |
 | `GET /api/cards/{oracle_id}/printings` | none | free | every paper printing of a card, newest first; 404 for an unknown card |
 | `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID and email; 401 without a valid token, 503 if sign-in is not configured |
@@ -284,6 +284,13 @@ Request flow for `/deck/suggest`:
 | `GET /api/inventory/cards/{oracle_id}` | sign-in | free | every copy you own of one card, across printings |
 | `DELETE /api/inventory?confirm=everything` | sign-in | free | delete your whole collection |
 | `DELETE /api/me?confirm=delete-my-account` | sign-in | free | delete your account: collection and Supabase user; `account_deleted` is false locally, where there is no Supabase user table |
+
+Listing speed (both `/api/cards` routes): pick the page's ids from narrow rows, then read
+full details for those rows only, and count in a separate query (skipped when a short page
+already gives the total). A window `count(*) OVER ()` over the full rows made Postgres write
+every matching row to temporary disk on each request: 420 MB per page of printings, 5 to 17 s
+on Supabase's free server (measured 2026-12-19). Responses over 1 KB are gzipped
+(`GZipMiddleware`); no response carries a secret, so compression cannot leak one.
 
 Body for both deck routes: `{"decklist": "...", "format": "commander"}` (max 250 lines,
 20,000 characters). An AI route runs cheapest first: HTTPS check, rate limit, size limits,
@@ -861,7 +868,7 @@ Test suites (`backend/tests/`):
 | `test_decklist_parser.py` | every decklist format, sections, errors | nothing |
 | `test_validator.py` | name resolution and every format rule, hand-built cards | nothing |
 | `test_ingest_db.py` | upsert, errata detection, pruning, price pass, printings sync (resync, prune guard, renumbering, cascade), owned printings kept, copies moved to reissued printings | test DB |
-| `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price and filter, paging), 404s, 422s, rate limit | test DB |
+| `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price, rarity and filters, paging, totals), 404s, 422s, rate limit | test DB |
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account`; other roles cannot; the function's `search_path` is pinned; deleting removes only that user and their sessions | test DB |

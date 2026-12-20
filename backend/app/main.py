@@ -19,6 +19,7 @@ from pathlib import Path
 import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from psycopg_pool import PoolTimeout
 
@@ -85,6 +86,9 @@ app.include_router(deck.router)
 app.include_router(printings.router)
 app.include_router(account.router)
 app.include_router(inventory.router)
+# Compress JSON over 1 KB (a 60-card page is about 48 KB, a sixth of that gzipped). No
+# response carries a secret (keys and tokens are never echoed), so compression cannot leak one.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 @app.middleware("http")
