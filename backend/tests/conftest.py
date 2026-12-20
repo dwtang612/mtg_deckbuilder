@@ -28,6 +28,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    # Any test that needs the test database (directly or through another fixture) is marked
+    # `db`, so CI can run the database-free tests and the database tests as separate jobs:
+    # pytest -m "not db and not live", pytest -m db.
+    for item in items:
+        if "db_url" in getattr(item, "fixturenames", ()):
+            item.add_marker(pytest.mark.db)
     if config.getoption("--live"):
         return
     skip = pytest.mark.skip(reason="live data test; run with --live")
@@ -69,9 +75,12 @@ def _test_db_url() -> str | None:
 
 @pytest.fixture(scope="session")
 def db_url() -> str:
+    # TEST_DB_REQUIRED=1 (CI's database job): no database is a failure, never a skip, so a
+    # broken database service can never pass as "0 failed".
+    unavailable = pytest.fail if os.getenv("TEST_DB_REQUIRED") == "1" else pytest.skip
     url = _test_db_url()
     if url is None:
-        pytest.skip("DATABASE_URL / TEST_DATABASE_URL not set")
+        unavailable("DATABASE_URL / TEST_DATABASE_URL not set")
     head, _, rest = url.rpartition("/")
     dbname = rest.partition("?")[0]
     admin_url = f"{head}/postgres"
@@ -83,7 +92,7 @@ def db_url() -> str:
             if not exists:
                 admin.execute(f'CREATE DATABASE "{dbname}"')
     except psycopg.OperationalError as exc:
-        pytest.skip(f"Postgres not reachable ({exc.__class__.__name__}); run docker compose up -d")
+        unavailable(f"Postgres not reachable ({exc.__class__.__name__}); run docker compose up -d")
     with psycopg.connect(url, autocommit=True) as conn:
         conn.execute(SCHEMA_SQL)
     return url

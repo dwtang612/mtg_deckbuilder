@@ -1,6 +1,7 @@
-# Lint and the full test suite against a throwaway Postgres 17. Runs on every pull request
-# (a branch ruleset makes it a required check, so nothing merges red) and is reused by
-# deploy_api.yml as the gate before every deploy. Needs no secrets: fork PRs run it safely.
+# Every pull request's checks, as four jobs that run side by side and show as four checks:
+# lint, unit_tests (no database), db_tests (throwaway Postgres 17), terraform. A branch
+# ruleset makes all four required, and deploy_api.yml reuses this file as the gate before
+# every deploy. Needs no secrets, so pull requests from forks run it safely.
 name: tests
 
 on:
@@ -16,7 +17,44 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --project backend --frozen
+      - name: Ruff lint
+        working-directory: backend
+        run: uv run ruff check . ../scripts
+      - name: Ruff format
+        working-directory: backend
+        run: uv run ruff format --check . ../scripts
+
+  unit_tests:
+    # Parser, validator, mapping, auth, limits, audit: everything that needs no database.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --project backend --frozen
+      - name: Unit tests
+        working-directory: backend
+        run: uv run pytest -q -rs -m "not db and not live"
+
+  db_tests:
+    # API routes, SQL, ingestion, privileges: everything that needs the test database.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -34,32 +72,33 @@ jobs:
     env:
       # A throwaway database in this job only; the tests build <db>_test next to it.
       DATABASE_URL: postgresql://mtg:mtg@localhost:5432/mtg_deckbuilder
+      TEST_DB_REQUIRED: "1" # an unreachable database fails the job, never skips
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: true
-
       - name: Install
         run: uv sync --project backend --frozen
-
-      - name: Lint
+      - name: Database tests
         working-directory: backend
-        run: |
-          uv run ruff check . ../scripts
-          uv run ruff format --check . ../scripts
+        run: uv run pytest -q -rs -m db
 
-      - name: Test
-        working-directory: backend
-        # -rs lists skips; a database test that skips here means the service is broken.
-        run: uv run pytest -q -rs
-
-      - name: Validate Terraform
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
         working-directory: infra
-        run: |
-          docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17 init -backend=false -input=false >/dev/null
-          docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17 fmt -check
-          docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17 validate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Init (no backend, no credentials)
+        run: docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17 init -backend=false -input=false
+      - name: Format
+        run: docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17 fmt -check
+      - name: Validate
+        run: docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17 validate

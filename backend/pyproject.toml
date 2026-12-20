@@ -31,7 +31,10 @@ packages = ["app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["live: needs the real ingested DB; skipped unless pytest is run with --live"]
+markers = [
+    "live: needs the real ingested DB; skipped unless pytest is run with --live",
+    "db: needs the throwaway test database (marked automatically in conftest.py)",
+]
 
 [tool.ruff]
 line-length = 100
