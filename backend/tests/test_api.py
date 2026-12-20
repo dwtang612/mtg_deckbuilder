@@ -56,6 +56,56 @@ def test_health_is_503_when_the_database_is_down(client, monkeypatch):
     assert "secret-host" not in resp.text  # never the connection details
 
 
+def test_health_reuses_its_answer_for_a_few_seconds(client, monkeypatch):
+    calls = []
+    real_get_pool = main.get_pool
+
+    def counting_get_pool():
+        calls.append(1)
+        return real_get_pool()
+
+    monkeypatch.setattr(main, "get_pool", counting_get_pool)
+    for _ in range(5):
+        assert client.get("/health").status_code == 200
+    assert len(calls) == 1  # one database query for five checks
+    main.reset_health_cache()
+    assert client.get("/health").status_code == 200
+    assert len(calls) == 2
+
+
+def test_security_headers_on_api_responses(client):
+    resp = client.get("/api/cards")
+    assert resp.headers["strict-transport-security"].startswith("max-age=")
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert resp.headers["x-frame-options"] == "DENY"
+    assert resp.headers["referrer-policy"] == "no-referrer"
+    assert resp.headers["content-security-policy"] == main.API_CSP
+    # error responses get them too
+    assert client.get("/api/cards?sort=nope").headers["x-content-type-options"] == "nosniff"
+
+
+def test_docs_pages_keep_working_without_a_policy(client):
+    resp = client.get("/docs")
+    assert resp.status_code == 200
+    assert "content-security-policy" not in resp.headers  # Swagger UI loads from a CDN
+    assert resp.headers["x-content-type-options"] == "nosniff"
+
+
+def test_card_browser_policy_allows_only_its_own_script(client):
+    csp = client.get("/").headers["content-security-policy"]
+    assert "default-src 'none'" in csp
+    assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
+    assert main._inline_script_hash(main.CARD_BROWSER.read_text()) in csp
+    assert "img-src https://cards.scryfall.io data:" in csp
+
+
+def test_bad_query_values_are_not_echoed(client):
+    for query in ("sort=%3Cscript%3Ealert(1)%3C/script%3E", "format=%3Cimg%20src%3Dx%3E"):
+        resp = client.get(f"/api/cards?{query}")
+        assert resp.status_code == 422
+        assert "<" not in resp.text and "script" not in resp.text and "img" not in resp.text
+
+
 def test_dev_card_browser_page(client):
     resp = client.get("/")
     assert resp.status_code == 200

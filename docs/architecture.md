@@ -195,7 +195,15 @@ like passwords.
   (AI 10/min, free 120/min per IP, env-configurable; `TRUSTED_CLIENT_IP_HEADER` names the
   proxy's header, X-Forwarded-For is never trusted by default, and a list header is read
   from the right, the entry our proxy appended); `test_limits.py` and the
-  rate-limit tests in `test_deck_api.py`. Any new public route must add a limit dependency.*
+  rate-limit tests in `test_deck_api.py`. Any new public route must add a limit dependency.
+  `/health` has no limit (hosts poll it) but reuses its answer for 5 seconds, so a flood of
+  checks costs one database query every few seconds (`test_health_reuses_its_answer_...`).*
+- [x] **Security headers** on every response (`main.security_headers`): HSTS, `nosniff`,
+  `no-referrer`, `X-Frame-Options: DENY`, and a content security policy that lets nothing
+  load or run on JSON responses. The dev card browser gets its own policy: only its inline
+  script by SHA-256 hash, images from `cards.scryfall.io`, requests to this API. FastAPI's
+  `/docs` and `/redoc` keep no policy because they load from a CDN. Error messages never
+  repeat request input (`test_bad_query_values_are_not_echoed`).
 
 **Account data (Phase 4).**
 
@@ -620,6 +628,7 @@ references `printings` with `ON DELETE RESTRICT`.
   collectors or a few thousand casual ones. Local size that day: 212 MB.
 - `GET /health` returns 200 `{"status": "ok", "database": "up"}` only if the database answers
   within 2 s, else 503 with no detail; for the host's uptime checks (Phase 6 deployment).
+  The answer is reused for 5 seconds.
 
 **One-time setup (by hand; needs passwords, so not automated):**
 

@@ -47,7 +47,7 @@ def list_cards(
     sort: Annotated[str, Query(description=", ".join(SORTS))] = "popular",
 ) -> dict[str, Any]:
     if sort not in SORTS:
-        raise HTTPException(422, f"unknown sort '{sort}'; use one of: {', '.join(SORTS)}")
+        raise HTTPException(422, f"Unknown sort; use one of: {', '.join(SORTS)}.")
     where: list[str] = []
     params: dict[str, Any] = {"limit": limit, "offset": offset}
 
@@ -62,7 +62,7 @@ def list_cards(
         params["text"] = f"%{escape_like(text)}%"
     if fmt:
         if fmt not in FORMATS:
-            raise HTTPException(422, f"unknown format '{fmt}'")
+            raise HTTPException(422, "Unknown format name.")  # never repeats the input
         # restricted cards are playable (one copy), as everywhere else in the app
         where.append("legalities ->> %(fmt)s IN ('legal', 'restricted')")
         params["fmt"] = fmt
