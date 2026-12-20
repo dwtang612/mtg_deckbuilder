@@ -84,6 +84,15 @@ def test_security_headers_on_api_responses(client):
     assert client.get("/api/cards?sort=nope").headers["x-content-type-options"] == "nosniff"
 
 
+def test_large_responses_are_compressed_and_keep_their_headers(client):
+    big = client.get("/api/cards", params={"limit": 120}, headers={"accept-encoding": "gzip"})
+    assert len(big.content) > 1000  # three sample cards with rules text
+    assert big.headers["content-encoding"] == "gzip"
+    assert big.headers["content-security-policy"] == main.API_CSP
+    small = client.get("/api/cards/stats", headers={"accept-encoding": "gzip"})
+    assert "content-encoding" not in small.headers  # under 1 KB: not worth compressing
+
+
 def test_docs_pages_keep_working_without_a_policy(client):
     resp = client.get("/docs")
     assert resp.status_code == 200
