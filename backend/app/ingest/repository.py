@@ -284,6 +284,13 @@ def sync_printings(
     return stats
 
 
+def refresh_browse(conn: psycopg.Connection) -> None:
+    """Rebuild the card browser's slim views (browse_cards, browse_printings) from the
+    tables. Through app_private.refresh_browse, so the restricted mtg_app login can do it
+    without owning them; readers are never blocked (REFRESH ... CONCURRENTLY)."""
+    conn.execute("SELECT app_private.refresh_browse()")
+
+
 # ---------------------------------------------------------------- sync_runs
 
 

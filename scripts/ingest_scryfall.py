@@ -318,6 +318,9 @@ def run(args: argparse.Namespace) -> int:
                 dest.unlink()  # done with it; finally also removes the dir
                 if not args.skip_prices:
                     printings = apply_printings(conn, scan).printings
+                t0 = time.monotonic()
+                repo.refresh_browse(conn)  # the card browser's slim views
+                log.info("browse views refreshed in %.1fs", time.monotonic() - t0)
 
             repo.finish_run(
                 conn,

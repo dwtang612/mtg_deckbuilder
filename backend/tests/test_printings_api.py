@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db
-from app.ingest.repository import sync_printings, upsert_cards
+from app.ingest.repository import refresh_browse, sync_printings, upsert_cards
 from app.ingest.scryfall_mapping import map_card, map_printing
 from app.main import app
 from tests.scryfall_samples import DELVER, FIRE_ICE, REVERSIBLE, SOL_RING, printing
@@ -23,6 +23,7 @@ STAR = printing(DELVER, "isd", "51★", lang="ja", prices={"usd_foil": "2.10"}, 
 def client(conn, db_url, monkeypatch):
     upsert_cards(conn, [map_card(c) for c in (SOL_RING, DELVER, FIRE_ICE)], {})
     sync_printings(conn, [map_printing(p) for p in (C21, CMM, SLD, STAR)])
+    refresh_browse(conn)
     monkeypatch.setenv("DATABASE_URL", db_url)
     db.close_pool()
     with TestClient(app) as c:

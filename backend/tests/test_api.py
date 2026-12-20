@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db, main
-from app.ingest.repository import upsert_cards
+from app.ingest.repository import refresh_browse, upsert_cards
 from app.ingest.scryfall_mapping import map_card
 from app.main import app
 from tests.scryfall_samples import DELVER, FIRE_ICE, SOL_RING
@@ -26,6 +26,7 @@ def client(conn, db_url, monkeypatch):
     Fire // Ice: RU, cmc 4, no price, no rank, commander.
     """
     upsert_cards(conn, [map_card(c) for c in (SOL_RING, DELVER, FIRE_ICE)], {})
+    refresh_browse(conn)
     monkeypatch.setenv("DATABASE_URL", db_url)
     db.close_pool()  # never reuse a pool opened against another database
     with TestClient(app) as c:  # runs the lifespan: opens and closes the pool

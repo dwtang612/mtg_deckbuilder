@@ -102,6 +102,7 @@ def db_url() -> str:
 def conn(db_url: str):
     with psycopg.connect(db_url, autocommit=True) as c:
         c.execute("TRUNCATE cards, printings, inventory_items, sync_runs RESTART IDENTITY")
+        c.execute("SELECT app_private.refresh_browse()")  # no rows left from another test
         yield c
 
 
@@ -117,14 +118,17 @@ def ingest_script():
 @pytest.fixture(autouse=True)
 def _fresh_limits_and_caches():
     """Rate-limit windows and cached audits are process-wide; no test may see another's."""
+    from app.api.cards import listing_cache
     from app.api.limits import limiter
     from app.main import reset_health_cache
     from app.services.llm.audit import audit_cache
 
     limiter.reset()
     audit_cache.clear()
+    listing_cache.clear()
     reset_health_cache()
     yield
     limiter.reset()
     audit_cache.clear()
+    listing_cache.clear()
     reset_health_cache()

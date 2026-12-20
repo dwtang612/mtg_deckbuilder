@@ -2,10 +2,19 @@
 
 `/api/cards` lists cards (one row per Oracle card); `/api/cards/printings` lists every paper
 printing of the matching cards, with the same filters, so reprints show as separate rows.
+
+Speed (2026-12-20): filters, sorts and counts run on the slim `browse_cards` and
+`browse_printings` views (db/schema.sql), a few MB that stay in the database's memory, with
+indexes for the default sort and trigram indexes for "contains" searches. Only the rows on
+the page are then read from `cards` and `printings`, by primary key. Answers are kept for an
+hour in memory: card data changes once a day.
 """
 
 from __future__ import annotations
 
+import threading
+import time
+from collections import OrderedDict
 from decimal import Decimal
 from typing import Annotated, Any
 
@@ -18,26 +27,26 @@ from app.services.search import escape_like
 router = APIRouter(prefix="/api/cards", tags=["cards"], dependencies=[Depends(free_rate_limit)])
 
 COLORS = set("WUBRG")
-# Whitelisted sort keys -> ORDER BY fragments. User input never reaches SQL directly.
-# Every option ends in a unique tiebreaker so OFFSET pages never repeat or skip cards.
+# Whitelisted sort keys -> ORDER BY fragments over browse_cards (c) and browse_printings (p).
+# User input never reaches SQL directly. Every option ends in a unique tiebreaker so OFFSET
+# pages never repeat or skip rows.
 SORTS = {
-    "popular": "edhrec_rank ASC NULLS LAST, name, oracle_id",
-    "name": "name ASC, oracle_id",
-    "price_asc": "prices_usd ASC NULLS LAST, edhrec_rank ASC NULLS LAST, oracle_id",
-    "price_desc": "prices_usd DESC NULLS LAST, edhrec_rank ASC NULLS LAST, oracle_id",
-    "cmc_asc": "cmc ASC, edhrec_rank ASC NULLS LAST, oracle_id",
-    "cmc_desc": "cmc DESC, edhrec_rank ASC NULLS LAST, oracle_id",
+    "popular": "c.edhrec_rank ASC NULLS LAST, c.name, c.oracle_id",
+    "name": "c.name ASC, c.oracle_id",
+    "price_asc": "c.prices_usd ASC NULLS LAST, c.edhrec_rank ASC NULLS LAST, c.oracle_id",
+    "price_desc": "c.prices_usd DESC NULLS LAST, c.edhrec_rank ASC NULLS LAST, c.oracle_id",
+    "cmc_asc": "c.cmc ASC, c.edhrec_rank ASC NULLS LAST, c.oracle_id",
+    "cmc_desc": "c.cmc DESC, c.edhrec_rank ASC NULLS LAST, c.oracle_id",
 }
 
 # The same sort keys for printings: card order first, then newest printing first.
-# The price of a printing is its cheapest finish (as for cards); LEAST skips NULL prices.
-PRINTING_PRICE = "LEAST(p.usd, p.usd_foil, p.usd_etched)"
+# p.price is the printing's cheapest finish (computed in browse_printings).
 _NEWEST = "p.released_at DESC NULLS LAST, p.set_code, p.collector_number, p.scryfall_id"
 PRINTING_SORTS = {
     "popular": f"c.edhrec_rank ASC NULLS LAST, c.name, c.oracle_id, {_NEWEST}",
     "name": f"c.name ASC, c.oracle_id, {_NEWEST}",
-    "price_asc": f"{PRINTING_PRICE} ASC NULLS LAST, c.edhrec_rank ASC NULLS LAST, {_NEWEST}",
-    "price_desc": f"{PRINTING_PRICE} DESC NULLS LAST, c.edhrec_rank ASC NULLS LAST, {_NEWEST}",
+    "price_asc": f"p.price ASC NULLS LAST, c.edhrec_rank ASC NULLS LAST, {_NEWEST}",
+    "price_desc": f"p.price DESC NULLS LAST, c.edhrec_rank ASC NULLS LAST, {_NEWEST}",
     "cmc_asc": f"c.cmc ASC, c.edhrec_rank ASC NULLS LAST, c.oracle_id, {_NEWEST}",
     "cmc_desc": f"c.cmc DESC, c.edhrec_rank ASC NULLS LAST, c.oracle_id, {_NEWEST}",
 }
@@ -46,7 +55,7 @@ FORMATS = {
     "standard", "pioneer", "modern", "legacy", "vintage", "commander",
     "pauper", "historic", "brawl", "oathbreaker", "timeless", "premodern",
 }  # fmt: skip
-
+RARITIES = ("common", "uncommon", "rare", "mythic", "special")
 
 Q = Annotated[str | None, Query(max_length=100, description="name contains")]
 TEXT = Annotated[str | None, Query(max_length=100, description="oracle text contains")]
@@ -57,11 +66,47 @@ IDENTITY = Annotated[
 TYPE = Annotated[str | None, Query(alias="type", max_length=50)]
 MAX_CMC = Annotated[float | None, Query(ge=0, le=20)]
 MAX_PRICE = Annotated[float | None, Query(ge=0)]
+RARITY = Annotated[str | None, Query(description=", ".join(RARITIES))]
 LIMIT = Annotated[int, Query(ge=1, le=120)]
 OFFSET = Annotated[int, Query(ge=0)]
 SORT = Annotated[str, Query(description=", ".join(SORTS))]
-RARITY = Annotated[str | None, Query(description="common, uncommon, rare, mythic or special")]
-RARITIES = ("common", "uncommon", "rare", "mythic", "special")
+
+
+class ListingCache:
+    """Answers kept for a while, newest used last; the oldest goes when full. Thread-safe
+    (FastAPI runs these routes in a thread pool). Per server instance, emptied on restart."""
+
+    def __init__(self, max_entries: int = 256, ttl_seconds: float = 3600) -> None:
+        self._items: OrderedDict[tuple, tuple[float, dict[str, Any]]] = OrderedDict()
+        self._max = max_entries
+        self._ttl = ttl_seconds
+        self._lock = threading.Lock()
+
+    def get(self, key: tuple) -> dict[str, Any] | None:
+        with self._lock:
+            hit = self._items.get(key)
+            if hit is None:
+                return None
+            stored_at, value = hit
+            if time.monotonic() - stored_at > self._ttl:
+                del self._items[key]
+                return None
+            self._items.move_to_end(key)
+            return value
+
+    def put(self, key: tuple, value: dict[str, Any]) -> None:
+        with self._lock:
+            self._items[key] = (time.monotonic(), value)
+            self._items.move_to_end(key)
+            while len(self._items) > self._max:
+                self._items.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._items.clear()
+
+
+listing_cache = ListingCache()
 
 
 def _filters(
@@ -73,46 +118,48 @@ def _filters(
     max_cmc: float | None,
     max_price: float | None,
     rarity: str | None,
-    price_column: str,
-    rarity_sql: str,
+    *,
+    printings: bool,
 ) -> tuple[list[str], dict[str, Any]]:
-    """WHERE fragments (fixed text only) and their bound values, shared by both listings."""
+    """WHERE fragments (fixed text only) and their bound values, shared by both listings.
+    Card filters apply to the card (c); price and rarity to the printing (p) in the
+    printings listing."""
     where: list[str] = []
     params: dict[str, Any] = {}
     if q:
-        where.append(
-            r"(name ILIKE %(q)s ESCAPE '\' OR EXISTS "
-            r"(SELECT 1 FROM unnest(face_names) f WHERE f ILIKE %(q)s ESCAPE '\'))"
-        )
+        # a card's full name holds every face name ("Fire // Ice"), checked on the data
+        where.append(r"c.name ILIKE %(q)s ESCAPE '\'")
         params["q"] = f"%{escape_like(q)}%"
     if text:
-        where.append(r"oracle_text ILIKE %(text)s ESCAPE '\'")
+        where.append(r"c.oracle_text ILIKE %(text)s ESCAPE '\'")
         params["text"] = f"%{escape_like(text)}%"
     if fmt:
         if fmt not in FORMATS:
             raise HTTPException(422, "Unknown format name.")  # never repeats the input
-        # restricted cards are playable (one copy), as everywhere else in the app
-        where.append("legalities ->> %(fmt)s IN ('legal', 'restricted')")
+        where.append("c.playable @> ARRAY[%(fmt)s]::text[]")  # legal or restricted
         params["fmt"] = fmt
     if identity is not None:
         colors = sorted(set(identity.upper()))
         if not set(colors) <= COLORS:
             raise HTTPException(422, "identity must use only W, U, B, R, G")
-        where.append("color_identity <@ %(identity)s::text[]")
+        where.append("c.color_identity <@ %(identity)s::text[]")
         params["identity"] = colors
     if type_line:
-        where.append(r"type_line ILIKE %(type_line)s ESCAPE '\'")
+        where.append(r"c.type_line ILIKE %(type_line)s ESCAPE '\'")
         params["type_line"] = f"%{escape_like(type_line)}%"
     if max_cmc is not None:
-        where.append("cmc <= %(max_cmc)s")
+        where.append("c.cmc <= %(max_cmc)s")
         params["max_cmc"] = Decimal(str(max_cmc))
     if max_price is not None:
-        where.append(f"{price_column} <= %(max_price)s")  # price_column: a constant above
+        where.append("p.price <= %(max_price)s" if printings else "c.prices_usd <= %(max_price)s")
         params["max_price"] = Decimal(str(max_price))
     if rarity:
         if rarity not in RARITIES:
             raise HTTPException(422, f"Unknown rarity; use one of: {', '.join(RARITIES)}.")
-        where.append(rarity_sql)  # rarity_sql: a constant from the route
+        # a card matches if any of its printings has that rarity
+        where.append(
+            "p.rarity = %(rarity)s" if printings else "c.rarities @> ARRAY[%(rarity)s]::text[]"
+        )
         params["rarity"] = rarity
     return where, params
 
@@ -134,35 +181,33 @@ def list_cards(
     if sort not in SORTS:
         raise HTTPException(422, f"Unknown sort; use one of: {', '.join(SORTS)}.")
     where, params = _filters(
-        q, text, fmt, identity, type_line, max_cmc, max_price, rarity,
-        price_column="prices_usd",
-        # a card matches if any of its printings has that rarity
-        rarity_sql="EXISTS (SELECT 1 FROM printings pr"
-        " WHERE pr.oracle_id = cards.oracle_id AND pr.rarity = %(rarity)s)",
-    )  # fmt: skip
-    params |= {"limit": limit, "offset": offset}
-    where_sql = ("WHERE " + " AND ".join(where)) if where else ""
-    # Speed: pick the page's ids from narrow rows first, then read full details for those
-    # rows only, and count separately. Counting with a window function over the full rows
-    # made Postgres write every matching row to disk on each request (seconds on Supabase).
-    count_sql = f"SELECT count(*) AS total FROM cards {where_sql}"
-    page_sql = f"""
-        WITH page AS (
-            SELECT oracle_id FROM cards {where_sql}
-            ORDER BY {SORTS[sort]}
-            LIMIT %(limit)s OFFSET %(offset)s
-        )
-        SELECT oracle_id::text, name, layout, mana_cost, cmc, type_line, oracle_text,
-               color_identity, legalities, game_changer, edhrec_rank, prices_usd,
-               image_uris, scryfall_uri
-        FROM page JOIN cards USING (oracle_id)
-        ORDER BY {SORTS[sort]}
-    """  # where_sql is built only from fixed fragments; values are bound parameters
+        q, text, fmt, identity, type_line, max_cmc, max_price, rarity, printings=False
+    )
+    key = ("cards", _cache_key(params), sort, limit, offset)
+    if (hit := listing_cache.get(key)) is not None:
+        return hit
 
+    frm = "FROM browse_cards c " + (("WHERE " + " AND ".join(where)) if where else "")
+    params |= {"limit": limit, "offset": offset}
+    # frm and the sort are built only from fixed fragments; values are bound parameters
+    ids_sql = f"SELECT c.oracle_id {frm} ORDER BY {SORTS[sort]} LIMIT %(limit)s OFFSET %(offset)s"
     with get_pool().connection() as conn:
-        rows = conn.execute(page_sql, params).fetchall()
-        total = _total(conn, count_sql, params, offset, len(rows), limit)
-    return {"total": total, "cards": [_shape(r) for r in rows]}
+        ids = [r["oracle_id"] for r in conn.execute(ids_sql, params).fetchall()]
+        rows = conn.execute(
+            """
+            SELECT oracle_id, oracle_id::text AS id_text, name, layout, mana_cost, cmc,
+                   type_line, oracle_text, color_identity, legalities, game_changer,
+                   edhrec_rank, prices_usd, image_uris, scryfall_uri
+            FROM cards WHERE oracle_id = ANY(%s)
+            """,
+            (ids,),
+        ).fetchall()
+        total = _total(conn, f"SELECT count(*) AS total {frm}", params, offset, len(ids), limit)
+    by_id = {r["oracle_id"]: r for r in rows}
+    found = [by_id[i] | {"oracle_id": by_id[i]["id_text"]} for i in ids if i in by_id]
+    result = {"total": total, "cards": [_shape(r) for r in found]}
+    listing_cache.put(key, result)
+    return result
 
 
 @router.get("/printings")
@@ -181,38 +226,53 @@ def list_printings(
 ) -> dict[str, Any]:
     """Every paper printing of the matching cards: reprints are separate rows, each with its
     set, collector number, rarity and own price (its cheapest finish). Card filters apply to
-    the card; `max_price` applies to the printing."""
+    the card; `max_price` and `rarity` apply to the printing."""
     if sort not in PRINTING_SORTS:
         raise HTTPException(422, f"Unknown sort; use one of: {', '.join(PRINTING_SORTS)}.")
     where, params = _filters(
-        q, text, fmt, identity, type_line, max_cmc, max_price, rarity,
-        price_column=PRINTING_PRICE, rarity_sql="p.rarity = %(rarity)s",
-    )  # fmt: skip
-    params |= {"limit": limit, "offset": offset}
-    where_sql = ("WHERE " + " AND ".join(where)) if where else ""
-    # Same shape as list_cards: narrow page of ids, then details for those rows only.
-    joined = f"FROM printings p JOIN cards c USING (oracle_id) {where_sql}"
-    count_sql = f"SELECT count(*) AS total {joined}"
-    page_sql = f"""
-        WITH page AS (
-            SELECT p.scryfall_id {joined}
-            ORDER BY {PRINTING_SORTS[sort]}
-            LIMIT %(limit)s OFFSET %(offset)s
-        )
-        SELECT c.oracle_id::text, c.name, c.layout, c.mana_cost, c.cmc, c.type_line,
-               c.oracle_text, c.color_identity, c.legalities, c.game_changer, c.edhrec_rank,
-               {PRINTING_PRICE} AS prices_usd, c.scryfall_uri,
-               COALESCE(p.image_uris, c.image_uris) AS image_uris,
-               p.scryfall_id::text, p.set_code, p.set_name, p.collector_number, p.rarity,
-               p.released_at, p.usd, p.usd_foil, p.usd_etched
-        FROM page JOIN printings p USING (scryfall_id) JOIN cards c USING (oracle_id)
-        ORDER BY {PRINTING_SORTS[sort]}
-    """  # where_sql is built only from fixed fragments; values are bound parameters
+        q, text, fmt, identity, type_line, max_cmc, max_price, rarity, printings=True
+    )
+    key = ("printings", _cache_key(params), sort, limit, offset)
+    if (hit := listing_cache.get(key)) is not None:
+        return hit
 
+    frm = "FROM browse_printings p JOIN browse_cards c USING (oracle_id) " + (
+        ("WHERE " + " AND ".join(where)) if where else ""
+    )
+    params |= {"limit": limit, "offset": offset}
+    ids_sql = (
+        f"SELECT p.scryfall_id {frm} ORDER BY {PRINTING_SORTS[sort]} "
+        "LIMIT %(limit)s OFFSET %(offset)s"
+    )
     with get_pool().connection() as conn:
-        rows = conn.execute(page_sql, params).fetchall()
-        total = _total(conn, count_sql, params, offset, len(rows), limit)
-    return {"total": total, "printings": [_shape_printing(r) for r in rows]}
+        ids = [r["scryfall_id"] for r in conn.execute(ids_sql, params).fetchall()]
+        rows = conn.execute(
+            """
+            SELECT p.scryfall_id AS sid, c.oracle_id::text, c.name, c.layout, c.mana_cost,
+                   c.cmc, c.type_line, c.oracle_text, c.color_identity, c.legalities,
+                   c.game_changer, c.edhrec_rank, c.scryfall_uri,
+                   LEAST(p.usd, p.usd_foil, p.usd_etched) AS prices_usd,
+                   COALESCE(p.image_uris, c.image_uris) AS image_uris,
+                   p.scryfall_id::text, p.set_code, p.set_name, p.collector_number, p.rarity,
+                   p.released_at, p.usd, p.usd_foil, p.usd_etched
+            FROM printings p JOIN cards c USING (oracle_id)
+            WHERE p.scryfall_id = ANY(%s)
+            """,
+            (ids,),
+        ).fetchall()
+        total = _total(conn, f"SELECT count(*) AS total {frm}", params, offset, len(ids), limit)
+    by_id = {r["sid"]: r for r in rows}
+    result = {
+        "total": total,
+        "printings": [_shape_printing(by_id[i]) for i in ids if i in by_id],
+    }
+    listing_cache.put(key, result)
+    return result
+
+
+def _cache_key(params: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    """The filters as a hashable, order-free key (values as text: lists are unhashable)."""
+    return tuple(sorted((k, str(v)) for k, v in params.items()))
 
 
 def _total(
