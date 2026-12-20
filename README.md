@@ -141,7 +141,7 @@ db/schema.sql                  Postgres schema: cards, printings, collections, r
 scripts/ingest_scryfall.py     Daily sync: download, upsert, prices and printings, prune
 scripts/dev_server.sh          Start the local API (database first)
 scripts/supabase_psql.sh       psql on the hosted database (password asked each run)
-.github/workflows/             Daily sync job; test-and-deploy job
+.github/workflows/             Tests on every pull request; deploy on merge; daily sync
 Dockerfile                     The API image for Cloud Run
 infra/                         Terraform: Cloud Run, registry, secret, keyless deploys, budget
 backend/app/ingest/            Scryfall field mapping (pure) and SQL
