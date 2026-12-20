@@ -6,15 +6,20 @@ Run from the repo root:
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import logging
-from collections.abc import AsyncIterator
+import re
+import threading
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from psycopg_pool import PoolTimeout
 
 from app.api import account, cards, deck, inventory, printings
@@ -23,8 +28,48 @@ from app.services.llm.client import ClaudeFailure
 
 log = logging.getLogger(__name__)
 HEALTH_DB_TIMEOUT_SECONDS = 2.0
+# /health is public and unlimited (hosts poll it), so it reuses its last answer briefly:
+# a flood of health checks costs one database query every few seconds, not one each.
+HEALTH_CACHE_SECONDS = 5.0
 
 STATIC_DIR = Path(__file__).parent / "static"
+CARD_BROWSER = STATIC_DIR / "card_browser.html"
+
+# Sent on every response. The API serves JSON, so its policy allows nothing to load or run.
+SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=63072000",  # HTTPS only, for two years
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+}
+API_CSP = "default-src 'none'; frame-ancestors 'none'"
+# FastAPI's documentation pages load Swagger UI and ReDoc from a CDN; they keep no policy.
+DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc"})
+
+
+def _inline_script_hash(html: str) -> str:
+    """CSP hash of the page's one inline script, so only that exact script may run."""
+    match = re.search(r"<script>(.*?)</script>", html, re.DOTALL)
+    if match is None:
+        raise RuntimeError("card browser page has no inline script")
+    digest = hashlib.sha256(match.group(1).encode()).digest()
+    return "'sha256-" + base64.b64encode(digest).decode() + "'"
+
+
+# The dev card browser: its own script (by hash), inline styles, card images from
+# Scryfall's image host, and requests back to this API only.
+CARD_BROWSER_CSP = "; ".join(
+    [
+        "default-src 'none'",
+        f"script-src {_inline_script_hash(CARD_BROWSER.read_text())}",
+        "style-src 'unsafe-inline'",
+        "img-src https://cards.scryfall.io data:",
+        "connect-src 'self'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'none'",
+    ]
+)
 
 
 @asynccontextmanager
@@ -40,6 +85,18 @@ app.include_router(deck.router)
 app.include_router(printings.router)
 app.include_router(account.router)
 app.include_router(inventory.router)
+
+
+@app.middleware("http")
+async def security_headers(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if request.url.path not in DOCS_PATHS:
+        response.headers.setdefault("Content-Security-Policy", API_CSP)
+    return response
 
 
 @app.exception_handler(ClaudeFailure)
@@ -64,19 +121,47 @@ def dev_card_browser() -> FileResponse:
     """Throwaway data browser until the real frontend lands in Phase 5."""
     # no-cache: the browser revalidates every load (a cheap 304), so an edited page is never
     # replaced by a stale copy. Without it, browsers guess a cache lifetime from Last-Modified.
-    return FileResponse(STATIC_DIR / "card_browser.html", headers={"Cache-Control": "no-cache"})
+    return FileResponse(
+        CARD_BROWSER,
+        headers={"Cache-Control": "no-cache", "Content-Security-Policy": CARD_BROWSER_CSP},
+    )
 
 
 @app.get("/health")
 def health() -> JSONResponse:
     """For the host's uptime checks: 200 only if the database answers, else 503.
 
-    No rate limit (hosts poll it often) and no detail in the body beyond up or down.
+    No rate limit (hosts poll it often) and no detail in the body beyond up or down. The
+    answer is reused for HEALTH_CACHE_SECONDS, so polling it cannot load the database.
     """
-    try:
-        with get_pool().connection(timeout=HEALTH_DB_TIMEOUT_SECONDS) as conn:
-            conn.execute("SELECT 1")
-    except (psycopg.Error, PoolTimeout, RuntimeError):
-        log.warning("health check: database unreachable")
+    if not _database_up():
         return JSONResponse({"status": "unavailable", "database": "down"}, status_code=503)
     return JSONResponse({"status": "ok", "database": "up"})
+
+
+_health_lock = threading.Lock()
+_health_cache: tuple[float, bool] | None = None  # (checked at, database up)
+
+
+def _database_up() -> bool:
+    global _health_cache
+    with _health_lock:  # concurrent checks wait for one query instead of each running one
+        now = time.monotonic()
+        if _health_cache is not None and now - _health_cache[0] < HEALTH_CACHE_SECONDS:
+            return _health_cache[1]
+        try:
+            with get_pool().connection(timeout=HEALTH_DB_TIMEOUT_SECONDS) as conn:
+                conn.execute("SELECT 1")
+            up = True
+        except (psycopg.Error, PoolTimeout, RuntimeError):
+            log.warning("health check: database unreachable")
+            up = False
+        _health_cache = (time.monotonic(), up)
+        return up
+
+
+def reset_health_cache() -> None:
+    """For tests: forget the last health answer."""
+    global _health_cache
+    with _health_lock:
+        _health_cache = None

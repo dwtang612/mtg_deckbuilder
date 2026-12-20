@@ -118,10 +118,13 @@ def ingest_script():
 def _fresh_limits_and_caches():
     """Rate-limit windows and cached audits are process-wide; no test may see another's."""
     from app.api.limits import limiter
+    from app.main import reset_health_cache
     from app.services.llm.audit import audit_cache
 
     limiter.reset()
     audit_cache.clear()
+    reset_health_cache()
     yield
     limiter.reset()
     audit_cache.clear()
+    reset_health_cache()
