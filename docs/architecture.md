@@ -285,12 +285,24 @@ Request flow for `/deck/suggest`:
 | `DELETE /api/inventory?confirm=everything` | sign-in | free | delete your whole collection |
 | `DELETE /api/me?confirm=delete-my-account` | sign-in | free | delete your account: collection and Supabase user; `account_deleted` is false locally, where there is no Supabase user table |
 
-Listing speed (both `/api/cards` routes): pick the page's ids from narrow rows, then read
-full details for those rows only, and count in a separate query (skipped when a short page
-already gives the total). A window `count(*) OVER ()` over the full rows made Postgres write
-every matching row to temporary disk on each request: 420 MB per page of printings, 5 to 17 s
-on Supabase's free server (measured 2026-12-19). Responses over 1 KB are gzipped
-(`GZipMiddleware`); no response carries a secret, so compression cannot leak one.
+Listing speed (both `/api/cards` routes). Supabase's free database (Nano) has 0.5 GB of
+memory and a disk that drops to 5 MB/s once its daily burst (about 30 minutes) is used, so
+anything that reads the full `cards` (~95 MB) or `printings` (~65 MB) table waits seconds.
+- Filters, sorts and counts run on two slim materialized views, `browse_cards` and
+  `browse_printings` (see "Browsing views" below), about 27 MB of data that stays in memory.
+  Then only the page's rows are read from `cards` and `printings`, by primary key, and the
+  count runs separately (skipped when a short page already gives the total).
+- Indexes on the views: the default sort and A to Z read only the rows shown; trigram
+  indexes (`pg_trgm`) answer "contains" searches on name, rules text and type.
+- Answers are kept in memory for an hour (`listing_cache`, 256 entries, per instance):
+  card data changes once a day.
+- Responses over 1 KB are gzipped (`GZipMiddleware`); no response carries a secret, so
+  compression cannot leak one.
+- Measured locally in 8 KB pages read per request (2026-12-20), before and after the views:
+  default card list 12,552 to 312; name "bolt" 12,356 to 175; printings default 21,302 to
+  1,839; commander printings by price 217,029 to 7,428. History: before 2026-12-19 each page
+  also counted with `count(*) OVER ()` over full rows, writing 420 MB to temporary disk per
+  printings page (5 to 17 s live).
 
 Body for both deck routes: `{"decklist": "...", "format": "commander"}` (max 250 lines,
 20,000 characters). An AI route runs cheapest first: HTTPS check, rate limit, size limits,
@@ -336,7 +348,8 @@ for exactly one credential header, holding the user's key.
 
 ## Database (`db/schema.sql`)
 
-Postgres 17 (no extensions), local via `docker compose up -d` on host port **5433**, using the
+Postgres 17 plus `pg_trgm` (a standard extension, for the card browser's "contains"
+searches; on Supabase it lives in the `extensions` schema), local via `docker compose up -d` on host port **5433**, using the
 official `postgres:17` image. (Until 2026-12-15 it was `pgvector/pgvector:pg17`, the same
 Postgres 17; an existing volume works with either, since no database ever had the extension.)
 Portable to Supabase/Neon: the schema is idempotent, just run it against their URL.
@@ -421,6 +434,14 @@ Portable to Supabase/Neon: the schema is idempotent, just run it against their U
 - Size, measured 2026-12-15 after `VACUUM FULL`: `cards` 82 MB, `printings` 69 MB, database
   159 MB. Daily syncs update most `cards` rows (EDHREC ranks move), and Postgres reuses that
   space rather than shrinking, so expect about 250 MB in steady state before inventories.
+- Browsing views (card browser, 2026-12-20): `browse_cards` (name, type, rules text,
+  identity, mana value, price, rank, `playable` formats, printing `rarities`) and
+  `browse_printings` (ids, rarity, release date, set code, number, cheapest-finish `price`).
+  Materialized views, rebuilt by every sync run (`refresh_browse`, about 2 s,
+  `REFRESH ... CONCURRENTLY` so readers are never blocked); they lag the tables only inside
+  a run. About 50 MB with indexes (local database 252 MB that day). Changing a definition
+  needs `DROP MATERIALIZED VIEW ... CASCADE` and a re-run of the schema (CREATE ... IF NOT
+  EXISTS keeps an old definition).
 
 Code map: `backend/app/ingest/scryfall_mapping.py` (pure mapping + hashing),
 `backend/app/ingest/repository.py` (SQL), `scripts/ingest_scryfall.py` (CLI orchestration),
@@ -585,8 +606,8 @@ references `printings` with `ON DELETE RESTRICT`.
 **Least privilege and account deletion (4c-2, `db/schema.sql`).**
 
 - The deployed backend logs in as `mtg_app`, never as the database owner. `mtg_app` may
-  read and write our four tables (and make the temporary tables the sync uses) and nothing
-  else, so on Supabase it cannot read emails or touch accounts in the `auth` schema.
+  read and write our four tables (and make the temporary tables the sync uses), read the
+  two browsing views, and nothing else, so on Supabase it cannot read emails or touch accounts in the `auth` schema.
 - Row-level security is on for our four tables, locally and on Supabase (which this project
   set to enable it on every new table; without a policy `mtg_app` would see empty tables).
   `mtg_app` has one allow-all policy, since the backend filters by user in SQL; the owner
@@ -597,6 +618,10 @@ references `printings` with `ON DELETE RESTRICT`.
   and, where `auth.users` exists, the user row (Supabase cascades sessions and identities).
   Only `mtg_app` may call it: `PUBLIC`, and Supabase's `anon` and `authenticated` roles, are
   revoked, and `app_private` is not a schema Supabase's Data API exposes.
+- Rebuilding the browsing views needs ownership, so the same pattern:
+  `app_private.refresh_browse()` (definer, pinned `search_path`, callable by `mtg_app`
+  only) refreshes exactly those two views. The views are revoked from `anon` and
+  `authenticated` (materialized views have no row-level security).
 - Why not Supabase's secret key: it would be a second master key on the server, able to
   create users and mint sign-in links for any of them (account takeover). The database
   route adds no secret beyond the database login the server needs anyway.
@@ -871,9 +896,9 @@ Test suites (`backend/tests/`):
 | `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price, rarity and filters, paging, totals), 404s, 422s, rate limit | test DB |
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
-| `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account`; other roles cannot; the function's `search_path` is pinned; deleting removes only that user and their sessions | test DB |
+| `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse` and read the browsing views; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
 | `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, per-card holdings, delete-all, isolation between players | test DB |
-| `test_ingest_cli.py` | the ingest script end to end with Scryfall faked over HTTP; real cards shown by a memorabilia printing kept; mass-removal refusal and override, database size logged every run | test DB |
+| `test_ingest_cli.py` | the ingest script end to end with Scryfall faked over HTTP; real cards shown by a memorabilia printing kept; mass-removal refusal and override, database size logged every run, browsing views rebuilt | test DB |
 | `test_deck_validation_db.py` | name lookup SQL, parse -> resolve -> validate | test DB |
 | `test_search.py` | query syntax, all vs target, name weighting, every filter, bad input | test DB |
 | `test_api.py` | every `/api/cards` filter, sort, page, 422, injection, `/health` (database up and down), `/` | test DB |

@@ -133,3 +133,25 @@ def test_row_level_security_hides_everything_from_roles_without_a_policy(auth_us
             assert conn.execute("SELECT count(*) FROM inventory_items").fetchone()[0] == 2
     finally:
         auth_users.execute("REVOKE SELECT ON cards, inventory_items FROM mtg_outsider")
+
+
+def test_the_app_role_can_refresh_and_read_the_browse_views(auth_users):
+    with as_role(auth_users, "mtg_app") as conn:
+        conn.execute("SELECT app_private.refresh_browse()")
+        assert conn.execute("SELECT count(*) FROM browse_cards").fetchone()[0] == 1
+        assert conn.execute("SELECT count(*) FROM browse_printings").fetchone()[0] == 1
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("REFRESH MATERIALIZED VIEW browse_cards")  # only through the function
+
+
+def test_no_other_role_may_refresh_or_read_the_browse_views(auth_users):
+    with as_role(auth_users, "mtg_outsider") as conn:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("SELECT app_private.refresh_browse()")
+    with as_role(auth_users, "mtg_outsider") as conn:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("SELECT count(*) FROM browse_cards")
+    config = auth_users.execute(
+        "SELECT proconfig, prosecdef FROM pg_proc WHERE proname = 'refresh_browse'"
+    ).fetchone()
+    assert config == (["search_path=pg_catalog, pg_temp"], True)

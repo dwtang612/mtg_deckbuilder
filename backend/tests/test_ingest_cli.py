@@ -117,6 +117,9 @@ def test_full_run(cli, conn):
     codes = conn.execute("SELECT set_code, collector_number FROM printings ORDER BY 1").fetchall()
     assert codes == [("c21", "263"), ("cmm", "400")]
     assert conn.execute("SELECT printings_seen FROM sync_runs").fetchone()[0] == 2
+    # the card browser's slim views were rebuilt from the new rows
+    assert conn.execute("SELECT count(*) FROM browse_cards").fetchone()[0] == 3
+    assert conn.execute("SELECT count(*) FROM browse_printings").fetchone()[0] == 2
 
 
 def test_sends_scryfall_identification_headers(cli):

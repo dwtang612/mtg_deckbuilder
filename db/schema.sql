@@ -1,7 +1,7 @@
 -- MTG AI Deckbuilder schema
 -- Loaded automatically by docker-compose on first boot (docker-entrypoint-initdb.d).
 -- Idempotent: safe to re-run against an existing database (Supabase/Neon).
--- Plain Postgres 17: no extensions needed.
+-- Postgres 17 plus pg_trgm, a standard extension (shipped with Postgres, offered by Supabase).
 
 -- ---------------------------------------------------------------
 -- cards: one row per Oracle card (Scryfall oracle_cards bulk file).
@@ -267,3 +267,105 @@ BEGIN
 END
 $$;
 GRANT EXECUTE ON FUNCTION app_private.delete_account(UUID) TO mtg_app;
+
+-- ---------------------------------------------------------------- browsing (card browser)
+-- Slim copies of what the card browser filters and sorts on, so a search reads a few MB
+-- instead of the full tables (cards ~80 MB, printings ~70 MB: rules text, legalities and
+-- image links make rows wide). Supabase's free database has 0.5 GB of memory and a 5 MB/s
+-- disk once its daily burst runs out, so full-table reads took 5 to 17 s a page (measured
+-- 2026-12-19); these views stay in memory. Details for the 60 rows shown still come from
+-- cards and printings by primary key.
+--
+-- Refreshed by the sync after every run (app_private.refresh_browse), so they lag the base
+-- tables only inside a run. To change a definition: DROP MATERIALIZED VIEW ... CASCADE, then
+-- re-run this file.
+CREATE MATERIALIZED VIEW IF NOT EXISTS browse_cards AS
+SELECT c.oracle_id, c.name, c.type_line, c.oracle_text, c.color_identity, c.cmc,
+       c.prices_usd, c.edhrec_rank,
+       -- formats where the card is playable (restricted counts, as everywhere in the app)
+       ARRAY(SELECT f.key FROM jsonb_each_text(c.legalities) AS f(key, value)
+             WHERE f.value IN ('legal', 'restricted') ORDER BY f.key) AS playable,
+       -- rarities of its printings: a card is "mythic" if any printing is
+       ARRAY(SELECT DISTINCT p.rarity FROM printings p
+             WHERE p.oracle_id = c.oracle_id AND p.rarity IS NOT NULL) AS rarities
+FROM cards c;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS browse_printings AS
+SELECT p.scryfall_id, p.oracle_id, p.rarity, p.released_at, p.set_code, p.collector_number,
+       LEAST(p.usd, p.usd_foil, p.usd_etched) AS price   -- cheapest finish; LEAST skips NULLs
+FROM printings p;
+
+-- Unique indexes: needed to refresh without blocking readers (CONCURRENTLY).
+CREATE UNIQUE INDEX IF NOT EXISTS browse_cards_pk ON browse_cards (oracle_id);
+CREATE UNIQUE INDEX IF NOT EXISTS browse_printings_pk ON browse_printings (scryfall_id);
+CREATE INDEX IF NOT EXISTS browse_printings_oracle_idx ON browse_printings (oracle_id);
+-- The default view (most popular first) and A to Z read only the rows they show.
+CREATE INDEX IF NOT EXISTS browse_cards_popular_idx
+    ON browse_cards (edhrec_rank, name, oracle_id);  -- ASC NULLS LAST, as the sort
+CREATE INDEX IF NOT EXISTS browse_cards_name_idx ON browse_cards (name, oracle_id);
+
+-- "Contains" searches (name, rules text, type) use trigram indexes: ILIKE '%bolt%' finds
+-- matches through the index instead of reading every row. Supabase keeps extensions in its
+-- "extensions" schema; plain Postgres in public. The operator class is named with its
+-- schema, so the indexes work whatever a role's search_path is.
+DO $$
+DECLARE
+    ext_schema TEXT;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN
+        IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') THEN
+            CREATE EXTENSION pg_trgm WITH SCHEMA extensions;
+        ELSE
+            CREATE EXTENSION pg_trgm;
+        END IF;
+    END IF;
+    SELECT extnamespace::regnamespace::text INTO ext_schema
+    FROM pg_extension WHERE extname = 'pg_trgm';
+    EXECUTE format('CREATE INDEX IF NOT EXISTS browse_cards_name_trgm '
+                   'ON browse_cards USING GIN (name %s.gin_trgm_ops)', ext_schema);
+    EXECUTE format('CREATE INDEX IF NOT EXISTS browse_cards_text_trgm '
+                   'ON browse_cards USING GIN (oracle_text %s.gin_trgm_ops)', ext_schema);
+    EXECUTE format('CREATE INDEX IF NOT EXISTS browse_cards_type_trgm '
+                   'ON browse_cards USING GIN (type_line %s.gin_trgm_ops)', ext_schema);
+END
+$$;
+
+-- Read by the backend; nobody else. Supabase grants new tables to its API roles by default.
+GRANT SELECT ON browse_cards, browse_printings TO mtg_app;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON browse_cards, browse_printings FROM anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON browse_cards, browse_printings FROM authenticated;
+    END IF;
+END
+$$;
+
+-- Refreshing needs ownership, which mtg_app must not have; like delete_account, a definer
+-- function does exactly this one thing and only mtg_app may call it.
+CREATE OR REPLACE FUNCTION app_private.refresh_browse()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    REFRESH MATERIALIZED VIEW CONCURRENTLY public.browse_printings;
+    REFRESH MATERIALIZED VIEW CONCURRENTLY public.browse_cards;
+END
+$$;
+
+REVOKE ALL ON FUNCTION app_private.refresh_browse() FROM PUBLIC;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON FUNCTION app_private.refresh_browse() FROM anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON FUNCTION app_private.refresh_browse() FROM authenticated;
+    END IF;
+END
+$$;
+GRANT EXECUTE ON FUNCTION app_private.refresh_browse() TO mtg_app;

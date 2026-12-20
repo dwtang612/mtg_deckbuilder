@@ -297,3 +297,17 @@ def test_search_is_fast_on_the_full_table(live_conn):
     start = time.perf_counter()
     search_cards(live_conn, "draw OR destroy OR counter", SearchFilters(format="commander"), k=50)
     assert time.perf_counter() - start < 0.5
+
+
+# --- card browser views -----------------------------------------------------------------
+
+
+def test_browse_views_match_the_tables(live_conn):
+    """The sync rebuilds them every run; stale or missing views would show wrong results."""
+    counts = live_conn.execute(
+        """
+        SELECT (SELECT count(*) FROM cards), (SELECT count(*) FROM browse_cards),
+               (SELECT count(*) FROM printings), (SELECT count(*) FROM browse_printings)
+        """
+    ).fetchone()
+    assert counts[0] == counts[1] and counts[2] == counts[3], counts
