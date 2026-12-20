@@ -666,9 +666,15 @@ The API runs as one container on Cloud Run in `us-east4` (Virginia, next to Supa
 - **Least privilege.** The runtime account can read its one secret, nothing else. The
   deployer can push to the one registry, update the one service, and run it as the runtime
   account; it cannot read the secret or change permissions.
+- **Tests on every pull request** (`.github/workflows/tests.yml`): ruff, the full pytest
+  suite against a throwaway Postgres 17, and `terraform fmt` and `validate`, on every pull
+  request, with no secrets (so fork pull requests run it safely). A branch ruleset on `main`
+  makes its `test` check required: changes reach `main` only through a pull request whose
+  tests passed, and force-pushes and deleting `main` are blocked. The full suite runs every
+  time (about 15 seconds), rather than guessing which tests a change could affect.
 - **Keyless deploys** (`.github/workflows/deploy_api.yml`): on a push to `main` that
-  touches the API (or by hand), a test job (ruff, then pytest against a throwaway Postgres
-  17) gates a deploy job that logs in to Google with GitHub's short-lived OIDC token
+  touches the API (or by hand), the same `tests.yml` (reused, not copied) gates a deploy
+  job that logs in to Google with GitHub's short-lived OIDC token
   (Workload Identity Federation), builds, pushes, deploys by image digest, and fails unless
   `/health` answers 200. Google accepts the token only from this repository, matched by its
   numeric ID, and only from `refs/heads/main`. No Google key exists anywhere. Actions are
@@ -782,7 +788,7 @@ errors never echo input; a test drives every tool through an in-process MCP clie
 ├── frontend/                # Next.js (TS + Tailwind)
 ├── Dockerfile               # the API image for Cloud Run
 ├── infra/                   # Terraform: Cloud Run, registry, secret, keyless deploys, budget
-└── .github/workflows/       # sync_scryfall.yml (daily data), deploy_api.yml (test + deploy)
+└── .github/workflows/       # tests.yml (every PR), deploy_api.yml, sync_scryfall.yml (daily data)
 ```
 
 ## Conventions
