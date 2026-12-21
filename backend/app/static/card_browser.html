@@ -30,8 +30,8 @@
   .colors button { flex: 1; padding: 6px 0; border-radius: 6px; border: 1px solid var(--line);
                    background: var(--panel); color: var(--muted); font-weight: 600; cursor: pointer; }
   .colors button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
-  main { display: grid; grid-template-columns: 1fr 340px; min-height: calc(100vh - 160px); }
-  #results { padding: 16px 20px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: calc(100vh - 160px); }
+  #results { padding: 16px 20px; min-width: 0; overflow-x: auto; }  /* the list scrolls, the page never does */
   .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px;
          margin-bottom: 12px; }
   #summary { color: var(--muted); }
@@ -42,8 +42,8 @@
   .views button + button { border-left: 1px solid var(--line); }
   .views button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
   #grid.list { display: block; }
-  .row, .head { display: grid; grid-template-columns: minmax(150px, 2fr) minmax(70px, 1fr)
-                minmax(140px, 2.4fr) 44px 64px 56px 78px; gap: 10px; align-items: baseline;
+  .row, .head { display: grid; grid-template-columns: minmax(120px, 2fr) minmax(50px, 1fr)
+                minmax(90px, 2.4fr) 36px 64px 52px 78px; gap: 10px; align-items: baseline;
                 padding: 7px 10px; }
   .head { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .03em;
           border-bottom: 1px solid var(--line); }
@@ -81,6 +81,13 @@
   .pill { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 10px;
           border: 1px solid var(--line); margin: 0 4px 4px 0; color: var(--muted); }
   .yes { color: var(--ok); } .no { color: var(--warn); }
+  .formats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 10px; font-size: 12px;
+             margin: 10px 0; }
+  .formats div { display: flex; justify-content: space-between; gap: 6px;
+                 border-bottom: 1px solid var(--line); padding: 2px 0; }
+  .st-legal { color: var(--ok); } .st-restricted { color: var(--accent); }
+  .st-banned { color: var(--warn); font-weight: 600; } .st-not_legal { color: var(--muted); }
+  .history { font-size: 12px; color: var(--muted); margin: 0 0 10px; padding-left: 16px; }
   @media (max-width: 820px) { main { grid-template-columns: 1fr; }
     aside { position: static; height: auto; border-left: 0; border-top: 1px solid var(--line); } }
 </style>
@@ -95,11 +102,7 @@
   <label>Name<input name="q" placeholder="e.g. Sol Ring"></label>
   <label>Rules text<input name="text" placeholder="e.g. graveyard"></label>
   <label>Format
-    <select name="format">
-      <option value="">any</option><option>commander</option><option>modern</option>
-      <option>standard</option><option>pioneer</option><option>legacy</option>
-      <option>vintage</option><option>pauper</option><option>brawl</option>
-    </select>
+    <select name="format"><option value="">any</option></select>
   </label>
   <label>Type<input name="type" placeholder="e.g. Creature"></label>
   <label>Max mana value<input name="max_cmc" type="number" min="0" max="20" step="1"></label>
@@ -260,6 +263,48 @@ function setView(next) {
   load(true);  // tiles list cards, the list lists printings: a different search
 }
 
+// Every format Scryfall lists (the API accepts these keys), in the order a player looks for them.
+const FORMAT_NAMES = {
+  standard: "Standard", pioneer: "Pioneer", modern: "Modern", legacy: "Legacy",
+  vintage: "Vintage", pauper: "Pauper", commander: "Commander", oathbreaker: "Oathbreaker",
+  paupercommander: "Pauper Commander", duel: "Duel Commander", predh: "PreDH",
+  brawl: "Brawl", standardbrawl: "Standard Brawl", competitivebrawl: "Competitive Brawl",
+  historic: "Historic", timeless: "Timeless", alchemy: "Alchemy", gladiator: "Gladiator",
+  premodern: "Premodern", oldschool: "Old School", penny: "Penny Dreadful",
+  future: "Future", tlr: "Tales of Middle-earth (TLR)",
+};
+const STATUS_NAMES = { legal: "legal", restricted: "restricted", banned: "banned", not_legal: "not legal" };
+form.format.insertAdjacentHTML("beforeend", Object.entries(FORMAT_NAMES)
+  .map(([k, name]) => `<option value="${k}">${esc(name)}</option>`).join(""));
+
+const formatName = k => FORMAT_NAMES[k] || k;
+const status = s => `<span class="st-${esc(s)}">${esc(STATUS_NAMES[s] || s)}</span>`;
+
+function legalityGrid(legalities) {
+  const keys = Object.keys(FORMAT_NAMES).filter(k => k in legalities)
+    .concat(Object.keys(legalities).filter(k => !(k in FORMAT_NAMES)));  // any new format last
+  return `<div class="formats">${keys.map(k =>
+    `<div><span>${esc(formatName(k))}</span>${status(legalities[k])}</div>`).join("")}</div>`;
+}
+
+// History of bans, unbans and rotations, fetched when a card is opened. Only the newest
+// request may write, so clicking quickly through cards never shows the wrong card's history.
+let historyFor = null;
+async function loadHistory(oracleId) {
+  historyFor = oracleId;
+  const box = document.getElementById("history");
+  try {
+    const res = await fetch(`/api/cards/${encodeURIComponent(oracleId)}/legality`);
+    if (!res.ok || historyFor !== oracleId) return;
+    const { changes } = await res.json();
+    if (historyFor !== oracleId) return;
+    box.innerHTML = changes.length
+      ? `<ul class="history">${changes.map(ch => `<li>${esc(ch.changed_at.slice(0, 10))}
+          ${esc(formatName(ch.format))}: ${status(ch.old_status)} to ${status(ch.new_status)}</li>`).join("")}</ul>`
+      : `<p class="history">No changes recorded (history starts 2026-12-20).</p>`;
+  } catch { /* history is extra; the card is already shown */ }
+}
+
 function show(c) {
   detail.innerHTML = `
     ${c.images.map(src => `<img src="${esc(src)}" alt="${esc(c.name)}">`).join("")}
@@ -275,9 +320,13 @@ function show(c) {
       <dt>EDHREC rank</dt><dd>${c.edhrec_rank ?? "none"}</dd>
       <dt>Game Changer</dt><dd>${c.game_changer ? "yes" : "no"}</dd>
     </dl>
-    <p>${c.legal_in.map(f => `<span class="pill">${esc(f)}</span>`).join("") || "<i>legal nowhere</i>"}</p>
+    <h3 style="font-size:13px;margin:12px 0 0">Legality</h3>
+    ${legalityGrid(c.legalities)}
+    <h3 style="font-size:13px;margin:0">Changes</h3>
+    <div id="history"><p class="history">Loading...</p></div>
     <p><a href="${esc(c.scryfall_uri)}" target="_blank" rel="noopener" style="color:var(--accent)">Open on Scryfall</a></p>
     <p style="color:var(--muted);font-size:12px">oracle_id ${esc(c.oracle_id)}</p>`;
+  loadHistory(c.oracle_id);
 }
 
 grid.addEventListener("click", e => {

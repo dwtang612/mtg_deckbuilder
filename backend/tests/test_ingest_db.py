@@ -337,3 +337,54 @@ def test_the_database_itself_refuses_to_delete_an_owned_printing(conn, tmp_path,
     _own(conn, p["id"])
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
         conn.execute("DELETE FROM printings")
+
+
+# ---- legality history (the cards_legality_changes trigger) -------------------------------
+
+
+def _changes(conn):
+    return conn.execute(
+        "SELECT c.name, l.format, l.old_status, l.new_status"
+        " FROM legality_changes l JOIN cards c USING (oracle_id) ORDER BY l.id"
+    ).fetchall()
+
+
+def test_a_ban_and_a_restriction_are_recorded(conn, tmp_path, ingest_script):
+    ingest_script.ingest_file(conn, _write_bulk(tmp_path, [SOL_RING, DELVER]))
+    assert _changes(conn) == []  # new cards are not "changes"
+
+    sol = sample(
+        SOL_RING,
+        legalities={"commander": "banned", "vintage": "restricted", "modern": "not_legal"},
+    )
+    delver = sample(DELVER, legalities={"commander": "legal", "legacy": "restricted"})
+    ingest_script.ingest_file(conn, _write_bulk(tmp_path, [sol, delver]))
+    assert _changes(conn) == [
+        ("Sol Ring", "commander", "legal", "banned"),
+        ("Delver of Secrets // Insectile Aberration", "legacy", "legal", "restricted"),
+    ]
+
+
+def test_other_updates_and_identical_reruns_record_nothing(conn, tmp_path, ingest_script):
+    ingest_script.ingest_file(conn, _write_bulk(tmp_path, [SOL_RING]))
+    ingest_script.ingest_file(conn, _write_bulk(tmp_path, [sample(SOL_RING, edhrec_rank=2)]))
+    ingest_script.ingest_file(conn, _write_bulk(tmp_path, [sample(SOL_RING, edhrec_rank=2)]))
+    assert _changes(conn) == []
+
+
+def test_a_format_added_or_dropped_by_scryfall_is_not_a_change(conn, tmp_path, ingest_script):
+    ingest_script.ingest_file(conn, _write_bulk(tmp_path, [SOL_RING]))
+    new_format = {"commander": "legal", "vintage": "restricted", "newformat": "legal"}
+    ingest_script.ingest_file(
+        conn, _write_bulk(tmp_path, [sample(SOL_RING, legalities=new_format)])
+    )
+    assert _changes(conn) == []  # modern dropped, newformat added: neither is a ban or unban
+
+
+def test_a_pruned_cards_history_goes_with_it(conn, tmp_path, ingest_script):
+    ingest_script.ingest_file(conn, _write_bulk(tmp_path, [SOL_RING, DELVER]))
+    banned = sample(DELVER, legalities={"commander": "banned", "legacy": "legal"})
+    ingest_script.ingest_file(conn, _write_bulk(tmp_path, [SOL_RING, banned]))
+    assert len(_changes(conn)) == 1
+    repo.prune_missing(conn, {SOL_RING["oracle_id"]}, min_ratio=0)
+    assert _changes(conn) == []

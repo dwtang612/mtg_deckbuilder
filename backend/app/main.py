@@ -23,7 +23,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from psycopg_pool import PoolTimeout
 
-from app.api import account, cards, deck, inventory, printings
+from app.api import account, cards, deck, inventory, legality, printings
 from app.db import close_pool, get_pool, open_pool
 from app.services.llm.client import ClaudeFailure
 
@@ -84,6 +84,7 @@ app = FastAPI(title="MTG AI Deckbuilder", lifespan=lifespan)
 app.include_router(cards.router)
 app.include_router(deck.router)
 app.include_router(printings.router)
+app.include_router(legality.router)
 app.include_router(account.router)
 app.include_router(inventory.router)
 # Compress JSON over 1 KB (a 60-card page is about 48 KB, a sixth of that gzipped). No
