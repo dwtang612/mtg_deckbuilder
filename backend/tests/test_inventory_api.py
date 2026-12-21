@@ -1,4 +1,4 @@
-"""Collection routes end to end: two signed-in players, every rule, and full isolation."""
+"""Collection routes end to end: two signed-in players, every rule, isolation, CSV import."""
 
 from __future__ import annotations
 
@@ -6,9 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import auth, db
+from app.core import collection_csv
 from app.ingest.repository import sync_printings, upsert_cards
 from app.ingest.scryfall_mapping import map_card, map_printing
 from app.main import app
+from app.services import collection_import
 from app.services import inventory as inv
 from tests.fake_supabase import ISSUER, SUPABASE_URL, FakeSupabase
 from tests.scryfall_samples import DELVER, FIRE_ICE, SOL_RING, printing
@@ -244,3 +246,166 @@ def test_rate_limited(client, monkeypatch):
     monkeypatch.setenv("FREE_RATE_LIMIT_PER_MINUTE", "2")
     codes = [client.get("/api/inventory").status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+# --- importing a CSV (4c-3); every file here is made up -----------------------------------
+
+HEADER = "Name,Set code,Collector number,Foil,Quantity,Scryfall ID,Condition,Language"
+
+
+def csv_file(*rows: str) -> str:
+    return "\n".join([HEADER, *rows])
+
+
+def upload(client, text: str | bytes, headers=None, **params):
+    body = text.encode() if isinstance(text, str) else text
+    return client.post(
+        "/api/inventory/import",
+        params=params,
+        content=body,
+        headers={"Content-Type": "text/csv", **(headers or {})},
+    )
+
+
+def owned(client, headers=None) -> dict[tuple[str, str], int]:
+    items = collection(client, headers)["items"]
+    return {(i["code"], i["finish"]): i["quantity"] for i in items}
+
+
+FILE = csv_file(
+    f"Sol Ring,C21,263,normal,2,{C21['id']},near_mint,en",
+    "Sol Ring,CMM,400,normal,1,,near_mint,en",
+    f"Sol Ring,C21,263,foil,1,{C21['id']},near_mint,en",
+)
+
+
+def test_import_needs_sign_in(client):
+    del client.headers["Authorization"]
+    assert upload(client, FILE).status_code == 401
+
+
+def test_the_default_is_a_preview_that_writes_nothing(client):
+    report = upload(client, FILE).json()
+    assert (report["mode"], report["dry_run"], report["committed"]) == ("replace", True, False)
+    assert report["importing"] == {"rows": 3, "entries": 3, "copies": 4, "merged_rows": 0}
+    assert report["changes"] == {"added": 3, "changed": 0, "unchanged": 0, "removed": 0}
+    assert report["collection_after"] == {"entries": 3, "copies": 4}
+    assert collection(client)["totals"]["entries"] == 0
+
+
+def test_replace_makes_the_collection_match_the_file_and_is_idempotent(client):
+    add(client, set="c21", number="263", quantity=5)  # will change to 2
+    add(client, scryfall_id=ISD["id"], finish="foil")  # not in the file: removed
+    preview = upload(client, FILE).json()
+    assert preview["changes"] == {"added": 2, "changed": 1, "unchanged": 0, "removed": 1}
+
+    done = upload(client, FILE, dry_run="false").json()
+    assert done["committed"] is True
+    assert owned(client) == {
+        ("C21 263", "nonfoil"): 2,
+        ("C21 263", "foil"): 1,
+        ("CMM 400", "nonfoil"): 1,
+    }
+    again = upload(client, FILE, dry_run="false").json()
+    assert again["changes"] == {"added": 0, "changed": 0, "unchanged": 3, "removed": 0}
+    assert collection(client)["totals"]["copies"] == 4
+
+
+def test_add_mode_adds_to_what_is_there(client):
+    add(client, set="c21", number="263", quantity=5)
+    report = upload(client, FILE, mode="add", dry_run="false").json()
+    assert report["changes"] == {"added": 2, "changed": 1, "unchanged": 0, "removed": 0}
+    assert owned(client)[("C21 263", "nonfoil")] == 7
+
+
+def test_rows_for_the_same_entry_are_merged(client):
+    text = csv_file(
+        "Sol Ring,C21,263,normal,2,,near_mint,en",
+        f"Sol Ring,C21,263,normal,3,{C21['id']},NM,English",
+    )
+    report = upload(client, text, dry_run="false").json()
+    assert report["importing"] == {"rows": 2, "entries": 1, "copies": 5, "merged_rows": 1}
+    assert owned(client) == {("C21 263", "nonfoil"): 5}
+
+
+def test_each_row_uses_the_strongest_identifier_and_falls_back(client):
+    unknown_id = "11111111-2222-4333-8444-555555555555"
+    report = upload(
+        client,
+        csv_file(
+            f"Sol Ring,C21,263,normal,1,{unknown_id},,",  # unknown ID: set and number win
+            "Sol Ring,CMM,,normal,1,,,",  # name and set: one printing in CMM
+            "Delver of Secrets,,,foil,1,,,",  # face name, one printing in all
+            "Sol Ring,,,normal,1,,,",  # two printings: never guessed
+            "Fire // Ice,,,normal,1,,,",  # a card we have, with no printing
+            "Food,TMH3,31,normal,1,,,",  # a token
+            "Delver of Secrets,ISD,51,normal,1,,,",  # ISD 51 is foil only
+            "Sol Ring,C21,263,normal,1,,,true",  # bad language
+        ),
+    ).json()
+    assert report["importing"]["rows"] == 3
+    assert [(i["line"], i["code"]) for i in report["skipped"]["items"]] == [
+        (5, "several_printings"),
+        (6, "unknown_printing"),
+        (7, "unknown_printing"),
+        (8, "finish_not_made"),
+        (9, "bad_language"),
+    ]
+    assert report["skipped"]["by_reason"] == {
+        "bad_language": 1,
+        "finish_not_made": 1,
+        "several_printings": 1,
+        "unknown_printing": 2,
+    }
+    assert FIRE_ICE["name"] == report["skipped"]["items"][1]["name"]
+
+
+def test_replace_never_touches_another_players_collection(client, other):
+    add(client, set="cmm", number="400", headers=other, quantity=4)
+    upload(client, FILE, dry_run="false")
+    upload(client, csv_file("Sol Ring,C21,263,normal,1,,,"), dry_run="false")
+    assert owned(client) == {("C21 263", "nonfoil"): 1}
+    assert owned(client, other) == {("CMM 400", "nonfoil"): 4}
+
+
+def test_an_import_over_the_entry_limit_changes_nothing(client, monkeypatch):
+    add(client, set="cmm", number="400")
+    monkeypatch.setattr(collection_import, "MAX_ROWS_PER_USER", 2)
+    resp = upload(client, FILE, dry_run="false")
+    assert resp.status_code == 409
+    assert owned(client) == {("CMM 400", "nonfoil"): 1}  # all or nothing
+
+
+def test_add_mode_refuses_to_pass_the_copy_limit(client, monkeypatch):
+    add(client, set="cmm", number="400", quantity=3)
+    monkeypatch.setattr(collection_import, "MAX_QUANTITY", 3)
+    resp = upload(client, csv_file("Sol Ring,CMM,400,normal,1,,,"), mode="add", dry_run="false")
+    assert resp.status_code == 422
+    assert owned(client) == {("CMM 400", "nonfoil"): 3}
+
+
+SENTINEL = "zz-sentinel-9481"
+
+
+@pytest.mark.parametrize(
+    "body,status",
+    [
+        (f"{SENTINEL},Quantity\nx,1", 422),  # no column names a card
+        ("", 422),
+        (f"Name\n{SENTINEL}".encode("utf-16"), 422),  # not UTF-8
+    ],
+)
+def test_unusable_files_are_refused_without_echoing_them(client, body, status):
+    resp = upload(client, body)
+    assert resp.status_code == status
+    assert SENTINEL not in resp.text
+
+
+def test_bad_parameters_are_422(client):
+    assert upload(client, FILE, mode="merge").status_code == 422
+    assert upload(client, FILE, dry_run="maybe").status_code == 422
+
+
+def test_a_file_over_the_size_cap_is_413(client, monkeypatch):
+    monkeypatch.setattr(collection_csv, "MAX_IMPORT_BYTES", 100)
+    assert upload(client, FILE + "\n" + "Sol Ring,C21,263,,1,,,\n" * 10).status_code == 413

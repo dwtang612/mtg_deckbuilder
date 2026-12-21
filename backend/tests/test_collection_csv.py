@@ -1,0 +1,159 @@
+"""The collection CSV translator: columns, values, problems, limits. No database.
+
+Every row here is made up; no real export is ever committed.
+"""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+import pytest
+
+from app.core import collection_csv as cc
+
+MANABOX_HEADER = (
+    "Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,"
+    "Purchase price,Misprint,Altered,Signed,Condition,Language,Proxy,Purchase price currency,"
+    "Added"
+)
+ID = "a58c364e-d0c5-41b9-8c8b-2e5a99468cc7"
+
+
+def manabox(*rows: str) -> str:
+    return "\n".join([MANABOX_HEADER, *rows])
+
+
+def test_a_manabox_export_maps_every_field():
+    parsed = cc.parse_collection_csv(
+        manabox(
+            f"Sol Ring,C21,Commander 2021,263,normal,uncommon,2,1,{ID},1.10,false,false,false,"
+            "near_mint,en,false,USD,2026-07-05T17:55:27.663Z",
+            '"Nashi, Searcher in the Dark",DSK,Duskmourn,223,foil,rare,1,2,,0.28,false,false,'
+            "false,lightly_played,ja,false,USD,2026-12-20T05:50:25.026Z",
+        )
+    )
+    assert parsed.problems == []
+    assert parsed.data_rows == 2
+    first, second = parsed.rows
+    assert first == cc.ImportRow(2, "Sol Ring", UUID(ID), "c21", "263", "nonfoil", "NM", "en", 2)
+    assert (second.name, second.scryfall_id, second.finish, second.condition, second.language) == (
+        "Nashi, Searcher in the Dark",
+        None,
+        "foil",
+        "LP",
+        "ja",
+    )
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "Name,Set,Collector Number,Count",  # Moxfield-like
+        "card_name;set_code;collector_number;qty",  # semicolons, underscores
+        "CARD NAME\tSET CODE\tCOLLECTOR #\tAMOUNT",  # tabs, capitals
+        "\ufeffName,Edition Code,Card Number,Quantity",  # a byte order mark
+    ],
+)
+def test_headers_are_found_whatever_the_spelling(header):
+    sep = ";" if ";" in header else "\t" if "\t" in header else ","
+    parsed = cc.parse_collection_csv(header + "\n" + sep.join(["Sol Ring", "C21", "263", "3"]))
+    assert parsed.problems == []
+    row = parsed.rows[0]
+    assert (row.name, row.set_code, row.number, row.quantity) == ("Sol Ring", "c21", "263", 3)
+
+
+def test_a_file_without_a_card_column_is_refused():
+    with pytest.raises(cc.ImportFileError, match="No column names a card"):
+        cc.parse_collection_csv("Set code,Quantity\nC21,1")
+    with pytest.raises(cc.ImportFileError, match="empty"):
+        cc.parse_collection_csv("")
+
+
+def test_set_code_alone_is_not_enough_but_name_alone_is():
+    with pytest.raises(cc.ImportFileError):
+        cc.parse_collection_csv("Set code,Foil\nC21,foil")
+    assert cc.parse_collection_csv("Name\nSol Ring").rows[0].quantity == 1  # no column: 1
+
+
+@pytest.mark.parametrize(
+    "value,finish",
+    [("", "nonfoil"), ("normal", "nonfoil"), ("Foil", "foil"), ("true", "foil"),
+     ("etched", "etched"), ("Etched Foil", "etched")],
+)  # fmt: skip
+def test_finish_words(value, finish):
+    assert cc.parse_collection_csv(f"Name,Foil\nSol Ring,{value}").rows[0].finish == finish
+
+
+@pytest.mark.parametrize(
+    "value,condition",
+    [("", "NM"), ("near_mint", "NM"), ("Mint", "NM"), ("lightly_played", "LP"),
+     ("Excellent", "LP"), ("moderately_played", "MP"), ("Played", "MP"),
+     ("heavily_played", "HP"), ("damaged", "DMG"), ("Poor", "DMG")],
+)  # fmt: skip
+def test_condition_words(value, condition):
+    rows = cc.parse_collection_csv(f"Name,Condition\nSol Ring,{value}").rows
+    assert rows[0].condition == condition
+
+
+@pytest.mark.parametrize(
+    "value,language",
+    [("", "en"), ("en", "en"), ("Japanese", "ja"), ("zh_CN", "zhs"), ("ZHT", "zht"),
+     ("Phyrexian", "ph")],
+)  # fmt: skip
+def test_language_words(value, language):
+    rows = cc.parse_collection_csv(f"Name,Language\nSol Ring,{value}").rows
+    assert rows[0].language == language
+
+
+@pytest.mark.parametrize(
+    "line,code",
+    [
+        ("Sol Ring,0,normal,NM,en,false", "bad_quantity"),
+        ("Sol Ring,-2,normal,NM,en,false", "bad_quantity"),
+        ("Sol Ring,two,normal,NM,en,false", "bad_quantity"),
+        ("Sol Ring,100001,normal,NM,en,false", "bad_quantity"),
+        ("Sol Ring,1,gold,NM,en,false", "bad_finish"),
+        ("Sol Ring,1,normal,pristine,en,false", "bad_condition"),
+        ("Sol Ring,1,normal,NM,xx,false", "bad_language"),
+        ("Sol Ring,1,normal,NM,en,true", "proxy"),
+        (",1,normal,NM,en,false", "no_card"),
+        ("X" * 201 + ",1,normal,NM,en,false", "name_too_long"),
+    ],
+)
+def test_each_unusable_row_is_reported_with_its_line_and_reason(line, code):
+    text = "Name,Quantity,Foil,Condition,Language,Proxy\nSol Ring,1,,,,\n" + line
+    parsed = cc.parse_collection_csv(text)
+    assert len(parsed.rows) == 1
+    [problem] = parsed.problems
+    assert (problem.line, problem.code) == (3, code)
+    assert problem.message == cc.MESSAGES[code]
+    assert problem.name is None or len(problem.name) <= cc.MAX_NAME_LENGTH
+
+
+def test_a_broken_scryfall_id_falls_back_to_the_other_identifiers():
+    parsed = cc.parse_collection_csv("Scryfall ID,Set code,Collector number\nnot-an-id,C21,263")
+    row = parsed.rows[0]
+    assert (row.scryfall_id, row.set_code, row.number) == (None, "c21", "263")
+    only_id = cc.parse_collection_csv("Scryfall ID,Name\nnot-an-id,")
+    assert only_id.problems[0].code == "no_card"
+
+
+def test_blank_lines_are_ignored_and_line_numbers_follow_the_file():
+    text = 'Name,Quantity\n\n"Fire // Ice\nwith a line break",1\n,\nnot a number row,x'
+    parsed = cc.parse_collection_csv(text)
+    assert parsed.data_rows == 2
+    assert parsed.rows[0].line == 4  # the quoted field spans lines 3 and 4
+    assert parsed.problems[0].line == 6
+
+
+def test_too_many_rows_refuses_the_file(monkeypatch):
+    monkeypatch.setattr(cc, "MAX_IMPORT_ROWS", 3)
+    cc.parse_collection_csv("Name\n" + "Sol Ring\n" * 3)
+    with pytest.raises(cc.ImportFileError, match="more than 3 rows"):
+        cc.parse_collection_csv("Name\n" + "Sol Ring\n" * 4)
+
+
+def test_only_utf8_is_accepted():
+    assert cc.decode("\ufeffName\nLim-Dûl".encode()) == "Name\nLim-Dûl"
+    with pytest.raises(cc.ImportFileError, match="UTF-8"):
+        cc.decode("Name\nLim-Dûl".encode("latin-1"))

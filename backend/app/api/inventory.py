@@ -9,13 +9,16 @@ from __future__ import annotations
 from typing import Annotated, Any, Self
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from starlette.concurrency import run_in_threadpool
 
 from app.api.account import CurrentUser
 from app.api.limits import free_rate_limit, require_https
+from app.core import collection_csv
 from app.db import get_pool
 from app.services import inventory as inv
+from app.services.collection_import import Mode, import_collection
 
 router = APIRouter(
     prefix="/api/inventory",
@@ -110,3 +113,57 @@ def delete_all(
     if confirm != "everything":
         raise HTTPException(400, "Add ?confirm=everything to delete your whole collection.")
     return {"deleted_entries": _run(lambda c: inv.delete_collection(c, user.id))}
+
+
+_CSV_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {"text/csv": {"schema": {"type": "string"}}},
+        "description": "The CSV file's contents, as the request body (UTF-8).",
+    }
+}
+
+
+async def _read_capped(request: Request) -> bytes:
+    """The body, refused once it passes the size cap (before reading it all, when the
+    client says its size)."""
+    cap = collection_csv.MAX_IMPORT_BYTES
+    too_big = HTTPException(413, f"The file is larger than {cap // 1_000_000} MB.")
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > cap:
+        raise too_big
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > cap:
+            raise too_big
+    return bytes(data)
+
+
+@router.post("/import", openapi_extra=_CSV_BODY)
+async def import_csv(
+    user: CurrentUser,
+    request: Request,
+    mode: Mode = "replace",
+    dry_run: bool = True,
+) -> dict[str, Any]:
+    """Import a collection CSV (ManaBox, Moxfield, Deckbox, Archidekt or your own sheet).
+
+    Send the file's text as the body. By default this is a **preview** (`dry_run=true`):
+    it reports what would be imported, what would change, and every row it cannot use with
+    the reason, and writes nothing. Send `dry_run=false` to apply it.
+
+    `mode=replace` (default) makes your collection exactly what the file says, so the same
+    export imported twice changes nothing. `mode=add` adds the file's copies to what you
+    have. Either way it is all or nothing.
+    """
+    data = await _read_capped(request)
+
+    def go() -> dict[str, Any]:  # parsing and the database work run off the event loop
+        try:
+            parsed = collection_csv.parse_collection_csv(collection_csv.decode(data))
+        except collection_csv.ImportFileError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return _run(lambda c: import_collection(c, user.id, parsed, mode=mode, dry_run=dry_run))
+
+    return await run_in_threadpool(go)
