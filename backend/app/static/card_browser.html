@@ -27,6 +27,10 @@
                   padding: 7px 8px; border-radius: 6px; font-size: 14px; }
   input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .colors { display: flex; gap: 4px; }
+  .reset { align-self: end; padding: 7px 0; border-radius: 6px; border: 1px solid var(--line);
+           background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+  .reset:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .reset:disabled { opacity: .4; cursor: default; }
   .colors button { flex: 1; padding: 6px 0; border-radius: 6px; border: 1px solid var(--line);
                    background: var(--panel); color: var(--muted); font-weight: 600; cursor: pointer; }
   .colors button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
@@ -133,6 +137,7 @@
       <button type="button" data-c="G" aria-pressed="false">G</button>
     </div>
   </label>
+  <button type="button" class="reset" id="reset_filters" disabled>Reset filters</button>
 </form>
 
 <main>
@@ -341,6 +346,23 @@ colorButtons.forEach(b => b.addEventListener("click", () => {
   load(true);
 }));
 more.addEventListener("click", () => load(false));
+
+// Reset: every field back to its default, colors off, one fresh search. Greyed out while
+// there is nothing to reset.
+const resetButton = document.getElementById("reset_filters");
+const defaults = () => new URLSearchParams(new FormData(form)).toString();
+const pristine = defaults();  // the form as the page opened
+function updateReset() { resetButton.disabled = !identityActive && defaults() === pristine; }
+form.addEventListener("input", updateReset);
+colorButtons.forEach(b => b.addEventListener("click", updateReset));
+resetButton.addEventListener("click", () => {
+  form.reset();
+  colorButtons.forEach(b => b.setAttribute("aria-pressed", "false"));
+  identityActive = false;
+  clearTimeout(timer);
+  updateReset();
+  load(true);
+});
 viewButtons.forEach(b => b.addEventListener("click", () => { if (b.dataset.view !== view) setView(b.dataset.view); }));
 viewButtons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
 
