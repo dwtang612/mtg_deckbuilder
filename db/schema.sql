@@ -179,6 +179,46 @@ CREATE TABLE IF NOT EXISTS inventory_items (
 
 CREATE INDEX IF NOT EXISTS inventory_items_scryfall_id_idx ON inventory_items (scryfall_id);
 
+-- ---------------------------------------------------------------- legality history
+-- cards.legalities holds today's status per format (Scryfall's, refreshed by every sync);
+-- this table remembers each change: a ban, an unban, a restriction, a rotation. Written by a
+-- trigger on cards, so every writer records changes without having to remember to. Starts
+-- empty: Scryfall publishes only current status, so nothing before the trigger existed
+-- (2026-12-20) can be backfilled. A format Scryfall adds or drops is not logged as a change
+-- for every card: only formats present before and after are compared.
+CREATE TABLE IF NOT EXISTS legality_changes (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    oracle_id   UUID        NOT NULL REFERENCES cards (oracle_id) ON DELETE CASCADE,
+    format      TEXT        NOT NULL,                    -- Scryfall's key: "modern", "commander"
+    old_status  TEXT        NOT NULL,                    -- legal, not_legal, restricted, banned
+    new_status  TEXT        NOT NULL,
+    changed_at  TIMESTAMPTZ NOT NULL DEFAULT now()       -- when our sync saw it
+);
+CREATE INDEX IF NOT EXISTS legality_changes_card_idx
+    ON legality_changes (oracle_id, changed_at DESC);
+CREATE INDEX IF NOT EXISTS legality_changes_recent_idx ON legality_changes (changed_at DESC);
+
+CREATE OR REPLACE FUNCTION log_legality_changes() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    INSERT INTO legality_changes (oracle_id, format, old_status, new_status)
+    SELECT NEW.oracle_id, n.key, o.value, n.value
+    FROM jsonb_each_text(NEW.legalities) AS n(key, value)
+    JOIN jsonb_each_text(OLD.legalities) AS o(key, value) USING (key)
+    WHERE o.value IS DISTINCT FROM n.value;
+    RETURN NEW;
+END
+$$;
+
+DROP TRIGGER IF EXISTS cards_legality_changes ON cards;
+CREATE TRIGGER cards_legality_changes
+    AFTER UPDATE OF legalities ON cards
+    FOR EACH ROW
+    WHEN (OLD.legalities IS DISTINCT FROM NEW.legalities)
+    EXECUTE FUNCTION log_legality_changes();
+
 -- ---------------------------------------------------------------- least privilege (Phase 4c)
 -- The deployed backend logs in as mtg_app, never as the database owner. mtg_app can use our
 -- own tables and nothing else: on Supabase it cannot read or change Supabase's auth schema
@@ -195,6 +235,7 @@ $$;
 
 GRANT USAGE ON SCHEMA public TO mtg_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON cards, printings, inventory_items, sync_runs TO mtg_app;
+GRANT SELECT, INSERT ON legality_changes TO mtg_app;  -- history: written by the trigger, never edited
 GRANT USAGE, SELECT ON SEQUENCE sync_runs_id_seq TO mtg_app;
 
 -- Row-level security on, here and on Supabase alike (where this project also turns it on for
@@ -205,7 +246,7 @@ DO $$
 DECLARE
     t TEXT;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'sync_runs'] LOOP
+    FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'sync_runs', 'legality_changes'] LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('DROP POLICY IF EXISTS mtg_app_all ON %I', t);
         EXECUTE format(

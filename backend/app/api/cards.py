@@ -51,9 +51,13 @@ PRINTING_SORTS = {
     "cmc_desc": f"c.cmc DESC, c.edhrec_rank ASC NULLS LAST, c.oracle_id, {_NEWEST}",
 }
 
+# Every format Scryfall lists (cards.legalities keys, checked 2026-12-20). The browser filter
+# and the legality routes accept these only.
 FORMATS = {
-    "standard", "pioneer", "modern", "legacy", "vintage", "commander",
-    "pauper", "historic", "brawl", "oathbreaker", "timeless", "premodern",
+    "standard", "pioneer", "modern", "legacy", "vintage", "commander", "pauper",
+    "historic", "timeless", "alchemy", "brawl", "standardbrawl", "competitivebrawl",
+    "duel", "oathbreaker", "paupercommander", "predh", "premodern", "oldschool",
+    "penny", "gladiator", "future", "tlr",
 }  # fmt: skip
 RARITIES = ("common", "uncommon", "rare", "mythic", "special")
 
@@ -311,6 +315,7 @@ def _shape(r: dict[str, Any]) -> dict[str, Any]:
         "oracle_text": r["oracle_text"],
         "color_identity": r["color_identity"],
         "legal_in": sorted(k for k, v in r["legalities"].items() if v in ("legal", "restricted")),
+        "legalities": dict(sorted(r["legalities"].items())),  # every format: today's status
         "game_changer": r["game_changer"],
         "edhrec_rank": r["edhrec_rank"],
         "price_usd": float(r["prices_usd"]) if r["prices_usd"] is not None else None,

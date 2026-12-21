@@ -155,3 +155,29 @@ def test_no_other_role_may_refresh_or_read_the_browse_views(auth_users):
         "SELECT proconfig, prosecdef FROM pg_proc WHERE proname = 'refresh_browse'"
     ).fetchone()
     assert config == (["search_path=pg_catalog, pg_temp"], True)
+
+
+def test_the_app_role_records_legality_changes_but_cannot_rewrite_them(auth_users):
+    with as_role(auth_users, "mtg_app") as conn:
+        conn.execute(
+            "UPDATE cards SET legalities = jsonb_set(legalities, '{commander}', '\"banned\"')"
+        )
+        assert conn.execute("SELECT count(*) FROM legality_changes").fetchone()[0] == 1
+        for sql in (
+            "UPDATE legality_changes SET new_status = 'legal'",
+            "DELETE FROM legality_changes",
+        ):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(sql)
+
+
+def test_other_roles_see_no_legality_history(auth_users):
+    auth_users.execute(
+        "UPDATE cards SET legalities = jsonb_set(legalities, '{commander}', '\"banned\"')"
+    )
+    auth_users.execute("GRANT SELECT ON legality_changes TO mtg_outsider")
+    try:
+        with as_role(auth_users, "mtg_outsider") as conn:  # row-level security: no policy
+            assert conn.execute("SELECT count(*) FROM legality_changes").fetchone()[0] == 0
+    finally:
+        auth_users.execute("REVOKE SELECT ON legality_changes FROM mtg_outsider")
