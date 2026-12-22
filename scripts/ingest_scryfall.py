@@ -79,6 +79,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="allow one run to remove more than 100 cards (only after checking it is real)",
     )
+    p.add_argument(
+        "--require-login",
+        metavar="ROLE",
+        help="stop before doing anything unless logged in to the database as ROLE; the daily"
+        " job passes mtg_app, so it can never run as the owner",
+    )
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
 
@@ -265,6 +271,21 @@ def apply_printings(conn: psycopg.Connection, scan: PrintingsScan) -> PrintingsR
     return PrintingsResult(changed, stats)
 
 
+def login_is(conn: psycopg.Connection, required: str) -> bool:
+    """Is this connection logged in as `required`? `session_user` is the login itself, so a
+    later SET ROLE cannot disguise it."""
+    actual = conn.execute("SELECT session_user").fetchone()[0]
+    if actual == required:
+        return True
+    log.error(
+        "refusing to run: logged in to the database as %s, not %s. Nothing was changed. "
+        "Fix the login in DATABASE_URL (in GitHub: the SYNC_DATABASE_URL secret).",
+        actual,
+        required,
+    )
+    return False
+
+
 def log_database_size(conn: psycopg.Connection) -> None:
     """One line per run, so the daily job's log shows the trend toward Supabase's limit."""
     log.info("database size: %.0f MB", repo.database_size_bytes(conn) / 1e6)
@@ -277,6 +298,8 @@ def run(args: argparse.Namespace) -> int:
         return 2
 
     with psycopg.connect(settings.database_url, autocommit=True) as conn:
+        if args.require_login and not login_is(conn, args.require_login):
+            return 2
         run_id: int | None = None
         stats = repo.UpsertStats()
         printings = repo.PrintingStats()

@@ -122,6 +122,36 @@ def test_full_run(cli, conn):
     assert conn.execute("SELECT count(*) FROM browse_printings").fetchone()[0] == 2
 
 
+def test_the_required_login_runs(cli, conn):
+    login = conn.execute("SELECT session_user").fetchone()[0]
+    assert cli.run("--require-login", login) == 0
+    assert len(_runs(conn)) == 1
+
+
+def test_any_other_login_is_refused_before_anything_happens(cli, conn, caplog):
+    assert cli.run("--require-login", "someone_else", "--force") == 2
+    assert cli.scryfall.requested == []  # not even the manifest
+    assert _runs(conn) == []
+    assert conn.execute("SELECT count(*) FROM cards").fetchone()[0] == 0
+    assert "refusing to run" in caplog.text
+
+
+def test_set_role_does_not_disguise_the_login(conn, ingest_script):
+    login = conn.execute("SELECT session_user").fetchone()[0]
+    conn.execute("SET ROLE mtg_app")
+    try:
+        assert not ingest_script.login_is(conn, "mtg_app")
+        assert ingest_script.login_is(conn, login)
+    finally:
+        conn.execute("RESET ROLE")
+
+
+def test_the_daily_job_requires_the_restricted_login():
+    root = Path(__file__).resolve().parents[2]
+    workflow = (root / ".github/workflows/sync_scryfall.yml").read_text()
+    assert "ingest_scryfall.py --require-login mtg_app" in workflow
+
+
 def test_sends_scryfall_identification_headers(cli):
     cli.run("--skip-prices")
     for headers in cli.scryfall.headers:

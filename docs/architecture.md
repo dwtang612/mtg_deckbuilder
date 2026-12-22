@@ -452,7 +452,8 @@ card when the card is pruned. `mtg_app` may insert and read it, never edit it.
 - Browsing views (card browser, 2026-12-20): `browse_cards` (name, type, rules text,
   identity, mana value, price, rank, `playable` formats, printing `rarities`) and
   `browse_printings` (ids, rarity, release date, set code, number, cheapest-finish `price`).
-  Materialized views, rebuilt by every sync run (`refresh_browse`, about 2 s,
+  Materialized views, rebuilt by every sync run (`refresh_browse`, about 2 s
+  locally, 50 s on Supabase on 2026-12-21,
   `REFRESH ... CONCURRENTLY` so readers are never blocked); they lag the tables only inside
   a run. About 50 MB with indexes (local database 252 MB that day). Changing a definition
   needs `DROP MATERIALIZED VIEW ... CASCADE` and a re-run of the schema (CREATE ... IF NOT
@@ -513,7 +514,8 @@ LIMIT %(k)s                                        -- 1..50
 - Every filter is optional; filters are hard constraints. `restricted` counts as playable.
 - Invalid input (empty, too long, bad format/identity, negative limits, punctuation-only)
   raises `SearchError` with a safe message.
-- Under 0.5 s on the full table (live test); the GIN index does the matching.
+- Under 0.5 s on the full table (live test, best of three tries, so one slow moment on
+  Supabase right after a sync does not fail the job); the GIN index does the matching.
 
 ### Validator rules (Phase 2, `core/validator.py`, pure functions, no LLM)
 
@@ -687,7 +689,10 @@ references `printings` with `ON DELETE RESTRICT`.
   unreachable database fails the job instead of skipping. A failed scheduled run emails the
   repo owner (GitHub's default).
 - One secret: `SYNC_DATABASE_URL`, the restricted `mtg_app` login through Supabase's Session
-  pooler (GitHub's runners need IPv4). Never the owner login. `permissions: contents: read`;
+  pooler (GitHub's runners need IPv4). Never the owner login: the job passes
+  `--require-login mtg_app`, which checks `session_user` and stops before any download or
+  write if it is anyone else. (Found 2026-12-22: the secret had held the owner login since
+  2026-12-16, so those syncs did not run as `mtg_app`.) `permissions: contents: read`;
   checkout keeps no token; one run at a time, never cancelled mid-transaction. Third-party
   actions are pinned to full commit SHAs with the version in a comment, so a moved tag
   cannot run new code in a job that holds the secret; upgrade by looking up the new SHA.
@@ -702,7 +707,10 @@ references `printings` with `ON DELETE RESTRICT`.
   the job, so GitHub emails, once the database passes 400 MB (`DB_SIZE_ALERT_MB`). Estimate,
   2026-12-16: cards and printings level off around 250 MB and then grow about 15 MB a year;
   collections take roughly 250 bytes per entry, so the rest fits several hundred keen
-  collectors or a few thousand casual ones. Local size that day: 212 MB.
+  collectors or a few thousand casual ones. Local size that day: 212 MB. **That estimate is
+  out of date**: the hosted database went from 276 MB (2026-12-20) to 380 MB (2026-12-21),
+  the first sync with the browsing views; cause being measured. To see what uses the space
+  (read-only): `scripts/supabase_psql.sh < scripts/database_size.sql`.
 - `GET /health` returns 200 `{"status": "ok", "database": "up"}` only if the database answers
   within 2 s, else 503 with no detail; for the host's uptime checks (Phase 6 deployment).
   The answer is reused for 5 seconds.
@@ -944,7 +952,7 @@ Test suites (`backend/tests/`):
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
 | `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, per-card holdings, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo | test DB |
 | `test_collection_csv.py` | the CSV translator: ManaBox mapping, header spellings and delimiters, finish, condition and language words, every row problem with its line, row and encoding limits | nothing |
-| `test_ingest_cli.py` | the ingest script end to end with Scryfall faked over HTTP; real cards shown by a memorabilia printing kept; mass-removal refusal and override, database size logged every run, browsing views rebuilt | test DB |
+| `test_ingest_cli.py` | the ingest script end to end with Scryfall faked over HTTP; real cards shown by a memorabilia printing kept; mass-removal refusal and override, any login but the required one refused before anything happens, database size logged every run, browsing views rebuilt | test DB |
 | `test_deck_validation_db.py` | name lookup SQL, parse -> resolve -> validate | test DB |
 | `test_search.py` | query syntax, all vs target, name weighting, every filter, bad input | test DB |
 | `test_api.py` | every `/api/cards` filter, sort, page, 422, injection, `/health` (database up and down), `/` | test DB |
