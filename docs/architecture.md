@@ -704,13 +704,15 @@ references `printings` with `ON DELETE RESTRICT`.
   for inactivity; confirm once it has run a week.
 - **Space alarm.** Supabase's free plan allows 500 MB. Every sync logs `database size: N MB`
   (the trend is in the job's log), and the live check `test_database_has_room_to_grow` fails
-  the job, so GitHub emails, once the database passes 400 MB (`DB_SIZE_ALERT_MB`). Estimate,
-  2026-12-16: cards and printings level off around 250 MB and then grow about 15 MB a year;
-  collections take roughly 250 bytes per entry, so the rest fits several hundred keen
-  collectors or a few thousand casual ones. Local size that day: 212 MB. **That estimate is
-  out of date**: the hosted database went from 276 MB (2026-12-20) to 380 MB (2026-12-21),
-  the first sync with the browsing views; cause being measured. To see what uses the space
-  (read-only): `scripts/supabase_psql.sh < scripts/database_size.sql`.
+  the job, so GitHub emails, once the database passes 400 MB (`DB_SIZE_ALERT_MB`). Hosted
+  size, 2026-12-22: 381 MB, about 364 MB once three unused indexes are dropped. It rose from
+  276 MB in one day, at the first sync with the browsing views, then levelled off: a sync
+  changes about 29,000 of 35,000 cards (EDHREC ranks), Postgres writes a new copy of every
+  changed row, and tables settle at up to twice their packed size (reproduced on a scratch
+  copy: 218, 366, 368, 370 MB over three syncs). In reserve: rebuilding the views without
+  `CONCURRENTLY` saves about 50 MB, but uncached card searches wait meanwhile. Collections
+  take roughly 250 bytes per entry. To see what uses the space (read-only):
+  `scripts/supabase_psql.sh < scripts/database_size.sql`.
 - `GET /health` returns 200 `{"status": "ok", "database": "up"}` only if the database answers
   within 2 s, else 503 with no detail; for the host's uptime checks (Phase 6 deployment).
   The answer is reused for 5 seconds.
