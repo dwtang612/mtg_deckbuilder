@@ -40,6 +40,32 @@ test("copies and prices can be changed, down to the last copy", async ({ page, s
   expect(site.owned.map((e) => e.name)).toEqual(["Test Bolt"]);
 });
 
+test("the table sorts by any column, and an edited card stays open", async ({ page, site }) => {
+  site.own(0, 0, { quantity: 1, paid_each: "1.00" });
+  site.own(1, 0, { quantity: 1, paid_each: "3.00" });
+  await signIn(page);
+  await page.getByRole("button", { name: "Table" }).click();
+  const heading = page.getByRole("columnheader", { name: "Paid each" });
+  const first = page.getByRole("row").nth(1);
+  await expect(page.getByRole("columnheader", { name: "Card" })).toHaveAttribute("aria-sort", "ascending");
+  await heading.getByRole("button").click();
+  await expect(heading).toHaveAttribute("aria-sort", "ascending");
+  await expect(first).toContainText("Test Ring");
+  await heading.getByRole("button").click();
+  await expect(heading).toHaveAttribute("aria-sort", "descending");
+  await expect(first).toContainText("Test Bolt");
+
+  // The new price sends the card to the next page; its dialog stays, with the new numbers.
+  site.pageSize = 1;
+  await page.getByRole("button", { name: "Test Bolt" }).click();
+  const dialog = page.getByRole("dialog", { name: "Test Bolt" });
+  await dialog.getByLabel("What you paid").fill("0.50");
+  await dialog.getByRole("button", { name: "Save price" }).click();
+  await expect(first).toContainText("Test Ring");
+  await dialog.getByRole("button", { name: "Add one copy" }).click();
+  await expect(dialog.getByRole("button", { name: "Remove one copy" })).toBeVisible();
+});
+
 test("the collection can be searched and exported", async ({ page, site }) => {
   site.own(0, 0);
   site.own(1, 0);

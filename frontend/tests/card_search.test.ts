@@ -5,7 +5,6 @@ import {
   EMPTY,
   COLUMN_SORTS,
   finishesOf,
-  nextSort,
   priceOf,
   readSearch,
   sortsFor,
@@ -13,6 +12,7 @@ import {
   writeSearch,
   type Search,
 } from "@/lib/card_search";
+import { nextSort } from "@/lib/sorting";
 
 const read = (query: string) => readSearch(new URLSearchParams(query));
 const api = (change: Partial<Search>) => new URLSearchParams(apiQuery({ ...EMPTY, ...change }));

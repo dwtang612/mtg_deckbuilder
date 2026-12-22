@@ -86,9 +86,14 @@ def list_collection(
     q: Annotated[str | None, Query(max_length=100)] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    sort: Annotated[str, Query(description=", ".join(inv.SORTS))] = "name_asc",
 ) -> dict[str, Any]:
-    """Your collection by card name, one page at a time, with totals over all of it."""
-    return _run(lambda c: inv.list_collection(c, user.id, q=q, limit=limit, offset=offset))
+    """Your collection, one page at a time in the order you choose, with totals over all of it."""
+    if sort not in inv.SORTS:
+        raise HTTPException(422, "unknown sort")
+    return _run(
+        lambda c: inv.list_collection(c, user.id, q=q, limit=limit, offset=offset, sort=sort)
+    )
 
 
 @router.post("/add")

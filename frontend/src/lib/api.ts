@@ -169,12 +169,13 @@ const entryKey = (e: Entry) => ({
 });
 
 export async function getCollection(
-  options: { q: string; limit: number; offset: number },
+  options: { q: string; sort: string; limit: number; offset: number },
   signal: AbortSignal,
 ): Promise<CollectionPage> {
   const params = new URLSearchParams({
     limit: String(options.limit),
     offset: String(options.offset),
+    sort: options.sort,
   });
   if (options.q) params.set("q", options.q);
   return (await send(`/api/inventory?${params}`, { signal })).json();
@@ -199,8 +200,8 @@ export async function getPrintings(oracleId: string, signal: AbortSignal): Promi
   return (await response.json()).printings;
 }
 
-export async function getHoldings(oracleId: string, signal: AbortSignal): Promise<Holdings> {
-  return (await send(`/api/inventory/cards/${oracleId}`, { signal })).json();
+export async function getHoldings(oracleId: string, signal?: AbortSignal): Promise<Holdings> {
+  return (await send(`/api/inventory/cards/${oracleId}`, signal ? { signal } : {})).json();
 }
 
 /** Returns how many copies of exactly this version the player now owns. */

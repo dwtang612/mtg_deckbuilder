@@ -97,6 +97,9 @@ export class StandIns {
     });
   }
 
+  /** Set to make every page of the collection this short. */
+  pageSize: number | null = null;
+
   private add(copies: NewCopies): Entry {
     const found = CARDS.find((c) =>
       PRINTINGS[c.oracle_id]!.some((p) => p.scryfall_id === copies.scryfall_id),
@@ -258,7 +261,15 @@ export class StandIns {
       case "GET /api/inventory": {
         const q = (query.get("q") ?? "").toLowerCase();
         const items = this.owned.filter((e) => e.name.toLowerCase().includes(q));
-        return reply(200, { items, totals: this.totals() });
+        const [, column, way] = /^(\w+)_(asc|desc)$/.exec(query.get("sort") ?? "") ?? [];
+        if (column === "paid") {
+          const flip = way === "desc" ? -1 : 1; // an unknown price is last either way
+          const by = (e: Entry) => (e.paid_each_usd === null ? Infinity : flip * e.paid_each_usd);
+          items.sort((a, b) => by(a) - by(b));
+        } else if (column !== "name") return null;
+        const from = Number(query.get("offset"));
+        const page = items.slice(from, from + (this.pageSize ?? Number(query.get("limit"))));
+        return reply(200, { items: page, totals: this.totals() });
       }
       case "POST /api/inventory/add": {
         const body = { quantity: 1, paid_each: null, ...request.postDataJSON() };
