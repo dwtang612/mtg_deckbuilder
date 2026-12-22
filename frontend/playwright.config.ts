@@ -21,7 +21,6 @@ export default defineConfig({
       NEXT_PUBLIC_API_URL: API,
       NEXT_PUBLIC_SUPABASE_URL: AUTH,
       NEXT_PUBLIC_SUPABASE_KEY: "stand_in_key",
-      NEXT_PUBLIC_BASE_PATH: "",
     },
   },
 });

@@ -14,6 +14,12 @@ test("a wrong password is refused in plain words", async ({ page }) => {
   await expect(page.getByText("raw provider text")).toHaveCount(0);
 });
 
+test("creating an account says what is kept", async ({ page }) => {
+  await page.goto("/sign_in/");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await expect(page.getByRole("main")).toContainText("We keep your email address and the collection");
+});
+
 test("signing out leaves nothing behind", async ({ page, site }) => {
   site.own(0, 0);
   await signIn(page);

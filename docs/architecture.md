@@ -93,9 +93,13 @@ that retired design; nothing in it reflects the current system.
     - [x] The AI review and upgrades on the player's own key (`deck_advice.tsx`), 2026-12-22.
       81 website unit tests and 25 browser tests. Awaiting review, and a run with a real key
       through the page
-  - [ ] 5d: publish: GitHub Pages workflow, `ALLOWED_ORIGINS` in Terraform, live tests of
-    sign-in, import, export and account deletion; then the dev card browser goes (API `/`
-    redirects to the site; its route, CSP case and tests are deleted); the domain last
+  - [ ] 5d: publish, in parts
+    - [x] Vercel settings (`frontend/vercel.json`), `ALLOWED_ORIGINS` in Terraform and the
+      privacy note, 2026-12-22. Awaiting review and the one-time setup in "Publishing the site"
+    - [ ] Live tests of sign-in, import, export and account deletion
+    - [ ] The dev card browser goes (API `/` redirects to the site; its route, CSP case and
+      tests are deleted)
+    - [ ] The domain, last
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
     steps ran locally as the restricted `mtg_app` role, 2026-12-15: sync, 26 live checks,
@@ -136,8 +140,8 @@ that retired design; nothing in it reflects the current system.
 ### Launch decisions (2026-12-15)
 
 - **Static frontend.** The frontend is a Next.js static export (`output: "export"`) served
-  from GitHub Pages; it calls the FastAPI backend on a separate host, with a hosted
-  plain Postgres 17. No server components that fetch at request time, no Next API routes.
+  from Vercel (until 2026-12-22 the plan was GitHub Pages); it calls the FastAPI backend on a
+  separate host, with a hosted plain Postgres 17. No server components that fetch at request time, no Next API routes.
 - **Claude only, bring your own key (BYOK) (decided 2026-12-15).** Users paste their own
   Anthropic API key; it is kept in browser `localStorage` and sent with each AI request in an
   `X-Provider-Key` header. The backend uses it for that one request and discards it.
@@ -145,7 +149,7 @@ that retired design; nothing in it reflects the current system.
   browsing) needs no key at all.
 - **We pay for no AI.** There is no key of ours anywhere: Gemini embeddings were removed and
   card search is Postgres full-text search. Our only running costs are hosting and the DB.
-  Backend CORS allows the Pages origin.
+  Backend CORS allows the site's origin.
 - **Backend on Google Cloud Run (decided 2026-12-18).** Over Fly.io (about $3 a month,
   always on) and AWS Lambda (needs an adapter and a shared store for the in-memory limits):
   Cloud Run runs the same container unchanged, allows requests up to 60 minutes, and bills
@@ -261,8 +265,9 @@ like passwords.
 - [ ] **Sign-up email**: Supabase's built-in email reaches only the project's own team, 2 an
   hour, and is not for production (checked 2026-12-22). Connect an email service (custom SMTP)
   before anyone else can create an account or reset a password.
-- [ ] **Backups** enabled on the hosted DB, and a privacy note on the page saying what we keep
-  (email via the auth provider, inventory) and nothing else.
+- [ ] **Backups** enabled on the hosted DB.
+- [x] **Privacy note**: the create-account form says what is kept: email and collection, the
+  password with Supabase, and the hosts' request logs, which include IP addresses.
 
 ## AI architecture
 
@@ -586,7 +591,7 @@ key needed, so it runs before any LLM call. Rule details live in the `validator.
 Auth: a hosted provider (Supabase Auth preferred, since it sits on Postgres; Clerk or Auth0
 also fine). The frontend signs in and sends the provider's JWT in `Authorization: Bearer`;
 FastAPI verifies the signature on every request and takes `user_id` from the token. No
-cross-site cookies (the frontend is on GitHub Pages, the API elsewhere).
+cross-site cookies (the frontend is on Vercel, the API elsewhere).
 
 **Sign-in (4b, `app/auth.py`).** Project: `https://sinirxuinwhxuceqvpbr.supabase.co`
 (organization notDennis, free plan, created 2026-12-15), set as `SUPABASE_URL`. Not a secret,
@@ -831,6 +836,27 @@ only; Zilla Slab headings, Hanken Grotesk text.
   none; `scripts/dev_server.sh` allows `http://localhost:3000`). No cookies.
 - Email links use PKCE, so they must be opened in the browser that asked for them.
 - Names use underscores; Next.js fixes `page.tsx`, `layout.tsx`, `not-found.tsx` and its configs.
+
+### Publishing the site (Vercel)
+
+Decided 2026-12-22, over GitHub Pages: every Pages project of one account shares an origin, and
+so one `localStorage` (a script on another project could read a player's sign-in and Anthropic
+key); GitHub advises against Pages for sending passwords; and Pages cannot send our headers.
+
+- Vercel only stores and serves the files in `out/`; nothing of ours runs there. Settings are in
+  `frontend/vercel.json`, headers included: HSTS, no framing by other sites, `nosniff`,
+  `no-referrer`. The browser tests serve the site with that file's headers.
+- Vercel builds each merge to `main`, which the branch ruleset allows only after every check
+  passed. `scripts/check_settings.mjs` stops a build whose settings are missing or whose key is
+  not the publishable one.
+- Pull requests get preview links. Card data and sign-in do not work there on purpose: the API
+  and Supabase accept only the real site's address.
+- The free plan is for personal, non-commercial use.
+- One-time setup: import the repository in Vercel with root directory `frontend` and the three
+  `NEXT_PUBLIC_*` variables of `frontend/.env.example`; put the address Vercel gives in
+  `allowed_origins` in `infra/terraform.tfvars` and run `terraform apply`; in Supabase,
+  Authentication, URL Configuration, set it as the Site URL and add `<address>/**` as a
+  redirect address. The domain later repeats those last two steps.
 
 ### Deployment (Google Cloud Run)
 

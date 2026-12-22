@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --port 3000",
-    "build": "next build && node scripts/add_csp.mjs",
+    "build": "node scripts/check_settings.mjs && next build && node scripts/add_csp.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",

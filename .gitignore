@@ -29,6 +29,7 @@ scryfall_cache/
 !tsconfig*.json
 !**/tsconfig*.json
 !**/components.json
+!frontend/vercel.json
 !.vscode/extensions.json
 # Hand-written test fixtures (small, curated subsets only)
 !backend/tests/fixtures/*.json

@@ -101,7 +101,7 @@ test.describe("when Claude refuses", () => {
 
     await page.getByRole("link", { name: "Account" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Sign in" })).toBeVisible();
     expect(await stored(page)).not.toContain(ANTHROPIC_KEY);
   });
 });

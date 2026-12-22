@@ -2,3 +2,4 @@
 project_id      = "your-project-id"
 billing_account = "XXXXXX-XXXXXX-XXXXXX"
 supabase_url    = "https://your-project-ref.supabase.co"
+allowed_origins = ["https://your-site.vercel.app"]

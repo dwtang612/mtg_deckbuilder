@@ -37,6 +37,14 @@ test.describe("on a phone", () => {
 test.describe("the security policy", () => {
   test.use({ allowErrors: true }); // breaking the rules is the point here
 
+  test("comes with headers that keep other sites from framing this one", async ({ page }) => {
+    const headers = (await page.goto("/sign_in/"))!.headers();
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    await expect(page.getByLabel("Email")).toBeVisible(); // and the site still works with them
+  });
+
   test("stops added scripts and requests to other sites", async ({ page, site }) => {
     await page.goto("/");
     await expect(page.getByRole("heading").first()).toBeVisible();

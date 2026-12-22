@@ -1,4 +1,4 @@
-// Serves the built site in out/ to the browser tests, the way a static host does.
+// Serves the built site in out/ to the browser tests, with the headers Vercel will send.
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
@@ -8,15 +8,18 @@ const TYPES = {
   ".txt": "text/plain", ".woff2": "font/woff2", ".ico": "image/x-icon", ".svg": "image/svg+xml",
 };
 
+const { headers } = JSON.parse(await readFile("vercel.json", "utf8"));
+const HEADERS = Object.fromEntries(headers[0].headers.map(({ key, value }) => [key, value]));
+
 createServer(async (request, response) => {
   const path = normalize(decodeURIComponent(new URL(request.url, "http://site").pathname));
   const file = join("out", path.endsWith("/") ? `${path}index.html` : path);
   try {
     const body = await readFile(file);
-    response.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
+    response.writeHead(200, { ...HEADERS, "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
     response.end(body);
   } catch {
-    response.writeHead(404, { "Content-Type": TYPES[".html"] });
+    response.writeHead(404, { ...HEADERS, "Content-Type": TYPES[".html"] });
     response.end(await readFile("out/404.html"));
   }
 }).listen(Number(process.argv[2]), "127.0.0.1", () => console.log("The built site is ready."));
