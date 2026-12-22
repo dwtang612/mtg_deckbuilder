@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+/* A calm, dark workshop: quiet slate surfaces, one brass accent, and card art as the only
+   loud thing on the page. Green and red are kept for gains and losses. */
+@theme {
+  --color-*: initial;
+  --color-bench: #131517;
+  --color-panel: #1a1d20;
+  --color-raised: #24282c;
+  --color-line: #32373c;
+  --color-ink: #ebe8e1;
+  --color-muted: #a2a6a5;
+  --color-brass: #d9a857;
+  --color-brass-bright: #e9bf78;
+  --color-gain: #82c492;
+  --color-loss: #ea8f7d;
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-sign: var(--font-heading), Georgia, serif;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-bench);
+  }
+  body {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+  }
+  h1,
+  h2 {
+    font-family: var(--font-sign);
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brass-bright);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(8 9 10 / 0.72);
+  }
+}
+
+@layer components {
+  .button {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-line bg-raised px-4 text-sm font-medium transition-colors hover:border-muted disabled:opacity-50;
+  }
+  .button_primary {
+    @apply border-brass bg-brass text-bench hover:border-brass-bright hover:bg-brass-bright;
+  }
+  .button_danger {
+    @apply border-loss bg-transparent text-loss hover:border-loss hover:bg-loss hover:text-bench;
+  }
+  .field {
+    @apply min-h-10 w-full rounded-md border border-line bg-bench px-3 text-base placeholder:text-muted sm:text-sm;
+  }
+  .link {
+    @apply text-brass underline-offset-4 hover:underline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

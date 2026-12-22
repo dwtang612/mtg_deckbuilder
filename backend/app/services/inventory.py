@@ -305,5 +305,6 @@ def _shape(r: dict[str, Any]) -> dict[str, Any]:
         "paid_usd": float(paid) if paid_copies else None,
         "paid_each_usd": round(float(paid / paid_copies), 2) if paid_copies else None,
         "gain_usd": _money(gain),
+        "image_normal": (first or {}).get("normal") or (first or {}).get("small"),
         "image": (first or {}).get("small") or (first or {}).get("normal"),
     }

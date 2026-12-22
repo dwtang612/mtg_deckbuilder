@@ -1,0 +1,131 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { Notice } from "@/components/notice";
+import { SignedInOnly } from "@/components/signed_in_only";
+import { ApiError, deleteAccount } from "@/lib/api";
+import { authMessage, MIN_PASSWORD } from "@/lib/auth_message";
+import { supabase } from "@/lib/supabase";
+
+export default function AccountPage() {
+  return <SignedInOnly>{(session) => <Account email={session.email} />}</SignedInOnly>;
+}
+
+function Account({ email }: { email: string }) {
+  const router = useRouter();
+
+  async function signOut() {
+    await supabase?.auth.signOut({ scope: "local" });
+    router.replace("/");
+  }
+
+  return (
+    <div className="max-w-md space-y-12">
+      <section>
+        <h1 className="text-3xl font-semibold">Account</h1>
+        <p className="mt-3 text-muted">
+          Signed in as <span className="break-all text-ink">{email}</span>
+        </p>
+        <button className="button mt-5" onClick={signOut}>
+          Sign out
+        </button>
+      </section>
+      <ChangePassword />
+      <DeleteAccount onDeleted={signOut} />
+    </div>
+  );
+}
+
+function ChangePassword() {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ tone: "error" | "info"; text: string } | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase || busy) return;
+    setBusy(true);
+    const { error } = await supabase.auth.updateUser({ password });
+    setBusy(false);
+    setNotice(
+      error
+        ? { tone: "error", text: authMessage(error) }
+        : { tone: "info", text: "Your password is changed." },
+    );
+    if (!error) setPassword("");
+  }
+
+  return (
+    <section>
+      <h2 className="text-xl font-semibold">Set a new password</h2>
+      <form onSubmit={submit} className="mt-4 space-y-4">
+        <label className="block space-y-1.5 text-sm">
+          <span>New password</span>
+          <input
+            className="field"
+            type="password"
+            autoComplete="new-password"
+            minLength={MIN_PASSWORD}
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <span className="block text-muted">At least {MIN_PASSWORD} characters.</span>
+        </label>
+        {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+        <button className="button" disabled={busy}>
+          {busy ? "Changing..." : "Change password"}
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function DeleteAccount({ onDeleted }: { onDeleted: () => Promise<void> }) {
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || typed.trim().toLowerCase() !== "delete") return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteAccount();
+      await onDeleted();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Your account could not be deleted.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section>
+      <h2 className="text-xl font-semibold">Delete your account</h2>
+      <p className="mt-3 text-sm leading-relaxed text-muted">
+        This removes your sign-in and your whole collection for good. Export your collection first
+        if you want to keep a copy.
+      </p>
+      <form onSubmit={submit} className="mt-4 space-y-4">
+        <label className="block space-y-1.5 text-sm">
+          <span>Type &quot;delete&quot; to confirm</span>
+          <input
+            className="field"
+            autoComplete="off"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        </label>
+        {error && <Notice tone="error">{error}</Notice>}
+        <button
+          className="button button_danger"
+          disabled={busy || typed.trim().toLowerCase() !== "delete"}
+        >
+          {busy ? "Deleting..." : "Delete my account"}
+        </button>
+      </form>
+    </section>
+  );
+}
