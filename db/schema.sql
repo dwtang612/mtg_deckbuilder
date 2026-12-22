@@ -41,9 +41,17 @@ CREATE TABLE IF NOT EXISTS cards (
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Dropped 2026-12-22: no query could use them, and they took about 17 MB on Supabase. The
--- exact-name lookup (deck_validation.LOOKUP_SQL) scans the table, because it also compares
--- each face name in lower case; search reads one format with ->>, which a @> index cannot serve.
+-- Exact-name lookup for decklists and imports (deck_validation.LOOKUP_SQL): one index over a
+-- card's full name and every face name, in lower case. The query must call this same function,
+-- or Postgres reads the whole table (6 s on Supabase when it is not in memory).
+CREATE OR REPLACE FUNCTION card_lookup_names(name TEXT, face_names TEXT[]) RETURNS TEXT[]
+LANGUAGE sql IMMUTABLE PARALLEL SAFE
+RETURN (SELECT array_agg(lower(n)) FROM unnest(array_append(face_names, name)) AS n);
+
+CREATE INDEX IF NOT EXISTS cards_lookup_names_idx
+    ON cards USING GIN (card_lookup_names(name, face_names));
+
+-- Dropped 2026-12-22: no query could use them, and they took about 17 MB on Supabase.
 DROP INDEX IF EXISTS cards_name_lower_idx;
 DROP INDEX IF EXISTS cards_face_names_idx;
 DROP INDEX IF EXISTS cards_legalities_idx;

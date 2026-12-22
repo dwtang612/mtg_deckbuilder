@@ -520,8 +520,8 @@ LIMIT %(k)s                                        -- 1..50
 ### Validator rules (Phase 2, `core/validator.py`, pure functions, no LLM)
 
 Pipeline (`services/deck_validation.check_decklist`): `core/decklist_parser` (text -> entries)
--> `lookup_cards` (the one DB query: every card whose `lower(name)` or any lowered face name
-matches) -> `resolve_entries` (one card per name) -> `validate_deck` (format rules). No user
+-> `lookup_cards` (the one DB query: every card whose full name or any face name matches in
+lower case, through `card_lookup_names` and its index `cards_lookup_names_idx`) -> `resolve_entries` (one card per name) -> `validate_deck` (format rules). No user
 key needed, so it runs before any LLM call. Rule details live in the `validator.py` docstring.
 
 - Card existence: exact case-insensitive match on `name` or any `face_names` entry; a full-name
