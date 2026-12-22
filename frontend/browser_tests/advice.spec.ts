@@ -4,7 +4,7 @@ import { ANTHROPIC_KEY, expect, signIn, test } from "./stand_ins";
 const stored = (page: Page) => page.evaluate(() => JSON.stringify({ ...localStorage }));
 
 async function openDeck(page: Page) {
-  await page.goto("./decks/");
+  await page.goto("/decks/");
   await page.getByRole("button", { name: /^(Start a|New) deck$/ }).click();
   await page.getByLabel("Decklist").fill("1 Test Ring\n3 Test Bolt");
   await page.getByRole("button", { name: "Check deck" }).click();

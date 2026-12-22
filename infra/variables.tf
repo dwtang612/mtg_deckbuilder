@@ -26,9 +26,14 @@ variable "supabase_url" {
 }
 
 variable "allowed_origins" {
-  description = "Websites whose pages may call the API from a browser: exact origins, no path."
+  description = "Websites whose pages may call the API from a browser: exact origins, no path. Set in terraform.tfvars."
   type        = list(string)
-  default     = ["https://dwtang612.github.io"]
+  default     = []
+
+  validation {
+    condition     = alltrue([for o in var.allowed_origins : can(regex("^https://[a-z0-9.-]+$", o))])
+    error_message = "Each origin must look like https://example.com, with no path or slash at the end."
+  }
 }
 
 variable "github_repository" {

@@ -94,9 +94,8 @@ that retired design; nothing in it reflects the current system.
       81 website unit tests and 25 browser tests. Awaiting review, and a run with a real key
       through the page
   - [ ] 5d: publish, in parts
-    - [x] GitHub Pages workflow (`deploy_site.yml`), `ALLOWED_ORIGINS` in Terraform, the privacy
-      note, and browser tests run under the folder the site is served from, 2026-12-22.
-      Awaiting review and the one-time setup in "Publishing the site"
+    - [x] Vercel settings (`frontend/vercel.json`), `ALLOWED_ORIGINS` in Terraform and the
+      privacy note, 2026-12-22. Awaiting review and the one-time setup in "Publishing the site"
     - [ ] Live tests of sign-in, import, export and account deletion
     - [ ] The dev card browser goes (API `/` redirects to the site; its route, CSP case and
       tests are deleted)
@@ -141,8 +140,8 @@ that retired design; nothing in it reflects the current system.
 ### Launch decisions (2026-12-15)
 
 - **Static frontend.** The frontend is a Next.js static export (`output: "export"`) served
-  from GitHub Pages; it calls the FastAPI backend on a separate host, with a hosted
-  plain Postgres 17. No server components that fetch at request time, no Next API routes.
+  from Vercel (until 2026-12-22 the plan was GitHub Pages); it calls the FastAPI backend on a
+  separate host, with a hosted plain Postgres 17. No server components that fetch at request time, no Next API routes.
 - **Claude only, bring your own key (BYOK) (decided 2026-12-15).** Users paste their own
   Anthropic API key; it is kept in browser `localStorage` and sent with each AI request in an
   `X-Provider-Key` header. The backend uses it for that one request and discards it.
@@ -150,7 +149,7 @@ that retired design; nothing in it reflects the current system.
   browsing) needs no key at all.
 - **We pay for no AI.** There is no key of ours anywhere: Gemini embeddings were removed and
   card search is Postgres full-text search. Our only running costs are hosting and the DB.
-  Backend CORS allows the Pages origin.
+  Backend CORS allows the site's origin.
 - **Backend on Google Cloud Run (decided 2026-12-18).** Over Fly.io (about $3 a month,
   always on) and AWS Lambda (needs an adapter and a shared store for the in-memory limits):
   Cloud Run runs the same container unchanged, allows requests up to 60 minutes, and bills
@@ -592,7 +591,7 @@ key needed, so it runs before any LLM call. Rule details live in the `validator.
 Auth: a hosted provider (Supabase Auth preferred, since it sits on Postgres; Clerk or Auth0
 also fine). The frontend signs in and sends the provider's JWT in `Authorization: Bearer`;
 FastAPI verifies the signature on every request and takes `user_id` from the token. No
-cross-site cookies (the frontend is on GitHub Pages, the API elsewhere).
+cross-site cookies (the frontend is on Vercel, the API elsewhere).
 
 **Sign-in (4b, `app/auth.py`).** Project: `https://sinirxuinwhxuceqvpbr.supabase.co`
 (organization notDennis, free plan, created 2026-12-15), set as `SUPABASE_URL`. Not a secret,
@@ -838,22 +837,26 @@ only; Zilla Slab headings, Hanken Grotesk text.
 - Email links use PKCE, so they must be opened in the browser that asked for them.
 - Names use underscores; Next.js fixes `page.tsx`, `layout.tsx`, `not-found.tsx` and its configs.
 
-### Publishing the site (GitHub Pages)
+### Publishing the site (Vercel)
 
-`.github/workflows/deploy_site.yml` runs on every merge to `main` that touches `frontend/`: the
-same `tests.yml`, then build, publish, and a check that the page is up and the API accepts its
-origin. Address: https://dwtang612.github.io/mtg_deckbuilder/ until the domain is connected.
+Decided 2026-12-22, over GitHub Pages: every Pages project of one account shares an origin, and
+so one `localStorage` (a script on another project could read a player's sign-in and Anthropic
+key); GitHub advises against Pages for sending passwords; and Pages cannot send our headers.
 
-- The site sits in a folder there, so addresses written by hand must be relative or go through
-  `siteUrl`; `next/link` and the router add the folder themselves. The browser tests run under
-  the same folder.
-- Every project page on `dwtang612.github.io` shares one origin, and so one `localStorage`: a
-  script on another of them could read a player's sign-in and Anthropic key. Publish nothing
-  else there. The site's own domain ends this.
-- One-time setup: Settings, Pages, Source "GitHub Actions"; the repository variable
-  `SUPABASE_PUBLISHABLE_KEY` (public; the workflow refuses any other kind of key);
-  `terraform apply` for `ALLOWED_ORIGINS`; and in Supabase, Authentication, URL Configuration,
-  the redirect address `https://dwtang612.github.io/mtg_deckbuilder/**`.
+- Vercel only stores and serves the files in `out/`; nothing of ours runs there. Settings are in
+  `frontend/vercel.json`, headers included: HSTS, no framing by other sites, `nosniff`,
+  `no-referrer`. The browser tests serve the site with that file's headers.
+- Vercel builds each merge to `main`, which the branch ruleset allows only after every check
+  passed. `scripts/check_settings.mjs` stops a build whose settings are missing or whose key is
+  not the publishable one.
+- Pull requests get preview links. Card data and sign-in do not work there on purpose: the API
+  and Supabase accept only the real site's address.
+- The free plan is for personal, non-commercial use.
+- One-time setup: import the repository in Vercel with root directory `frontend` and the three
+  `NEXT_PUBLIC_*` variables of `frontend/.env.example`; put the address Vercel gives in
+  `allowed_origins` in `infra/terraform.tfvars` and run `terraform apply`; in Supabase,
+  Authentication, URL Configuration, set it as the Site URL and add `<address>/**` as a
+  redirect address. The domain later repeats those last two steps.
 
 ### Deployment (Google Cloud Run)
 
@@ -1008,7 +1011,7 @@ errors never echo input; a test drives every tool through an in-process MCP clie
 ├── frontend/                # Next.js (TS + Tailwind)
 ├── Dockerfile               # the API image for Cloud Run
 ├── infra/                   # Terraform: Cloud Run, registry, secret, keyless deploys, budget
-└── .github/workflows/       # tests.yml (every PR), deploy_api.yml, deploy_site.yml, sync_scryfall.yml (daily data)
+└── .github/workflows/       # tests.yml (every PR), deploy_api.yml, sync_scryfall.yml (daily data)
 ```
 
 ## Conventions

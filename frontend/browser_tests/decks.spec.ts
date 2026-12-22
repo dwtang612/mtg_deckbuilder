@@ -3,7 +3,7 @@ import { expect, signIn, test } from "./stand_ins";
 const LIST = "Commander\n1 Day Side // Night Side\n\nDeck\n1 Test Ring\n3 Test Bolt";
 
 test("a visitor pastes a deck, fixes it, and finds it again later", async ({ page, site }) => {
-  await page.goto("./");
+  await page.goto("/");
   await page.getByRole("link", { name: "Decks" }).click();
   await page.getByRole("button", { name: "Start a deck" }).click();
   const list = page.getByLabel("Decklist");
@@ -37,7 +37,7 @@ test("a visitor pastes a deck, fixes it, and finds it again later", async ({ pag
 });
 
 test("changing the format is checked again, and marks the cards at fault", async ({ page }) => {
-  await page.goto("./decks/");
+  await page.goto("/decks/");
   await page.getByRole("button", { name: "Start a deck" }).click();
   await page.getByLabel("Decklist").fill("4 Test Bolt");
   await page.getByLabel("Format").selectOption("modern");
@@ -50,7 +50,7 @@ test("changing the format is checked again, and marks the cards at fault", async
 
 test("a deck outlives signing out, and goes only when deleted", async ({ page }) => {
   await signIn(page);
-  await page.goto("./decks/");
+  await page.goto("/decks/");
   await page.getByRole("button", { name: "Start a deck" }).click();
   await page.getByLabel("Decklist").fill("1 Test Ring");
   await page.getByRole("button", { name: "Check deck" }).click();
@@ -68,7 +68,7 @@ test("a deck outlives signing out, and goes only when deleted", async ({ page })
 });
 
 test("a check that cannot reach the server keeps the list", async ({ page, site }) => {
-  await page.goto("./decks/");
+  await page.goto("/decks/");
   await page.getByRole("button", { name: "Start a deck" }).click();
   await page.getByLabel("Decklist").fill("1 Test Ring");
   site.apiIsDown = true;

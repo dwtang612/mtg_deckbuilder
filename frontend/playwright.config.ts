@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { API, AUTH, FOLDER, ORIGIN, SITE } from "./browser_tests/addresses";
+import { API, AUTH, SITE } from "./browser_tests/addresses";
 
 // Drives the finished site, security policy included, in the Chrome that is already installed
 // (GitHub's machines have it too). The API and Supabase are stand-ins: see stand_ins.ts.
@@ -12,7 +12,7 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: { baseURL: SITE, channel: "chrome", trace: "retain-on-failure" },
   webServer: {
-    command: `npm run build && node browser_tests/serve.mjs ${new URL(ORIGIN).port} ${FOLDER}`,
+    command: `npm run build && node browser_tests/serve.mjs ${new URL(SITE).port}`,
     // Our own server's words, not just any answer on the port: another project's site once
     // started there during the build, and the first tests ran against that.
     wait: { stdout: /The built site is ready/ },
@@ -21,7 +21,6 @@ export default defineConfig({
       NEXT_PUBLIC_API_URL: API,
       NEXT_PUBLIC_SUPABASE_URL: AUTH,
       NEXT_PUBLIC_SUPABASE_KEY: "stand_in_key",
-      NEXT_PUBLIC_BASE_PATH: FOLDER,
     },
   },
 });
