@@ -103,6 +103,32 @@ export interface ImportReport {
   collection_after: { entries: number; copies: number };
 }
 
+export type Section = "commander" | "companion" | "main" | "sideboard";
+
+export interface DeckCard {
+  quantity: number;
+  section: Section;
+  name: string;
+  oracle_id: string;
+  card: Card & { cmc: number };
+}
+
+export interface DeckReport {
+  format: string;
+  valid: boolean;
+  cards: DeckCard[];
+  issues: { code: string; message: string; card_name: string | null; warning: boolean }[];
+  parse_errors: { line_number: number; line: string; reason: string }[];
+  stats: {
+    cards: number;
+    lands: number;
+    nonland_cards: number;
+    average_mana_value: number;
+    curve: Record<string, number>;
+    color_identity: string[];
+  };
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -202,6 +228,21 @@ export async function getPrintings(oracleId: string, signal: AbortSignal): Promi
 
 export async function getHoldings(oracleId: string, signal?: AbortSignal): Promise<Holdings> {
   return (await send(`/api/inventory/cards/${oracleId}`, signal ? { signal } : {})).json();
+}
+
+/** Free, and the same for everyone: neither the sign-in nor any key is sent. */
+export async function checkDeck(
+  decklist: string,
+  format: string,
+  signal: AbortSignal,
+): Promise<DeckReport> {
+  const response = await sendPublic("/deck/validate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ decklist, format }),
+    signal,
+  });
+  return response.json();
 }
 
 /** Returns how many copies of exactly this version the player now owns. */

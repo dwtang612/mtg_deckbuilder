@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db
-from app.ingest.repository import upsert_cards
+from app.ingest.repository import refresh_browse, upsert_cards
 from app.ingest.scryfall_mapping import map_card
 from app.main import app
 from app.services.llm.client import client_factory
@@ -86,6 +86,21 @@ def test_validate_reports_problems(client):
     assert {"unknown_card", "deck_size"} <= codes  # Nope, and 3 cards is not 60
     assert codes & {"restricted", "too_many_copies"}  # Sol Ring is restricted in Vintage
     assert all(i["warning"] is False for i in body["issues"])
+
+
+def test_validate_sends_each_card_as_the_listings_show_it(client, conn):
+    refresh_browse(conn)
+    body = client.post("/deck/validate", json={"decklist": DECK, "format": "vintage"}).json()
+    listed = {c["oracle_id"]: c for c in client.get("/api/cards").json()["cards"]}
+    assert len(body["cards"]) == 2
+    for entry in body["cards"]:
+        assert entry["card"] == listed[entry["oracle_id"]]
+        assert entry["card"]["images"] and "legalities" in entry["card"]
+
+
+def test_validate_with_no_known_card_is_an_empty_deck(client):
+    body = client.post("/deck/validate", json={"decklist": "1 Nope", "format": "vintage"}).json()
+    assert body["cards"] == [] and body["valid"] is False
 
 
 # --- analyze: happy path, cache, what we send ----------------------------------------------

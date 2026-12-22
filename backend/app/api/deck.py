@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Security
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field, field_validator
 
+from app.api.cards import cards_by_id
 from app.api.limits import ai_rate_limit, free_rate_limit, require_https
 from app.config import get_settings
 from app.core.validator import SINGLETON_FORMATS, group_candidates
@@ -112,8 +113,15 @@ def _report_json(report: DeckReport) -> dict[str, Any]:
 
 @router.post("/validate", dependencies=[Depends(free_rate_limit)])
 def validate(body: DeckRequest) -> dict[str, Any]:
-    """Parse, resolve and check a decklist. Free: needs no key and calls no model."""
-    return _report_json(_check(body))
+    """Parse, resolve and check a decklist. Free: needs no key and calls no model. Each entry
+    carries its `card`, with the same fields as /api/cards, so a page can show the deck."""
+    result = _report_json(_check(body))
+    with get_pool().connection() as conn:
+        details = cards_by_id(conn, [c["oracle_id"] for c in result["cards"]])
+    result["cards"] = [
+        c | {"card": details[c["oracle_id"]]} for c in result["cards"] if c["oracle_id"] in details
+    ]
+    return result
 
 
 @router.post("/analyze", dependencies=AI_ROUTE)

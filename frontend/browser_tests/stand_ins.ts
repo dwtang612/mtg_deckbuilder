@@ -4,6 +4,8 @@
 import { test as base, expect, type Page, type Request, type Route } from "@playwright/test";
 import type {
   Card,
+  DeckCard,
+  DeckReport,
   Entry,
   Finish,
   ImportReport,
@@ -72,12 +74,39 @@ const PRINTINGS: Record<string, Printing[]> = {
 const PRICE = { nonfoil: "usd", foil: "usd_foil", etched: "usd_etched" } as const;
 const base64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
+/** The one rule here: every line is a card we know. The real rules have the API's own tests. */
+function checkDeck(decklist: string, format: string): DeckReport {
+  let section: DeckCard["section"] = "main";
+  const cards: DeckCard[] = [];
+  const issues: DeckReport["issues"] = [];
+  for (const line of decklist.split("\n").filter(Boolean)) {
+    const [, quantity, name] = /^(\d+) (.+)$/.exec(line) ?? [];
+    const found = CARDS.find((c) => c.name === name);
+    if (line === "Commander") section = "commander";
+    else if (line === "Deck") section = "main";
+    else if (!found)
+      issues.push({ code: "unknown_card", message: `No card named '${name}'.`, card_name: name ?? null, warning: false });
+    else {
+      cards.push({ quantity: Number(quantity), section, name: found.name, oracle_id: found.oracle_id, card: { ...found, cmc: 1 } });
+      if (found.legalities[format] === "not_legal")
+        issues.push({ code: "not_legal", message: `${name} is not legal in ${format}.`, card_name: name!, warning: false });
+    }
+  }
+  const count = cards.reduce((n, c) => n + c.quantity, 0);
+  return {
+    format, cards, issues, valid: issues.length === 0, parse_errors: [],
+    stats: { cards: count, lands: 0, nonland_cards: count, average_mana_value: 1, curve: { "1": count }, color_identity: ["R"] },
+  };
+}
+
 export class StandIns {
   owned: Entry[] = [];
   /** Every search the API was asked for. */
   searches: URLSearchParams[] = [];
   /** Requests a test did not plan for. Any entry fails the test. */
   unexpected: string[] = [];
+  /** Every decklist the API was asked to check. */
+  decklists: string[] = [];
   apiIsDown = false;
   accountDeleted = false;
   private signedIn = false;
@@ -223,6 +252,12 @@ export class StandIns {
     const query = url.searchParams;
     const token = request.headers()["authorization"];
 
+    if (path === "POST /deck/validate") {
+      if (token || request.headers()["x-provider-key"]) return null; // free, and needs neither
+      const { decklist, format } = request.postDataJSON();
+      this.decklists.push(decklist);
+      return reply(200, checkDeck(decklist, format));
+    }
     if (url.pathname.startsWith("/api/cards")) {
       if (token) return null; // card data is public: the sign-in must not be sent along
       const id = /^\/api\/cards\/([0-9a-f-]{36})\/printings$/.exec(url.pathname)?.[1];
