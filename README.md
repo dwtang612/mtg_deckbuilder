@@ -1,28 +1,24 @@
-# MTG AI Deckbuilder
+# MTG Deckbuilder
 
-An AI deckbuilding assistant for Magic: The Gathering that **never invents cards**. Every card
-Claude suggests comes from a database built from Scryfall's bulk data, and every suggested change
-passes a deterministic rules validator before you see it.
+A deckbuilding assistant for Magic: The Gathering that **never invents cards**. Every card comes
+from a database built from Scryfall's bulk data, and every suggested change passes a deterministic
+rules validator before you see it.
 
 > Status: **Phases 1 to 4 and 6 complete, Phase 5 under way**: data pipeline, search, decklist
-> parsing, validation, the AI audit and upgrade agent on your own Anthropic key (verified
-> against the live API), sign-in and collection tracking, and a daily sync into the hosted
+> parsing, validation, deck audits and upgrade suggestions (verified against the live service),
+> sign-in and collection tracking, and a daily sync into the hosted
 > database. The API is live; the web UI is being built. See [Roadmap](#roadmap).
 
 ## Why
 
-General-purpose chatbots are bad deckbuilders: they hallucinate cards, ignore format legality,
-break Commander color identity, and have no idea what a card costs today. This project grounds the
-models in real data and puts hard rules between the model and the user:
+Good deck advice needs cards that exist, rules applied correctly, and prices from today. This
+project starts from real data and puts hard rules in front of every result:
 
-- **Retrieval, not recall.** The model finds cards through a `search_cards` tool: Postgres
-  full-text search tuned for Magic wording, with format, color identity, mana value, and budget
-  as hard filters.
+- **Search built for Magic.** Postgres full-text search tuned for Magic wording, with format,
+  color identity, mana value, and budget as hard filters.
 - **Deterministic validation.** Legality, singleton rules, color identity, and card existence are
-  checked in plain Python, not by asking the model to be careful.
-- **Bring your own key.** Audits and suggestions run on Claude with the user's own Anthropic API
-  key, used once per request and never stored. Everything else (search, validation, browsing)
-  needs no key, and the project pays for no AI at all.
+  checked in plain Python.
+- **Free to use.** Search, validation, browsing and collection tracking need no API key.
 
 ## Architecture
 
@@ -31,9 +27,9 @@ flowchart LR
     SF[(Scryfall bulk data)] -->|daily delta sync| ING[ingest_scryfall.py]
     ING --> DB[(Postgres 17, full-text search)]
     UI[Web UI] --> API[FastAPI]
-    API -->|/deck/analyze| AUD[Deck audit: Claude, user's key]
-    API -->|/deck/suggest| AG[Upgrade agent: Claude, user's key]
-    AG -->|search_cards tool| DB
+    API -->|/deck/analyze| AUD[Deck audit]
+    API -->|/deck/suggest| AG[Upgrade suggestions]
+    AG -->|search_cards| DB
     AG --> VAL[Deterministic validator]
     VAL --> API
 ```
@@ -61,22 +57,22 @@ flowchart LR
   and hard filters.
 - **Decklist parser and validator**: Moxfield, Archidekt and MTGA exports; legality, singleton,
   color identity, commander pairing, meld results, and name collisions in Scryfall's real data.
-- **AI on your own key** (`POST /deck/analyze`, `POST /deck/suggest`): a Sonnet deck audit and an
-  Opus upgrade agent that searches the card database. Format, color identity, budget and
+- **Deck audits and upgrade suggestions** (`POST /deck/analyze`, `POST /deck/suggest`):
+  suggestions are drawn from the card database. Format, color identity, budget and
   "not already in the deck" are enforced by the server, and every suggested card is
   re-checked by the validator; bad suggestions are dropped and reported, never shown as
-  valid. Keys are sent per request, used once, and never stored or logged (tested).
+  valid. These two need a key of your own: see [Optional API key](#optional-api-key).
 - **Free deck checking** (`POST /deck/validate`) and per-IP rate limits on every public route.
 - **Every printing** (~101,000 of them) with its own prices, so a collection is tracked per
   set and collector number (`GET /api/printings?set=C21&number=263`).
-- **Accounts and collections** (free, no AI key): Supabase sign-in, verified on the server
+- **Accounts and collections** (free, no key): Supabase sign-in, verified on the server
   against the project's public keys; add and remove copies by printing, finish, condition and
   language; totals and value per finish. Every query is scoped to the user ID from the
   verified token, and copies you own survive Scryfall removing or reissuing a printing.
   Deleting your account removes your collection and your sign-in through one narrow database
   function.
 - **384 tests** (pytest, 99% coverage), plus 26 opt-in checks against the real card database (`--live`).
-  Claude is faked at the HTTP layer in tests, so the suite needs no key and costs nothing.
+  Outside services are faked at the HTTP layer, so the suite needs no key and costs nothing.
 
 ## Roadmap
 
@@ -84,12 +80,12 @@ flowchart LR
 |---|---|---|
 | 1 | Schema, Scryfall delta ingestion, cheapest-printing prices | Done |
 | 2 | `search_cards` (full-text search + SQL filters), decklist parser, deck validator | Done |
-| 3 | `POST /deck/analyze` and `POST /deck/suggest` (tool calling) on the user's own Anthropic key | Done |
-| 4 | Accounts and inventory tracking (free, no AI key): hosted sign-in, per-printing counts, CSV/Excel import | Built except CSV/Excel import |
+| 3 | `POST /deck/analyze` and `POST /deck/suggest` | Done |
+| 4 | Accounts and inventory tracking (free, no key): hosted sign-in, per-printing counts, CSV/Excel import | Built except CSV/Excel import |
 | 5 | Web UI: decklist import, deck view, mana curve, accept/reject diff panel, collection dashboard | Planned |
 | 6 | GitHub Actions daily sync into the hosted database | Done |
 | Deploy | The API on Google Cloud Run: Docker, Terraform, keyless GitHub Actions deploys | Live |
-| 7 | Hosted MCP server: connect our card search and validator to your own Claude app with one URL (no download, no API key) | Planned |
+| 7 | Hosted MCP server: use our card search and validator from other apps with one URL (no download, no API key) | Planned |
 
 ## Tech stack
 
@@ -98,7 +94,6 @@ flowchart LR
 | API | Python 3.13, FastAPI, psycopg 3 |
 | Database | PostgreSQL 17 (full-text search with a Magic-aware text config), hosted on Supabase |
 | Sign-in | Supabase Auth (tokens verified on our server; we store no passwords) |
-| Audits, deckbuilding agent | Anthropic Claude on the user's own key (tool calling, structured JSON output) |
 | Frontend | Next.js + TypeScript + Tailwind (Phase 5) |
 | Hosting | Google Cloud Run, defined in Terraform; deployed from GitHub Actions with no stored keys (Workload Identity Federation) |
 | Tooling | uv, ruff, pytest, Docker Compose, GitHub Actions |
@@ -134,6 +129,12 @@ If Scryfall has published nothing new it notices in seconds and changes nothing.
 only writes card data to the hosted database; it never changes the code, so there is nothing to
 `git pull` because of it.
 
+### Optional API key
+
+`POST /deck/analyze` and `POST /deck/suggest` call Anthropic's API, so they need an Anthropic API
+key of your own. It is sent with each request, used once, and never stored or logged. Everything
+else works without one.
+
 ## Project layout
 
 ```
@@ -146,7 +147,7 @@ Dockerfile                     The API image for Cloud Run
 infra/                         Terraform: Cloud Run, registry, secret, keyless deploys, budget
 backend/app/ingest/            Scryfall field mapping (pure) and SQL
 backend/app/core/              Decklist parser and deck validator (pure, no DB)
-backend/app/services/          search_cards, deck validation, collections, Claude (DB-backed)
+backend/app/services/          search_cards, deck validation, collections, deck audits (DB-backed)
 backend/app/auth.py            Sign-in token checks
 backend/app/api/               FastAPI routes
 backend/tests/                 pytest suite
