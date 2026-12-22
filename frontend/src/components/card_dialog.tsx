@@ -26,6 +26,7 @@ import {
 import { Dialog } from "./dialog";
 import { Notice } from "./notice";
 import { useSession } from "./session";
+import { Symbols } from "./symbols";
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -92,9 +93,16 @@ export function CardDialog({
         </div>
         <div className="min-w-0 space-y-6 text-sm">
           <div>
+            {card.mana_cost && (
+              <p className="mb-2 text-lg">
+                <Symbols text={card.mana_cost} />
+              </p>
+            )}
             <p className="text-muted">{card.type_line}</p>
             {card.oracle_text && (
-              <p className="mt-2 leading-relaxed whitespace-pre-line">{card.oracle_text}</p>
+              <p className="mt-2 leading-relaxed whitespace-pre-line">
+                <Symbols text={card.oracle_text} />
+              </p>
             )}
           </div>
 

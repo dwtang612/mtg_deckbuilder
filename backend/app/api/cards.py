@@ -33,6 +33,7 @@ COLORS = set("WUBRG")
 SORTS = {
     "popular": "c.edhrec_rank ASC NULLS LAST, c.name, c.oracle_id",
     "name": "c.name ASC, c.oracle_id",
+    "name_desc": "c.name DESC, c.oracle_id",
     "price_asc": "c.prices_usd ASC NULLS LAST, c.edhrec_rank ASC NULLS LAST, c.oracle_id",
     "price_desc": "c.prices_usd DESC NULLS LAST, c.edhrec_rank ASC NULLS LAST, c.oracle_id",
     "cmc_asc": "c.cmc ASC, c.edhrec_rank ASC NULLS LAST, c.oracle_id",
@@ -42,14 +43,45 @@ SORTS = {
 # The same sort keys for printings: card order first, then newest printing first.
 # p.price is the printing's cheapest finish (computed in browse_printings).
 _NEWEST = "p.released_at DESC NULLS LAST, p.set_code, p.collector_number, p.scryfall_id"
+_POPULAR = f"c.edhrec_rank ASC NULLS LAST, c.name, c.oracle_id, {_NEWEST}"
+_RARITY = "array_position(ARRAY['common','uncommon','rare','mythic','special'], p.rarity)"
+# "7", "51a" and "263" in counting order: the first number in the text, then the text itself.
+_NUMBER = "substring(p.collector_number FROM '[0-9]+')::numeric"
 PRINTING_SORTS = {
-    "popular": f"c.edhrec_rank ASC NULLS LAST, c.name, c.oracle_id, {_NEWEST}",
+    "popular": _POPULAR,
     "name": f"c.name ASC, c.oracle_id, {_NEWEST}",
+    "name_desc": f"c.name DESC, c.oracle_id, {_NEWEST}",
+    "type_asc": f"c.type_line ASC, {_POPULAR}",
+    "type_desc": f"c.type_line DESC, {_POPULAR}",
+    "rarity_asc": f"{_RARITY} ASC NULLS LAST, {_POPULAR}",
+    "rarity_desc": f"{_RARITY} DESC NULLS LAST, {_POPULAR}",
+    "set_asc": f"n.set_name ASC, p.set_code, {_NUMBER} NULLS LAST, p.collector_number",
+    "set_desc": f"n.set_name DESC, p.set_code, {_NUMBER} NULLS LAST, p.collector_number",
+    "code_asc": f"p.set_code ASC, {_NUMBER} ASC NULLS LAST, p.collector_number ASC",
+    "code_desc": f"p.set_code DESC, {_NUMBER} DESC NULLS LAST, p.collector_number DESC",
     "price_asc": f"p.price ASC NULLS LAST, c.edhrec_rank ASC NULLS LAST, {_NEWEST}",
     "price_desc": f"p.price DESC NULLS LAST, c.edhrec_rank ASC NULLS LAST, {_NEWEST}",
     "cmc_asc": f"c.cmc ASC, c.edhrec_rank ASC NULLS LAST, c.oracle_id, {_NEWEST}",
     "cmc_desc": f"c.cmc DESC, c.edhrec_rank ASC NULLS LAST, c.oracle_id, {_NEWEST}",
 }
+
+# Set names are not in the slim view. This finds each set's name through the index on
+# (set_code, collector_number), hopping from one set to the next (about 1,000 short lookups),
+# instead of reading all of `printings`. Joined only when sorting by set name.
+_SET_NAMES = """
+    JOIN (
+        WITH RECURSIVE codes(set_code) AS (
+            (SELECT min(set_code) FROM printings)
+            UNION ALL
+            SELECT (SELECT min(p.set_code) FROM printings p WHERE p.set_code > codes.set_code)
+            FROM codes WHERE codes.set_code IS NOT NULL
+        )
+        SELECT set_code,
+               (SELECT p.set_name FROM printings p WHERE p.set_code = codes.set_code LIMIT 1)
+                   AS set_name
+        FROM codes WHERE set_code IS NOT NULL
+    ) n ON n.set_code = p.set_code
+"""
 
 # Every format Scryfall lists (cards.legalities keys, checked 2026-12-20). The browser filter
 # and the legality routes accept these only.
@@ -240,12 +272,12 @@ def list_printings(
     if (hit := listing_cache.get(key)) is not None:
         return hit
 
-    frm = "FROM browse_printings p JOIN browse_cards c USING (oracle_id) " + (
-        ("WHERE " + " AND ".join(where)) if where else ""
-    )
+    frm = "FROM browse_printings p JOIN browse_cards c USING (oracle_id) "
+    matching = ("WHERE " + " AND ".join(where)) if where else ""
+    set_names = _SET_NAMES if sort in ("set_asc", "set_desc") else ""
     params |= {"limit": limit, "offset": offset}
     ids_sql = (
-        f"SELECT p.scryfall_id {frm} ORDER BY {PRINTING_SORTS[sort]} "
+        f"SELECT p.scryfall_id {frm} {set_names} {matching} ORDER BY {PRINTING_SORTS[sort]} "
         "LIMIT %(limit)s OFFSET %(offset)s"
     )
     with get_pool().connection() as conn:
@@ -264,7 +296,8 @@ def list_printings(
             """,
             (ids,),
         ).fetchall()
-        total = _total(conn, f"SELECT count(*) AS total {frm}", params, offset, len(ids), limit)
+        count_sql = f"SELECT count(*) AS total {frm} {matching}"
+        total = _total(conn, count_sql, params, offset, len(ids), limit)
     by_id = {r["sid"]: r for r in rows}
     result = {
         "total": total,

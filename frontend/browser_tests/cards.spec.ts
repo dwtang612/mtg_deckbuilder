@@ -1,0 +1,110 @@
+import { expect, signIn, test } from "./stand_ins";
+
+const status = "main [role=status]";
+
+test("a visitor searches, filters, reloads and clears", async ({ page, site }) => {
+  await page.goto("/cards/");
+  await expect(page.locator(status)).toHaveText("3 cards");
+
+  await page.getByLabel("Card name").fill("test");
+  await expect(page.locator(status)).toHaveText("2 cards");
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByLabel("Playable in").selectOption("Vintage");
+  await page.getByRole("button", { name: "Green" }).click();
+  await expect(page.locator(status)).toHaveText("1 card");
+  expect(Object.fromEntries(site.searches.at(-1)!)).toMatchObject({
+    q: "test", format: "vintage", identity: "G", offset: "0",
+  });
+  await expect(page).toHaveURL("/cards/?q=test&format=vintage&colors=G");
+
+  await page.reload();
+  await expect(page.locator(status)).toHaveText("1 card");
+  await expect(page.getByLabel("Card name")).toHaveValue("test");
+  await expect(page.getByRole("button", { name: "Green" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await expect(page.locator(status)).toHaveText("3 cards");
+  await expect(page).toHaveURL("/cards/");
+});
+
+test("every printing is listed with its set code, and opens on that printing", async ({ page }) => {
+  await page.goto("/cards/");
+  await page.getByRole("button", { name: "Every printing" }).click();
+  const row = page.getByRole("row").filter({ hasText: "OLD 7" });
+  await expect(row).toContainText("$2.00");
+  await row.getByRole("button", { name: "Test Ring" }).click();
+  const dialog = page.getByRole("dialog", { name: "Test Ring" });
+  await expect(dialog.getByLabel(/^Printing/).locator("option:checked")).toContainText("OLD 7");
+});
+
+test("clicking a column's name sorts by it, and again flips it", async ({ page, site }) => {
+  await page.goto("/cards/?view=printings&page=2");
+  const heading = page.getByRole("columnheader", { name: "Price" });
+  const first = page.getByRole("row").nth(1);
+  await expect(heading).not.toHaveAttribute("aria-sort");
+
+  await heading.getByRole("button").click();
+  await expect(heading).toHaveAttribute("aria-sort", "ascending");
+  await expect(first).toContainText("$0.70");
+  expect(Object.fromEntries(site.searches.at(-1)!)).toMatchObject({ sort: "price_asc", offset: "0" });
+  await heading.getByRole("button").click();
+  await expect(heading).toHaveAttribute("aria-sort", "descending");
+  await expect(first).toContainText("$2.00");
+  await expect(page.getByLabel("Order")).toHaveValue("price_desc");
+
+  await page.reload();
+  await expect(heading).toHaveAttribute("aria-sort", "descending");
+  await page.getByRole("columnheader", { name: "Set code" }).getByRole("button").click();
+  await expect(heading).not.toHaveAttribute("aria-sort");
+  await page.getByRole("button", { name: "Cards", exact: true }).click();
+  await expect(page.getByLabel("Order")).toHaveValue("popular"); // a card has no set code
+});
+
+test("a visitor sees rules, symbols and legality, but cannot add", async ({ page }) => {
+  await page.goto("/cards/?q=ring");
+  await page.getByRole("button", { name: /^Test Ring/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Test Ring" });
+  await expect(dialog.getByRole("img", { name: "{T}" })).toBeVisible();
+  await expect(dialog).toContainText(": Add");
+  await expect(dialog).not.toContainText("{C}"); // drawn, not spelled out
+  await dialog.getByText("Playable in 2 of 3 formats").click();
+  await expect(dialog).toContainText("Restricted");
+  await expect(dialog.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Add to collection" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("a card with two sides shows both", async ({ page }) => {
+  await page.goto("/cards/?q=night");
+  await page.getByRole("button", { name: /^Day Side/ }).click();
+  await expect(page.getByRole("img", { name: "Day Side // Night Side, other side" })).toBeVisible();
+});
+
+test("a player adds copies, and they reach the collection", async ({ page, site }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: "Add cards one by one" }).click();
+  await page.getByRole("button", { name: /^Test Ring/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Test Ring" });
+  await expect(dialog).toContainText("You do not own this card yet.");
+
+  await dialog.getByLabel(/^Printing/).selectOption({ label: "OLD 7, Test Set (2026)" });
+  await dialog.getByLabel("Finish").selectOption("Foil");
+  await dialog.getByLabel("Condition").selectOption("Lightly played");
+  await dialog.getByLabel("Copies").fill("2");
+  await dialog.getByLabel("What you paid for each").fill("cheap");
+  await dialog.getByRole("button", { name: "Add to collection" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Enter a price in dollars");
+  expect(site.owned).toEqual([]);
+
+  await dialog.getByLabel("What you paid for each").fill("$4.50");
+  await dialog.getByRole("button", { name: "Add to collection" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Added 2 copies. You now own 2 of this version.");
+  await expect(dialog).toContainText("2 × OLD 7, foil, lightly played");
+  await expect(dialog.getByLabel("What you paid for each")).toHaveValue("");
+
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("link", { name: "Collection" }).click();
+  await expect(page.getByRole("main")).toContainText("$19.00");
+  await expect(page.getByRole("main")).toContainText("+$10.00 against what you paid");
+});

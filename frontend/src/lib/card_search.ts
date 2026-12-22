@@ -11,14 +11,43 @@ export const FORMATS: Record<string, string> = {
   tlr: "Tales of Middle-earth",
 };
 export const RARITIES = ["common", "uncommon", "rare", "mythic", "special"];
-export const SORTS: Record<string, string> = {
+const CARD_SORTS: Record<string, string> = {
   popular: "Most played",
-  name: "Name",
+  name: "Name, A to Z",
+  name_desc: "Name, Z to A",
   price_asc: "Price, low to high",
   price_desc: "Price, high to low",
   cmc_asc: "Mana value, low to high",
   cmc_desc: "Mana value, high to low",
 };
+const PRINTING_SORTS: Record<string, string> = {
+  ...CARD_SORTS,
+  type_asc: "Type, A to Z",
+  type_desc: "Type, Z to A",
+  rarity_asc: "Rarity, common first",
+  rarity_desc: "Rarity, rarest first",
+  set_asc: "Set, A to Z",
+  set_desc: "Set, Z to A",
+  code_asc: "Set code, A to Z",
+  code_desc: "Set code, Z to A",
+};
+export const sortsFor = (view: Search["view"]) =>
+  view === "printings" ? PRINTING_SORTS : CARD_SORTS;
+
+/** The columns of the printings list, each with its two orders: up, then down. */
+export const COLUMN_SORTS = {
+  card: ["name", "name_desc"],
+  type: ["type_asc", "type_desc"],
+  rarity: ["rarity_asc", "rarity_desc"],
+  price: ["price_asc", "price_desc"],
+  set: ["set_asc", "set_desc"],
+  code: ["code_asc", "code_desc"],
+} as const;
+
+/** What a click on a column's name does: sort by it, then flip on the next click. */
+export const nextSort = ([up, down]: readonly [string, string], current: string) =>
+  current === up ? down : up;
+
 export const COLORS: Record<string, string> = {
   W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colorless",
 };
@@ -60,6 +89,7 @@ export function readSearch(params: URLSearchParams): Search {
   };
   const colors = params.get("colors") ?? "";
   const page = Number(params.get("page"));
+  const view = params.get("view") === "printings" ? "printings" : "cards";
   return {
     q: words("q", 100),
     text: words("text", 100),
@@ -69,8 +99,8 @@ export function readSearch(params: URLSearchParams): Search {
     mana: oneOf("mana", MANA_VALUES),
     price: parsePrice(params.get("price") ?? "") ?? "",
     rarity: oneOf("rarity", RARITIES),
-    sort: oneOf("sort", Object.keys(SORTS)) || EMPTY.sort,
-    view: params.get("view") === "printings" ? "printings" : "cards",
+    sort: oneOf("sort", Object.keys(sortsFor(view))) || EMPTY.sort,
+    view,
     page: Number.isInteger(page) && page >= 1 && page <= 5000 ? page : 1,
   };
 }

@@ -3,9 +3,12 @@ import {
   activeFilters,
   apiQuery,
   EMPTY,
+  COLUMN_SORTS,
   finishesOf,
+  nextSort,
   priceOf,
   readSearch,
+  sortsFor,
   toggleColor,
   writeSearch,
   type Search,
@@ -31,6 +34,22 @@ describe("the page's address", () => {
   it("cuts text to what the API accepts", () => expect(read(`q=${"a".repeat(500)}`).q).toHaveLength(100));
   it.each(["0", "1.5", "abc", "99999999"])("reads page=%s as the first page", (page) =>
     expect(read(`page=${page}`).page).toBe(1));
+});
+
+describe("sorting by column", () => {
+  it("sorts up first, then flips with each click", () => {
+    expect(nextSort(COLUMN_SORTS.code, "popular")).toBe("code_asc");
+    expect(nextSort(COLUMN_SORTS.code, "code_asc")).toBe("code_desc");
+    expect(nextSort(COLUMN_SORTS.code, "code_desc")).toBe("code_asc");
+  });
+  it("names every order in the list beside it, so the two always agree", () => {
+    for (const order of Object.values(COLUMN_SORTS).flat())
+      expect(sortsFor("printings")).toHaveProperty(order);
+  });
+  it("offers a printing's columns only where printings are listed", () => {
+    expect(read("sort=code_desc&view=printings").sort).toBe("code_desc");
+    expect(read("sort=code_desc").sort).toBe("popular");
+  });
 });
 
 describe("what is asked of the API", () => {

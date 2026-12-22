@@ -7,18 +7,21 @@ import { CardTile, WALL } from "@/components/card_tile";
 import { Choice } from "@/components/choice";
 import { Notice } from "@/components/notice";
 import { Pager } from "@/components/pager";
+import { Symbols } from "@/components/symbols";
 import { ApiError, searchCards, searchPrintings, type Card, type PrintingRow } from "@/lib/api";
 import {
   activeFilters,
   apiQuery,
   COLORS,
+  COLUMN_SORTS,
   EMPTY,
   FORMATS,
   MANA_VALUES,
+  nextSort,
   PAGE_SIZE,
   RARITIES,
   readSearch,
-  SORTS,
+  sortsFor,
   toggleColor,
   writeSearch,
   type Search,
@@ -146,14 +149,17 @@ function Cards() {
           value={search.sort}
           onChange={(e) => choose({ sort: e.target.value })}
         >
-          {options(SORTS)}
+          {options(sortsFor(search.view))}
         </select>
         <div>
           <Choice
             label="Show"
             options={{ cards: "Cards", printings: "Every printing" }}
             value={search.view}
-            onChange={(view) => choose({ view })}
+            onChange={(view) =>
+              // A wall of cards has no set or rarity to sort by.
+              choose({ view, sort: search.sort in sortsFor(view) ? search.sort : EMPTY.sort })
+            }
           />
         </div>
       </div>
@@ -190,7 +196,14 @@ function Cards() {
               ))}
             </ul>
           ) : (
-            shown > 0 && <Printings rows={found.printings} onOpen={setOpen} />
+            shown > 0 && (
+              <Printings
+                rows={found.printings}
+                sort={search.sort}
+                onSort={(sort) => choose({ sort })}
+                onOpen={setOpen}
+              />
+            )
           )}
           <Pager
             offset={(applied.page - 1) * PAGE_SIZE}
@@ -282,9 +295,9 @@ function Filters({
               title={name}
               aria-pressed={search.colors.includes(letter)}
               onClick={() => choose({ colors: toggleColor(search.colors, letter) })}
-              className="size-10 rounded-md border border-line bg-bench text-sm font-medium text-muted transition-colors hover:border-muted aria-pressed:border-brass aria-pressed:bg-raised aria-pressed:text-ink"
+              className="size-10 rounded-md border border-line bg-bench text-lg opacity-60 transition hover:border-muted hover:opacity-100 aria-pressed:border-brass aria-pressed:bg-raised aria-pressed:opacity-100"
             >
-              {letter}
+              <Symbols text={`{${letter}}`} />
             </button>
           ))}
         </div>
@@ -326,20 +339,38 @@ const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   </label>
 );
 
-function Printings({ rows, onOpen }: { rows: PrintingRow[]; onOpen: (open: Open) => void }) {
-  const head = "px-3 py-2 font-normal whitespace-nowrap";
+function Printings({
+  rows,
+  sort,
+  onSort,
+  onOpen,
+}: {
+  rows: PrintingRow[];
+  sort: string;
+  onSort: (sort: string) => void;
+  onOpen: (open: Open) => void;
+}) {
+  const heading = (column: keyof typeof COLUMN_SORTS, label: string, className = "") => (
+    <Heading
+      label={label}
+      orders={COLUMN_SORTS[column]}
+      sort={sort}
+      onSort={onSort}
+      className={className}
+    />
+  );
   const cell = "px-3 py-1.5 whitespace-nowrap tabular-nums";
   return (
     <div className="mt-6 overflow-x-auto rounded-md border border-line">
       <table className="w-full text-sm">
         <thead className="border-b border-line text-left text-muted">
           <tr>
-            <th className={head}>Card</th>
-            <th className={`${head} hidden md:table-cell`}>Type</th>
-            <th className={`${head} hidden sm:table-cell`}>Rarity</th>
-            <th className={`${head} text-right`}>Price</th>
-            <th className={`${head} hidden lg:table-cell`}>Set</th>
-            <th className={head}>Set code</th>
+            {heading("card", "Card")}
+            {heading("type", "Type", "hidden md:table-cell")}
+            {heading("rarity", "Rarity", "hidden sm:table-cell")}
+            {heading("price", "Price", "text-right")}
+            {heading("set", "Set", "hidden lg:table-cell")}
+            {heading("code", "Set code")}
           </tr>
         </thead>
         <tbody>
@@ -369,5 +400,39 @@ function Printings({ rows, onOpen }: { rows: PrintingRow[]; onOpen: (open: Open)
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** A column's name as a button: click to sort by it, click again to flip the order. */
+function Heading({
+  label,
+  orders,
+  sort,
+  onSort,
+  className,
+}: {
+  label: string;
+  orders: readonly [string, string];
+  sort: string;
+  onSort: (sort: string) => void;
+  className: string;
+}) {
+  const direction = sort === orders[0] ? "ascending" : sort === orders[1] ? "descending" : undefined;
+  return (
+    <th aria-sort={direction} className={`p-0 font-normal whitespace-nowrap ${className}`}>
+      <button
+        onClick={() => onSort(nextSort(orders, sort))}
+        className={`group min-h-10 px-3 hover:text-ink ${direction ? "text-ink" : ""}`}
+      >
+        {label}
+        {/* Always takes its space, so a column never shifts when it is chosen. */}
+        <span
+          aria-hidden
+          className={`ml-1 inline-block w-3 text-brass ${direction ? "" : "opacity-0 group-hover:opacity-60"}`}
+        >
+          {direction === "descending" ? "↓" : "↑"}
+        </span>
+      </button>
+    </th>
   );
 }
