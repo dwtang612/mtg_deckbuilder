@@ -25,8 +25,8 @@ from app.core.validator import (
     validate_deck,
 )
 
-# Every card whose full name or any face name matches, case-insensitively. Full names use
-# the lower(name) index; face names are a scan of ~35k short arrays, a few milliseconds.
+# Every card whose full name or any face name matches, case-insensitively. One scan
+# of the ~35k cards: comparing each face name in lower case rules out an index.
 LOOKUP_SQL = """
     SELECT oracle_id::text, name, face_names, layout, type_line,
            coalesce(oracle_text, '') AS oracle_text, color_identity, legalities, edhrec_rank,

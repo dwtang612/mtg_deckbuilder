@@ -41,13 +41,15 @@ CREATE TABLE IF NOT EXISTS cards (
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Exact-name lookup for the validator and decklist parser (case-insensitive).
-CREATE INDEX IF NOT EXISTS cards_name_lower_idx ON cards (lower(name));
-CREATE INDEX IF NOT EXISTS cards_face_names_idx ON cards USING GIN (face_names);
+-- Dropped 2026-12-22: no query could use them, and they took about 17 MB on Supabase. The
+-- exact-name lookup (deck_validation.LOOKUP_SQL) scans the table, because it also compares
+-- each face name in lower case; search reads one format with ->>, which a @> index cannot serve.
+DROP INDEX IF EXISTS cards_name_lower_idx;
+DROP INDEX IF EXISTS cards_face_names_idx;
+DROP INDEX IF EXISTS cards_legalities_idx;
 
--- Filters for card search (format, color identity, mana value, price).
+-- Filters for card search (color identity, mana value, price).
 CREATE INDEX IF NOT EXISTS cards_color_identity_idx ON cards USING GIN (color_identity); -- supports <@ (subset)
-CREATE INDEX IF NOT EXISTS cards_legalities_idx     ON cards USING GIN (legalities jsonb_path_ops); -- supports @>
 CREATE INDEX IF NOT EXISTS cards_cmc_idx            ON cards (cmc);
 CREATE INDEX IF NOT EXISTS cards_prices_usd_idx     ON cards (prices_usd);
 
