@@ -6,6 +6,7 @@ import { Notice } from "@/components/notice";
 import { SignedInOnly } from "@/components/signed_in_only";
 import { ApiError, deleteAccount } from "@/lib/api";
 import { authMessage, MIN_PASSWORD } from "@/lib/auth_message";
+import { forgetKey } from "@/lib/provider_key";
 import { supabase } from "@/lib/supabase";
 
 export default function AccountPage() {
@@ -16,6 +17,7 @@ function Account({ email }: { email: string }) {
   const router = useRouter();
 
   async function signOut() {
+    forgetKey(); // the next person at this computer must not spend this player's money
     await supabase?.auth.signOut({ scope: "local" });
     router.replace("/");
   }

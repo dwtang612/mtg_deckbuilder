@@ -129,6 +129,39 @@ export interface DeckReport {
   };
 }
 
+export interface Audit {
+  summary: string;
+  game_plan: string;
+  strengths: string[];
+  weaknesses: string[];
+  roles: { role: string; cards: string[] }[];
+  upgrade_priorities: string[];
+}
+
+/** Claude's review of a deck. */
+export interface Review {
+  model: string;
+  audit: Audit;
+  dropped_card_names: string[];
+}
+
+export interface DeckChange {
+  name: string;
+  oracle_id: string;
+  quantity: number;
+  reason: string;
+}
+
+/** Changes Claude proposed that also passed our own rules check. */
+export interface Upgrades {
+  model: string;
+  reason: string;
+  add: (DeckChange & { price_usd: number | null; card: Card | null })[];
+  cut: DeckChange[];
+  dropped: { kind: string; name: string; reason: string }[];
+  resulting_deck: { valid: boolean; issues: DeckReport["issues"] };
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -140,13 +173,14 @@ export class ApiError extends Error {
 
 /** A sentence we can show. Our API's own messages are plain text; anything else is not. */
 export function errorMessage(status: number, body: unknown, retryAfter: string | null): string {
-  if (status === 429) {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  const fromAnthropic = typeof detail === "string" && detail.startsWith("Anthropic");
+  if (status === 429 && !fromAnthropic) {
     const seconds = Number(retryAfter);
     return seconds > 0
       ? `Too many requests. Try again in ${seconds} seconds.`
       : "Too many requests. Try again in a minute.";
   }
-  const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
   if (status === 422) return "Something in that request was not valid.";
   return "The server had a problem. Try again shortly.";
@@ -243,6 +277,36 @@ export async function checkDeck(
     signal,
   });
   return response.json();
+}
+
+/** A request on the player's own Anthropic key: the only ones that carry it. */
+async function sendWithKey(path: string, key: string, body: unknown): Promise<Response> {
+  return sendPublic(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Provider-Key": key },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function reviewDeck(key: string, decklist: string, format: string): Promise<Review> {
+  const { model, audit, dropped_card_names } = await (
+    await sendWithKey("/deck/analyze", key, { decklist, format })
+  ).json();
+  return { model, audit, dropped_card_names };
+}
+
+/** Upgrades start from a review, so one request brings both. */
+export async function suggestUpgrades(
+  key: string,
+  request: { decklist: string; format: string; goal: string; max_price_per_card: number | null },
+): Promise<{ upgrades: Upgrades; review: Review }> {
+  const { model, reason, add, cut, dropped, resulting_deck, audit } = await (
+    await sendWithKey("/deck/suggest", key, request)
+  ).json();
+  return {
+    upgrades: { model, reason, add, cut, dropped, resulting_deck },
+    review: { model: audit.model, audit, dropped_card_names: [] },
+  };
 }
 
 /** Returns how many copies of exactly this version the player now owns. */

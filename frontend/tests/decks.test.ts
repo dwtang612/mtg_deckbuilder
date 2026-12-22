@@ -9,7 +9,9 @@ import {
   flaggedCards,
   groupDeck,
   listProblem,
+  listWith,
   parseDecks,
+  recordAnswer,
   recordCheck,
   saveDeck,
   storedDecks,
@@ -91,6 +93,37 @@ describe("saved decks", () => {
       expect(decks()).toHaveLength(1);
     },
   );
+});
+
+describe("Claude's answers", () => {
+  const review = { model: "m", audit: {} as never, dropped_card_names: [] };
+  const upgrades = { model: "m" } as never;
+  const list = { text: "1 Opt", format: "modern" };
+  it("outlive edits, since they were paid for, and gather while the list is the same", () => {
+    saveDeck(deck(A));
+    recordAnswer(A, list, { review });
+    saveDeck(deck(A, "2 Opt"));
+    expect(decks()[0]!.answers).toEqual({ ...list, review });
+    recordAnswer(A, list, { upgrades });
+    expect(decks()[0]!.answers).toEqual({ ...list, review, upgrades });
+  });
+  it("never mix answers about two different lists", () => {
+    saveDeck(deck(A));
+    recordAnswer(A, list, { review });
+    recordAnswer(A, { ...list, text: "2 Opt" }, { upgrades });
+    expect(decks()[0]!.answers).toEqual({ text: "2 Opt", format: "modern", upgrades });
+  });
+  it("become a list: main deck changed, other sections untouched", () => {
+    const change = (name: string, quantity: number) => ({ name, oracle_id: name, quantity, reason: "" });
+    const cards = [
+      card("Boss", "Creature", { section: "commander" }),
+      card("Opt", "Instant", { quantity: 4 }),
+      card("Shock", "Instant"),
+      card("Shock", "Instant", { section: "sideboard", quantity: 2 }),
+    ];
+    expect(listWith(cards, [change("Opt", 1), change("Shock", 1)], [change("Fire // Ice", 2), change("Opt", 1)]))
+      .toBe("Commander\n1 Boss\n\nDeck\n4 Opt\n2 Fire // Ice\n\nSideboard\n2 Shock");
+  });
 });
 
 describe("a decklist", () => {

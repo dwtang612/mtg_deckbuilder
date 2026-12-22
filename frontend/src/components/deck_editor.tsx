@@ -14,6 +14,7 @@ import {
   saveDeck,
   type SavedDeck,
 } from "@/lib/decks";
+import { DeckAdvice } from "./deck_advice";
 import { DeckResult } from "./deck_result";
 import { Dialog } from "./dialog";
 import { Notice } from "./notice";
@@ -77,13 +78,14 @@ export function DeckEditor({ id, saved }: { id: string; saved: SavedDeck | undef
   }
 
   const cover = found ? coverOf(found.report.cards) : (saved?.cover ?? null);
+  const title = deckTitle({ name: draft.name, cover });
   return (
     <>
       <Link href="/decks/" className="link text-sm">
         All decks
       </Link>
       <h1 className="mt-2 text-3xl font-semibold break-words">
-        {deckTitle({ name: draft.name, cover })}
+        {title}
       </h1>
       <div className="mt-6 grid gap-10 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <form onSubmit={check} className="space-y-4">
@@ -147,7 +149,18 @@ export function DeckEditor({ id, saved }: { id: string; saved: SavedDeck | undef
             <Notice tone="info">The list has changed since this check. Check it again.</Notice>
           )}
           {found ? (
-            <DeckResult report={found.report} />
+            <DeckResult report={found.report}>
+              {found.report.valid && !changed && (
+                <DeckAdvice
+                  key={`${found.from.format} ${found.from.text}`}
+                  id={id}
+                  title={title}
+                  list={found.from}
+                  cards={found.report.cards}
+                  answers={saved?.answers}
+                />
+              )}
+            </DeckResult>
           ) : (
             !error && (
               <p className="max-w-md leading-relaxed text-muted">

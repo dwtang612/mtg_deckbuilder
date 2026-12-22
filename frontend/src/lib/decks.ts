@@ -1,4 +1,4 @@
-import type { DeckCard, DeckReport, Section } from "./api";
+import type { DeckCard, DeckChange, DeckReport, Review, Section, Upgrades } from "./api";
 import { FORMATS } from "./card_search";
 
 /** The formats whose rules the API can check, in the order players look for them. */
@@ -23,6 +23,13 @@ export function listProblem(text: string): string | null {
   return null;
 }
 
+export interface Answers {
+  text: string;
+  format: string;
+  review?: Review;
+  upgrades?: Upgrades;
+}
+
 export interface SavedDeck {
   id: string;
   name: string;
@@ -36,6 +43,8 @@ export interface SavedDeck {
     /** By oracle_id, never by name, so the deck can move to an account later. */
     cards: { oracle_id: string; section: Section; quantity: number }[];
   } | null;
+  /** What Claude said, and about exactly which list. The player paid for it, so it is kept. */
+  answers?: Answers;
   /** The card that stands for the deck in the list of decks. */
   cover: { name: string; image: string | null } | null;
 }
@@ -57,6 +66,7 @@ function isDeck(value: unknown): value is SavedDeck {
     typeof deck.updated_at === "string" &&
     deck.format in DECK_FORMATS &&
     (deck.checked === null || Array.isArray(deck.checked?.cards)) &&
+    (deck.answers === undefined || typeof deck.answers?.text === "string") &&
     (deck.cover === null || typeof deck.cover?.name === "string")
   );
 }
@@ -119,6 +129,7 @@ export function saveDeck(draft: Pick<SavedDeck, "id" | "name" | "format" | "text
       updated_at: new Date().toISOString(),
       checked: same ? old.checked : null,
       cover: old?.cover ?? null,
+      ...(old?.answers && { answers: old.answers }),
     };
     return [deck, ...decks.filter((d) => d.id !== draft.id)];
   });
@@ -145,6 +156,42 @@ export function recordCheck(id: string, text: string, report: DeckReport): void 
         : d,
     ),
   );
+}
+
+/** Keeps an answer with its deck, beside the other one if that was about the same list. */
+export function recordAnswer(
+  id: string,
+  list: Pick<Answers, "text" | "format">,
+  answer: Pick<Answers, "review" | "upgrades">,
+): void {
+  change((decks) =>
+    decks.map((d) => {
+      if (d.id !== id) return d;
+      const same = d.answers?.text === list.text && d.answers.format === list.format;
+      return { ...d, answers: { ...(same ? d.answers : null), ...list, ...answer } };
+    }),
+  );
+}
+
+/** The deck as a list, with changes made to its main deck. */
+export function listWith(cards: DeckCard[], cut: DeckChange[], add: DeckChange[]): string {
+  const main = new Map<string, { name: string; quantity: number }>();
+  const put = (c: { oracle_id: string; name: string }, by: number) =>
+    main.set(c.oracle_id, { name: c.name, quantity: (main.get(c.oracle_id)?.quantity ?? 0) + by });
+  const inSection = (section: Section) => cards.filter((c) => c.section === section);
+  inSection("main").forEach((c) => put(c, c.quantity));
+  cut.forEach((c) => put(c, -c.quantity));
+  add.forEach((c) => put(c, c.quantity));
+  const block = (title: string, rows: { name: string; quantity: number }[]) => {
+    const lines = rows.filter((c) => c.quantity > 0).map((c) => `${c.quantity} ${c.name}`);
+    return lines.length ? [[title, ...lines].join("\n")] : [];
+  };
+  return [
+    ...block("Commander", inSection("commander")),
+    ...block("Companion", inSection("companion")),
+    ...block("Deck", [...main.values()]),
+    ...block("Sideboard", inSection("sideboard")),
+  ].join("\n\n");
 }
 
 export const deleteDeck = (id: string) => change((decks) => decks.filter((d) => d.id !== id));

@@ -90,7 +90,9 @@ that retired design; nothing in it reflects the current system.
     - [x] Deck checking (`/decks/`), open to everyone, 2026-12-22: paste a list, see it checked,
       priced and laid out by type with its mana curve; decks saved in the browser. 69 website
       unit tests and 21 browser tests. Awaiting review
-    - [ ] The AI audit and upgrades on the player's own key, with the note on how it is handled
+    - [x] The AI review and upgrades on the player's own key (`deck_advice.tsx`), 2026-12-22.
+      81 website unit tests and 25 browser tests. Awaiting review, and a run with a real key
+      through the page
   - [ ] 5d: publish: GitHub Pages workflow, `ALLOWED_ORIGINS` in Terraform, live tests of
     sign-in, import, export and account deletion; then the dev card browser goes (API `/`
     redirects to the site; its route, CSP case and tests are deleted); the domain last
@@ -194,8 +196,11 @@ like passwords.
   provider ("your Anthropic key was rejected"), never echoing the key or the provider's raw
   error body. *Proof: `test_claude_failures_are_plain_and_safe` (401, 403, credit, 429 with
   Retry-After, 404, 5xx, 529, refusal, unreadable or cut-off answer, network failure).*
-- [ ] **Stated on the page**: the UI says the key is sent to our server per request, used once,
-  and never stored, and that statement is kept true.
+- [x] **Stated on the page**: the UI says the key is sent to our server per request, used once,
+  and never stored, and that statement is kept true. *`deck_advice.tsx`, above the button that
+  saves the key; `advice.spec.ts` checks the words are there, that the key goes to the two AI
+  routes and nowhere else (the stand-in API fails any other request carrying it), and that
+  removing it or signing out deletes it from the browser.*
 
 **Limits that protect the user's money and our server.**
 
@@ -303,7 +308,7 @@ Request flow for `/deck/suggest`:
 |---|---|---|---|
 | `POST /deck/validate` | none | free | parse, resolve, validate; returns cards (each with its `card`, the same fields as `/api/cards`), issues, parse errors, stats |
 | `POST /deck/analyze` | `X-Provider-Key` | ai | the above, then a Claude audit (simple tier), cached |
-| `POST /deck/suggest` | `X-Provider-Key` | ai | audit (cached or fresh), then the upgrade agent (deckbuilding tier), then validator re-checks |
+| `POST /deck/suggest` | `X-Provider-Key` | ai | audit (cached or fresh), then the upgrade agent (deckbuilding tier), then validator re-checks; each add carries its `card` |
 | `GET /api/cards` | none | free | dev card browser listing (replaced in Phase 5); `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; each card carries `legalities` (every format's status) |
 | `GET /api/cards/{oracle_id}/legality` | none | free | the card's status in every format, and its recorded changes newest first (at most 200) |
 | `GET /api/legality/changes?format=&days=30&limit=100` | none | free | recent bans, unbans, restrictions and rotations across all cards (days 1 to 366, limit up to 500) |
@@ -803,6 +808,13 @@ only; Zilla Slab headings, Hanken Grotesk text.
   Stored data that cannot be read (damaged, or from a newer version) is moved to
   `deckwright_decks_unreadable` before anything is written, never overwritten. A deck belongs to
   the browser, not the account: signing out leaves it, and the page says where it is kept.
+- **Advice from Claude** (`src/components/deck_advice.tsx`, `src/lib/provider_key.ts`), offered for
+  a deck that passes the check. The key is in `localStorage` (`deckwright_anthropic_key`) until
+  removed or signed out, and only `sendWithKey` in `api.ts` sends it. Nothing is asked of
+  Claude without a click, and nothing is retried. Answers are stored with the deck, marked
+  with the exact list they are about, and shown only for that list: the player paid for them.
+  Accepted upgrades are saved as a new deck; the original is never changed. A suggestions
+  answer includes the review it started from, and each added card its `card` details.
 - **Browser tests** (`browser_tests/`, Playwright, `npm run test:browser`): the main journeys on
   the built site, security policy on, in installed Chrome. `stand_ins.ts` answers for the API and
   Supabase inside the browser, typed with the site's own types; an unplanned request or browser

@@ -75,6 +75,18 @@ test("a visitor sees rules, symbols and legality, but cannot add", async ({ page
   await expect(dialog).toHaveCount(0);
 });
 
+test("copies of other printings are not mistaken for the one shown", async ({ page, site }) => {
+  site.own(0, 1, { quantity: 2 });
+  await signIn(page);
+  await page.goto("/cards/");
+  await page.getByRole("button", { name: /^Test Ring/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Test Ring" });
+  await expect(dialog).toContainText("You own 2 copies of Test Ring");
+  await expect(dialog).toContainText("None of them is the printing shown here, NEW 12.");
+  await dialog.getByLabel("Printing").selectOption({ index: 1 });
+  await expect(dialog).not.toContainText("None of them is the printing");
+});
+
 test("a card with two sides shows both", async ({ page }) => {
   await page.goto("/cards/?q=night");
   await page.getByRole("button", { name: /^Day Side/ }).click();

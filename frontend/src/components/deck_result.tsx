@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Card, DeckCard, DeckReport } from "@/lib/api";
 import { DECK_FORMATS, deckPrice, flaggedCards, groupDeck } from "@/lib/decks";
 import { plural, usd } from "@/lib/format";
@@ -9,8 +9,8 @@ import { CardTile, WALL } from "./card_tile";
 import { Choice } from "./choice";
 import { Symbols } from "./symbols";
 
-/** What the check found: the verdict, the numbers, then the deck itself. */
-export function DeckResult({ report }: { report: DeckReport }) {
+/** What the check found: the verdict, the numbers, any `children`, then the deck itself. */
+export function DeckResult({ report, children }: { report: DeckReport; children?: ReactNode }) {
   const [view, setView] = useState<"wall" | "list">("wall");
   const [open, setOpen] = useState<Card | null>(null);
   const flags = flaggedCards(report.issues);
@@ -20,6 +20,7 @@ export function DeckResult({ report }: { report: DeckReport }) {
       {report.cards.length > 0 && (
         <>
           <Numbers report={report} />
+          {children}
           <div className="flex">
             <Choice
               label="View"

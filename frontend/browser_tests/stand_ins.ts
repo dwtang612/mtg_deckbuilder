@@ -16,6 +16,7 @@ import type {
 } from "@/lib/api";
 import { API, AUTH, SITE } from "./addresses";
 
+export const ANTHROPIC_KEY = "sk-ant-made-up-key-for-browser-tests";
 export const PLAYER = { email: "player@example.test", password: "made up password" };
 
 const image = (name: string) => `https://cards.scryfall.io/normal/front/${name}.jpg`;
@@ -74,6 +75,28 @@ const PRINTINGS: Record<string, Printing[]> = {
 const PRICE = { nonfoil: "usd", foil: "usd_foil", etched: "usd_etched" } as const;
 const base64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
+const AUDIT = {
+  summary: "A small deck with one good ring.",
+  game_plan: "Cast the ring, then the bolts.",
+  strengths: ["Fast mana."],
+  weaknesses: ["Runs out of cards."],
+  roles: [{ role: "ramp", cards: ["Test Ring"] }, { role: "tutor", cards: [] }],
+  upgrade_priorities: ["Add card draw."],
+};
+const REVIEW = { model: "test-model", audit: AUDIT, dropped_card_names: ["Imagined Card"] };
+const change = (n: number, quantity: number, reason: string) => ({
+  name: CARDS[n]!.name, oracle_id: CARDS[n]!.oracle_id, quantity, reason,
+});
+const UPGRADES = {
+  model: "test-model",
+  reason: "More rings, fewer bolts.",
+  add: [{ ...change(2, 1, "It has two sides."), price_usd: 0.25, card: CARDS[2]! }],
+  cut: [change(1, 1, "One bolt too many.")],
+  dropped: [{ kind: "add", name: "Imagined Card", reason: "No such card." }],
+  resulting_deck: { valid: true, issues: [] },
+  audit: { model: "test-model", ...AUDIT },
+};
+
 /** The one rule here: every line is a card we know. The real rules have the API's own tests. */
 function checkDeck(decklist: string, format: string): DeckReport {
   let section: DeckCard["section"] = "main";
@@ -107,6 +130,8 @@ export class StandIns {
   unexpected: string[] = [];
   /** Every decklist the API was asked to check. */
   decklists: string[] = [];
+  aiRequests: { path: string; key: string | undefined; body: Record<string, unknown> }[] = [];
+  aiFailure: { status: number; detail: string } | null = null;
   apiIsDown = false;
   accountDeleted = false;
   private signedIn = false;
@@ -252,8 +277,16 @@ export class StandIns {
     const query = url.searchParams;
     const token = request.headers()["authorization"];
 
+    const key = request.headers()["x-provider-key"];
+    if (path === "POST /deck/analyze" || path === "POST /deck/suggest") {
+      if (token) return null; // Claude's routes need the key, not the sign-in
+      this.aiRequests.push({ path: url.pathname, key, body: request.postDataJSON() });
+      if (this.aiFailure) return reply(this.aiFailure.status, { detail: this.aiFailure.detail });
+      return reply(200, path.endsWith("analyze") ? REVIEW : UPGRADES);
+    }
+    if (key) return null; // the player's key goes to those two routes and nowhere else
     if (path === "POST /deck/validate") {
-      if (token || request.headers()["x-provider-key"]) return null; // free, and needs neither
+      if (token) return null; // free, and the same for everyone
       const { decklist, format } = request.postDataJSON();
       this.decklists.push(decklist);
       return reply(200, checkDeck(decklist, format));

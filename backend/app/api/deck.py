@@ -238,8 +238,11 @@ def suggest(
     names = [c.name for c in agent.answer.add]
     with get_pool().connection() as conn:
         candidates = group_candidates(lookup_cards(conn, names), names) if names else {}
-    checked = check_suggestions(entries, fmt, agent.answer, candidates, body.max_price_per_card)
-    return _suggest_json(checked, agent.answer.reason, audit, audit_was_cached, agent, settings)
+        checked = check_suggestions(entries, fmt, agent.answer, candidates, body.max_price_per_card)
+        details = cards_by_id(conn, [a.card.oracle_id for a in checked.adds])
+    return _suggest_json(
+        checked, details, agent.answer.reason, audit, audit_was_cached, agent, settings
+    )
 
 
 def _commander_identity(report: DeckReport) -> str:
@@ -249,6 +252,7 @@ def _commander_identity(report: DeckReport) -> str:
 
 def _suggest_json(
     checked: CheckedSuggestions,
+    details: dict[str, dict[str, Any]],
     reason: str,
     audit: AuditResult,
     audit_was_cached: bool,
@@ -266,6 +270,7 @@ def _suggest_json(
                 "reason": a.reason,
                 "price_usd": a.card.price_usd,
                 "found_by_search": a.card.name in agent.names_seen,
+                "card": details.get(a.card.oracle_id),  # as in /api/cards, to show it
             }
             for a in checked.adds
         ],
