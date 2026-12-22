@@ -1,9 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CardTile, WALL } from "@/components/card_tile";
+import { Choice } from "@/components/choice";
 import { EntryDialog } from "@/components/entry_dialog";
 import { ImportDialog } from "@/components/import_dialog";
 import { Notice } from "@/components/notice";
+import { Pager } from "@/components/pager";
 import { SignedInOnly } from "@/components/signed_in_only";
 import {
   ApiError,
@@ -124,9 +128,14 @@ function Collection() {
             Nothing here yet. Bring in a CSV from the app you use now, and your cards appear with
             their prices.
           </p>
-          <button className="button button_primary mt-6" onClick={() => setImporting(true)}>
-            Import a collection
-          </button>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button className="button button_primary" onClick={() => setImporting(true)}>
+              Import a collection
+            </button>
+            <Link href="/cards/" className="button">
+              Add cards one by one
+            </Link>
+          </div>
         </div>
       )}
 
@@ -142,18 +151,12 @@ function Collection() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <div role="group" aria-label="View" className="ml-auto flex rounded-md border border-line p-0.5">
-              {(["wall", "table"] as const).map((v) => (
-                <button
-                  key={v}
-                  aria-pressed={view === v}
-                  onClick={() => setView(v)}
-                  className="min-h-9 rounded px-3 text-sm text-muted capitalize aria-pressed:bg-raised aria-pressed:text-ink"
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
+            <Choice
+              label="View"
+              options={{ wall: "Wall", table: "Table" }}
+              value={view}
+              onChange={setView}
+            />
           </div>
           {items.length === 0 ? (
             <p className="mt-8 text-muted">You do not own a card with that name.</p>
@@ -162,31 +165,13 @@ function Collection() {
           ) : (
             <Table items={items} onOpen={setOpenId} />
           )}
-          <nav aria-label="Pages" className="mt-8 flex items-center justify-between gap-4 text-sm">
-            <button
-              className="button"
-              disabled={query.offset === 0}
-              onClick={() => turn(Math.max(0, query.offset - PAGE_SIZE))}
-            >
-              Previous
-            </button>
-            {items.length > 0 && (
-              <span className="text-muted tabular-nums">
-                {count(query.offset + 1)} to {count(query.offset + items.length)}
-                {!query.q && ` of ${count(page.totals.entries)}`}
-              </span>
-            )}
-            <button
-              className="button"
-              disabled={
-                items.length < PAGE_SIZE ||
-                (!query.q && query.offset + PAGE_SIZE >= page.totals.entries)
-              }
-              onClick={() => turn(query.offset + PAGE_SIZE)}
-            >
-              Next
-            </button>
-          </nav>
+          <Pager
+            offset={query.offset}
+            shown={items.length}
+            pageSize={PAGE_SIZE}
+            total={query.q ? undefined : page.totals.entries}
+            onTurn={turn}
+          />
         </>
       )}
 
@@ -240,42 +225,18 @@ const describe = (e: Entry) =>
 
 function Wall({ items, onOpen }: { items: Entry[]; onOpen: (id: string) => void }) {
   return (
-    <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]">
+    <ul className={WALL}>
       {items.map((e) => (
         <li key={entryId(e)}>
-          <button
-            onClick={() => onOpen(entryId(e))}
-            aria-label={describe(e)}
-            className="group block w-full text-left"
-          >
-            <span className="relative block aspect-[488/680] overflow-hidden rounded-[4.5%] bg-raised">
-              {e.image_normal ? (
-                <img
-                  src={e.image_normal}
-                  alt=""
-                  loading="lazy"
-                  className="h-full w-full object-cover transition-[filter] group-hover:brightness-110"
-                />
-              ) : (
-                <span className="flex h-full items-center justify-center p-4 text-center text-sm">
-                  {e.name}
-                </span>
-              )}
-              {e.quantity > 1 && (
-                <span className="absolute right-2 bottom-2 rounded bg-bench px-2 py-0.5 text-sm font-medium tabular-nums">
-                  ×{count(e.quantity)}
-                </span>
-              )}
-            </span>
-            <span className="mt-2 block truncate text-sm">{e.name}</span>
-            <span className="flex justify-between gap-2 text-sm text-muted tabular-nums">
-              <span className="truncate">
-                {e.code}
-                {e.finish !== "nonfoil" && `, ${finishName(e.finish).toLowerCase()}`}
-              </span>
-              <span>{usd(e.price_usd)}</span>
-            </span>
-          </button>
+          <CardTile
+            name={e.name}
+            image={e.image_normal}
+            label={describe(e)}
+            badge={e.quantity > 1 ? `×${count(e.quantity)}` : undefined}
+            detail={e.finish === "nonfoil" ? e.code : `${e.code}, ${finishName(e.finish).toLowerCase()}`}
+            price={usd(e.price_usd)}
+            onOpen={() => onOpen(entryId(e))}
+          />
         </li>
       ))}
     </ul>

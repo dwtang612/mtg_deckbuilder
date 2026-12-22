@@ -58,6 +58,7 @@ htmlcov/
 # Node / Next.js
 # ---------------------------------------------------------------
 node_modules/
+test-results/
 .next/
 out/
 dist/

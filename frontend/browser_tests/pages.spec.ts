@@ -1,0 +1,49 @@
+import { expect, signIn, test } from "./stand_ins";
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+  const spill = "document.documentElement.scrollWidth - window.innerWidth";
+
+  test("every page fits the screen", async ({ page, site }) => {
+    site.own(0, 1, { quantity: 1000, finish: "foil", paid_each: "1.00" });
+    for (const path of ["/", "/cards/?view=printings", "/sign_in/", "/collection/"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading").first()).toBeVisible();
+      expect(await page.evaluate(spill), path).toBeLessThanOrEqual(0);
+    }
+    await signIn(page);
+    for (const path of ["/", "/cards/", "/collection/", "/account/"]) {
+      await page.goto(path);
+      await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
+      expect(await page.evaluate(spill), `${path} signed in`).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test("filters from a saved search start closed, so the cards are in view", async ({ page }) => {
+    await page.goto("/cards/?q=ring&format=vintage");
+    await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
+    await expect(page.getByLabel("Playable in")).toHaveCount(0);
+  });
+});
+
+test.describe("the security policy", () => {
+  test.use({ allowErrors: true }); // breaking the rules is the point here
+
+  test("stops added scripts and requests to other sites", async ({ page, site }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    const result = await page.evaluate(async () => {
+      const script = document.createElement("script");
+      script.textContent = "document.title = 'broken into'";
+      document.body.append(script);
+      const sent = await fetch("https://elsewhere.test/").then(
+        () => true,
+        () => false,
+      );
+      return { title: document.title, sent };
+    });
+    expect(result.sent).toBe(false);
+    expect(result.title).not.toBe("broken into");
+    expect(site.unexpected).toEqual([]); // refused by the browser before it was ever sent
+  });
+});

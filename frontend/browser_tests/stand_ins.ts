@@ -1,0 +1,362 @@
+// Stand-ins for the API and Supabase, kept in memory for one test. They answer inside the
+// browser, so nothing leaves the machine and no account or secret is needed. Their answers use
+// the site's own types: if those change, this file stops compiling until it matches.
+import { test as base, expect, type Page, type Request, type Route } from "@playwright/test";
+import type {
+  Card,
+  Entry,
+  Finish,
+  ImportReport,
+  NewCopies,
+  Printing,
+  PrintingRow,
+  Totals,
+} from "@/lib/api";
+import { API, AUTH, SITE } from "./addresses";
+
+export const PLAYER = { email: "player@example.test", password: "made up password" };
+
+const image = (name: string) => `https://cards.scryfall.io/normal/front/${name}.jpg`;
+const card = (n: number, name: string, change: Partial<Card>): Card => ({
+  oracle_id: `00000000-0000-4000-8000-00000000000${n}`,
+  name,
+  type_line: "Artifact",
+  oracle_text: "",
+  mana_cost: null,
+  legalities: { commander: "legal", modern: "not_legal", vintage: "restricted" },
+  price_usd: null,
+  images: [image(`card_${n}`)],
+  scryfall_uri: null,
+  ...change,
+});
+
+export const CARDS = [
+  card(1, "Test Ring", { mana_cost: "{1}", oracle_text: "{T}: Add {C}{C}.", price_usd: 1.5 }),
+  card(2, "Test Bolt", {
+    type_line: "Instant",
+    mana_cost: "{R}",
+    oracle_text: "Test Bolt deals 3 damage to any target.",
+    price_usd: 0.7,
+  }),
+  card(3, "Day Side // Night Side", {
+    type_line: "Creature // Creature",
+    images: [image("day"), image("night")],
+  }),
+];
+
+const printing = (n: number, code: string, change: Partial<Printing>): Printing => ({
+  scryfall_id: `10000000-0000-4000-8000-00000000000${n}`,
+  code,
+  set_name: "Test Set",
+  lang: "en",
+  released_at: "2026-01-02",
+  rarity: "uncommon",
+  finishes: ["nonfoil"],
+  prices: { usd: 1.5, usd_foil: null, usd_etched: null },
+  images: [image(`printing_${n}`)],
+  ...change,
+});
+
+const PRINTINGS: Record<string, Printing[]> = {
+  [CARDS[0]!.oracle_id]: [
+    printing(1, "NEW 12", { images: CARDS[0]!.images }),
+    printing(2, "OLD 7", {
+      finishes: ["foil", "nonfoil"],
+      prices: { usd: 2, usd_foil: 9.5, usd_etched: null },
+    }),
+  ],
+  [CARDS[1]!.oracle_id]: [printing(3, "NEW 34", { prices: { usd: 0.7, usd_foil: null, usd_etched: null } })],
+  [CARDS[2]!.oracle_id]: [printing(4, "NEW 56", { images: CARDS[2]!.images })],
+};
+
+const PRICE = { nonfoil: "usd", foil: "usd_foil", etched: "usd_etched" } as const;
+const base64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+export class StandIns {
+  owned: Entry[] = [];
+  /** Every search the API was asked for. */
+  searches: URLSearchParams[] = [];
+  /** Requests a test did not plan for. Any entry fails the test. */
+  unexpected: string[] = [];
+  apiIsDown = false;
+  accountDeleted = false;
+  private signedIn = false;
+
+  /** Copies of one version, as if added before the test began. */
+  own(cardIndex: number, printingIndex: number, copies: Partial<NewCopies> = {}): Entry {
+    const found = CARDS[cardIndex]!;
+    const chosen = PRINTINGS[found.oracle_id]![printingIndex]!;
+    return this.add({
+      scryfall_id: chosen.scryfall_id,
+      finish: "nonfoil",
+      condition: "NM",
+      language: "en",
+      quantity: 1,
+      paid_each: null,
+      ...copies,
+    });
+  }
+
+  private add(copies: NewCopies): Entry {
+    const found = CARDS.find((c) =>
+      PRINTINGS[c.oracle_id]!.some((p) => p.scryfall_id === copies.scryfall_id),
+    )!;
+    const chosen = PRINTINGS[found.oracle_id]!.find((p) => p.scryfall_id === copies.scryfall_id)!;
+    let entry = this.find(copies);
+    if (!entry) {
+      entry = {
+        ...copies,
+        oracle_id: found.oracle_id,
+        name: found.name,
+        code: chosen.code,
+        set_name: chosen.set_name,
+        quantity: 0,
+        price_usd: chosen.prices[PRICE[copies.finish]],
+        value_usd: null,
+        paid_copies: 0,
+        paid_usd: null,
+        paid_each_usd: null,
+        gain_usd: null,
+        image: chosen.images[0]!,
+        image_normal: chosen.images[0]!,
+      };
+      this.owned.push(entry);
+    }
+    entry.quantity += copies.quantity;
+    if (copies.paid_each !== null) {
+      entry.paid_copies += copies.quantity;
+      entry.paid_usd = (entry.paid_usd ?? 0) + Number(copies.paid_each) * copies.quantity;
+    }
+    return this.reprice(entry);
+  }
+
+  private reprice(entry: Entry): Entry {
+    const { price_usd: price, paid_usd: paid, paid_copies: copies } = entry;
+    entry.value_usd = price === null ? null : price * entry.quantity;
+    entry.paid_each_usd = paid === null ? null : paid / copies;
+    entry.gain_usd = price === null || paid === null ? null : price * copies - paid;
+    return entry;
+  }
+
+  private find = (key: { scryfall_id: string; finish: Finish; condition: string; language: string }) =>
+    this.owned.find(
+      (e) =>
+        e.scryfall_id === key.scryfall_id &&
+        e.finish === key.finish &&
+        e.condition === key.condition &&
+        e.language === key.language,
+    );
+
+  private totals(): Totals {
+    const sum = (of: (e: Entry) => number) => this.owned.reduce((n, e) => n + of(e), 0);
+    const gains = this.owned.filter((e) => e.gain_usd !== null);
+    return {
+      entries: this.owned.length,
+      copies: sum((e) => e.quantity),
+      cards: new Set(this.owned.map((e) => e.oracle_id)).size,
+      value_usd: sum((e) => e.value_usd ?? 0),
+      unpriced_entries: this.owned.filter((e) => e.price_usd === null).length,
+      paid_usd: sum((e) => e.paid_usd ?? 0),
+      paid_copies: sum((e) => e.paid_copies),
+      gain_usd: gains.length ? sum((e) => e.gain_usd ?? 0) : null,
+      gain_copies: gains.reduce((n, e) => n + e.paid_copies, 0),
+    };
+  }
+
+  async answer(route: Route): Promise<void> {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin === SITE || url.protocol === "data:") return route.fallback();
+    if (["https://cards.scryfall.io", "https://svgs.scryfall.io"].includes(url.origin))
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"/>',
+      });
+    const reply = (status: number, body?: unknown, headers: Record<string, string> = {}) =>
+      route.fulfill({
+        status,
+        headers: { "Access-Control-Allow-Origin": SITE, ...headers },
+        ...(typeof body === "string" ? { body } : body === undefined ? {} : { json: body }),
+      });
+    const handled =
+      url.origin === AUTH
+        ? this.auth(request, url, reply)
+        : url.origin === API && this.apiIsDown
+          ? route.abort("connectionrefused")
+          : url.origin === API
+            ? this.api(request, url, reply)
+            : null;
+    if (handled) return handled;
+    this.unexpected.push(`${request.method()} ${request.url()}`);
+    return route.abort();
+  }
+
+  private auth(request: Request, url: URL, reply: Reply): Promise<void> | null {
+    const path = `${request.method()} ${url.pathname}`;
+    if (path === "POST /auth/v1/logout") {
+      this.signedIn = false;
+      return reply(204);
+    }
+    if (path !== "POST /auth/v1/token" || url.searchParams.get("grant_type") !== "password") return null;
+    const { email, password } = request.postDataJSON();
+    if (email !== PLAYER.email || password !== PLAYER.password)
+      return reply(400, { error_code: "invalid_credentials", msg: "raw provider text" });
+    this.signedIn = true;
+    const now = Math.floor(Date.now() / 1000);
+    const claims = { sub: "20000000-0000-4000-8000-000000000001", email, iat: now, exp: now + 3600 };
+    return reply(200, {
+      access_token: `${base64({ alg: "ES256", typ: "JWT" })}.${base64(claims)}.${base64({})}`,
+      token_type: "bearer",
+      expires_in: 3600,
+      expires_at: now + 3600,
+      refresh_token: "stand_in",
+      user: { id: claims.sub, aud: "authenticated", role: "authenticated", email,
+        app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" },
+    });
+  }
+
+  private api(request: Request, url: URL, reply: Reply): Promise<void> | null {
+    const path = `${request.method()} ${url.pathname}`;
+    const query = url.searchParams;
+    const token = request.headers()["authorization"];
+
+    if (url.pathname.startsWith("/api/cards")) {
+      if (token) return null; // card data is public: the sign-in must not be sent along
+      const id = /^\/api\/cards\/([0-9a-f-]{36})\/printings$/.exec(url.pathname)?.[1];
+      if (id) return reply(200, { printings: PRINTINGS[id] ?? [] });
+      this.searches.push(query);
+      const identity = query.get("identity");
+      const found = CARDS.filter(
+        (c) =>
+          c.name.toLowerCase().includes((query.get("q") ?? "").toLowerCase()) &&
+          c.type_line.toLowerCase().includes((query.get("type") ?? "").toLowerCase()) &&
+          (identity === null || !c.mana_cost?.includes("{R}") || identity.includes("R")),
+      );
+      if (path === "GET /api/cards") return reply(200, { total: found.length, cards: found });
+      if (path !== "GET /api/cards/printings") return null;
+      const rows: PrintingRow[] = found.flatMap((c) =>
+        PRINTINGS[c.oracle_id]!.map((p) => {
+          const [set_code = "", collector_number = ""] = p.code.split(" ");
+          return { ...c, ...p, images: p.images, price_usd: p.prices.usd, set_code, collector_number };
+        }),
+      );
+      const sort = query.get("sort");
+      if (sort?.startsWith("price_")) {
+        rows.sort((a, b) => (a.price_usd ?? Infinity) - (b.price_usd ?? Infinity));
+        if (sort === "price_desc") rows.reverse();
+      }
+      return reply(200, { total: rows.length, printings: rows });
+    }
+
+    if (!token || !this.signedIn) return reply(401, { detail: "Sign in required." });
+    const holdings = /^\/api\/inventory\/cards\/(.+)$/.exec(url.pathname)?.[1];
+    if (holdings) {
+      const items = this.owned.filter((e) => e.oracle_id === holdings);
+      return reply(200, { copies: items.reduce((n, e) => n + e.quantity, 0), items });
+    }
+    switch (path) {
+      case "GET /api/inventory": {
+        const q = (query.get("q") ?? "").toLowerCase();
+        const items = this.owned.filter((e) => e.name.toLowerCase().includes(q));
+        return reply(200, { items, totals: this.totals() });
+      }
+      case "POST /api/inventory/add": {
+        const body = { quantity: 1, paid_each: null, ...request.postDataJSON() };
+        return reply(200, { quantity: this.add(body).quantity });
+      }
+      case "POST /api/inventory/remove": {
+        const entry = this.find(request.postDataJSON());
+        if (!entry) return reply(409, { detail: "You own only 0 of that." });
+        entry.quantity -= 1;
+        entry.paid_copies = Math.min(entry.paid_copies, entry.quantity);
+        if (entry.quantity === 0) this.owned = this.owned.filter((e) => e !== entry);
+        else this.reprice(entry);
+        return reply(200, { quantity: entry.quantity });
+      }
+      case "POST /api/inventory/price": {
+        const { paid_each: each, ...key } = request.postDataJSON();
+        const entry = this.find(key);
+        if (!entry) return reply(404, { detail: "You do not own that." });
+        entry.paid_copies = each === null ? 0 : entry.quantity;
+        entry.paid_usd = each === null ? null : Number(each) * entry.quantity;
+        this.reprice(entry);
+        return reply(200, {});
+      }
+      case "POST /api/inventory/import":
+        return reply(200, this.import(query.get("dry_run") !== "false"));
+      case "GET /api/inventory/export":
+        return reply(200, "Name\nTest Ring\n", {
+          "Content-Type": "text/csv",
+          "Content-Disposition": 'attachment; filename="mtg_collection_2026_01_02.csv"',
+          "Access-Control-Expose-Headers": "Content-Disposition",
+        });
+      case "DELETE /api/me":
+        if (query.get("confirm") !== "delete-my-account") return null;
+        this.accountDeleted = true;
+        this.owned = [];
+        return reply(200, { account_deleted: true });
+    }
+    return null;
+  }
+
+  /** Any file means "three Test Rings, and one row nobody can place". */
+  private import(dryRun: boolean): ImportReport {
+    if (!dryRun) {
+      this.owned = [];
+      this.own(0, 0, { quantity: 3, paid_each: "1.00" });
+    }
+    return {
+      importing: { rows: 1, entries: 1, copies: 3, copies_with_price: 3 },
+      skipped: {
+        rows: 1,
+        items: [{ line: 3, name: "Goblin Token", code: "unknown_printing", message: "We do not know this printing." }],
+        truncated: false,
+      },
+      unused_prices: { rows: 0, items: [], truncated: false },
+      changes: { added: 1, changed: 0, unchanged: 0, removed: 0 },
+      collection_after: { entries: 1, copies: 3 },
+    };
+  }
+}
+
+type Reply = (status: number, body?: unknown, headers?: Record<string, string>) => Promise<void>;
+
+export async function signIn(page: Page): Promise<void> {
+  await page.goto("/sign_in/");
+  await page.getByLabel("Email").fill(PLAYER.email);
+  await page.getByLabel("Password").fill(PLAYER.password);
+  await page.getByRole("main").getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
+}
+
+/** Every test gets fresh stand-ins, and fails on any browser error, security policy
+ *  violation, or request nobody planned for, whatever else it checks. */
+export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
+  allowErrors: [false, { option: true }],
+  site: [
+    async ({ page, allowErrors }, run) => {
+      const site = new StandIns();
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("console", (m) => {
+        // A refused request logs this line too; the page's own message is what we check.
+        if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text());
+      });
+      page.on("requestfailed", (r) => {
+        // Leaving a page cancels what it was still loading (ERR_ABORTED), which is fine.
+        const why = r.failure()?.errorText;
+        if (r.url().startsWith(SITE) && why !== "net::ERR_ABORTED") errors.push(`${r.url()} ${why}`);
+      });
+      page.on("response", (r) => {
+        if (r.url().startsWith(SITE) && r.status() >= 400) errors.push(`${r.url()} ${r.status()}`);
+      });
+      await page.route("**/*", (route) => site.answer(route));
+      await run(site);
+      if (allowErrors) return;
+      expect(errors, "errors in the browser").toEqual([]);
+      expect(site.unexpected, "requests nobody planned for").toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+export { expect };

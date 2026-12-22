@@ -28,19 +28,24 @@ export default function Home() {
   return (
     <div className="grid items-center gap-14 py-6 lg:grid-cols-[1fr_auto] lg:py-14">
       <div className="max-w-xl">
-      <h1 className="text-4xl leading-tight font-semibold sm:text-5xl">
-        Know what is in your boxes, and what it is worth.
-      </h1>
-      <p className="mt-5 text-lg leading-relaxed text-muted">
-        Bring your Magic collection over from ManaBox, Moxfield, Deckbox or Archidekt. See every
-        printing you own at today&apos;s prices, next to what you paid.
-      </p>
-      <Link
-        href={signedIn ? "/collection/" : "/sign_in/"}
-        className="button button_primary mt-8 px-5 text-base"
-      >
-        {signedIn ? "Open your collection" : "Sign in to start"}
-      </Link>
+        <h1 className="text-4xl leading-tight font-semibold sm:text-5xl">
+          Know what is in your boxes, and what it is worth.
+        </h1>
+        <p className="mt-5 text-lg leading-relaxed text-muted">
+          Bring your Magic collection over from ManaBox, Moxfield, Deckbox or Archidekt. See every
+          printing you own at today&apos;s prices, next to what you paid.
+        </p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Link
+            href={signedIn ? "/collection/" : "/sign_in/"}
+            className="button button_primary px-5 text-base"
+          >
+            {signedIn ? "Open your collection" : "Sign in to start"}
+          </Link>
+          <Link href="/cards/" className="button px-5 text-base">
+            Search cards
+          </Link>
+        </div>
       </div>
       <div className="flex justify-center px-2">
         {CARDS.map((card) => (

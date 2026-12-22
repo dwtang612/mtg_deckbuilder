@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db
+from app.api.cards import PRINTING_SORTS
 from app.ingest.repository import refresh_browse, sync_printings, upsert_cards
 from app.ingest.scryfall_mapping import map_card, map_printing
 from app.main import app
@@ -179,3 +180,68 @@ def test_unknown_rarity_is_422_without_echoing_it(client):
 def test_total_is_right_whether_or_not_the_page_is_full(client, limit, offset, rows):
     body = client.get("/api/cards/printings", params={"limit": limit, "offset": offset}).json()
     assert (body["total"], len(body["printings"])) == (4, rows)
+
+
+# (set code, number, set name, rarity), in no useful order
+_SHELF = [
+    ("bbb", "10", "Alpha Set", "mythic"),
+    ("bbb", "9", "Alpha Set", "common"),
+    ("bbb", "9a", "Alpha Set", "special"),
+    ("aaa", "★", "Zeta Set", "rare"),
+    ("aaa", "2", "Zeta Set", "uncommon"),
+]
+
+
+@pytest.mark.parametrize(
+    ("sort", "expected"),
+    [
+        # numbers in counting order (9 before 10), one without digits last
+        ("code_asc", ["AAA 2", "AAA ★", "BBB 9", "BBB 9a", "BBB 10"]),
+        ("code_desc", ["BBB 10", "BBB 9a", "BBB 9", "AAA 2", "AAA ★"]),
+        ("set_asc", ["BBB 9", "BBB 9a", "BBB 10", "AAA 2", "AAA ★"]),
+        ("set_desc", ["AAA 2", "AAA ★", "BBB 9", "BBB 9a", "BBB 10"]),
+        ("rarity_asc", ["BBB 9", "AAA 2", "AAA ★", "BBB 10", "BBB 9a"]),
+        ("rarity_desc", ["BBB 9a", "BBB 10", "AAA ★", "AAA 2", "BBB 9"]),
+    ],
+)
+def test_printings_sort_by_column(client, conn, sort, expected):
+    shelf = [
+        printing(SOL_RING, code, number, set_name=name, rarity=rarity)
+        for code, number, name, rarity in _SHELF
+    ]
+    sync_printings(conn, [map_printing(p) for p in shelf])
+    refresh_browse(conn)
+    body = client.get("/api/cards/printings", params={"sort": sort}).json()
+    assert [" ".join(code) for code in _codes(body)] == expected
+    assert body["total"] == 5  # the set-name join neither drops nor repeats a row
+
+
+@pytest.mark.parametrize("column", ["name", "type"])
+def test_printings_sort_by_card_text_both_ways(client, column):
+    field = {"name": "name", "type": "type_line"}[column]
+    up, down = {"name": ("name", "name_desc"), "type": ("type_asc", "type_desc")}[column]
+    values = [
+        [
+            p[field]
+            for p in client.get("/api/cards/printings", params={"sort": s}).json()["printings"]
+        ]
+        for s in (up, down)
+    ]
+    assert len(set(values[0])) == 2
+    assert values[0] == values[1][::-1] != values[1]
+
+
+def test_column_sorts_page_without_gaps_and_respect_filters(client):
+    for sort in PRINTING_SORTS:
+        pages = [
+            client.get("/api/cards/printings", params={"sort": sort, "limit": 1, "offset": o})
+            for o in range(4)
+        ]
+        seen = [code for page in pages for code in _codes(page.json())]
+        assert len(set(seen)) == 4, sort
+        filtered = client.get("/api/cards/printings", params={"sort": sort, "q": "delver"})
+        assert _codes(filtered.json()) == [("ISD", "51★")], sort
+
+
+def test_cards_cannot_be_sorted_by_a_printings_column(client):
+    assert client.get("/api/cards", params={"sort": "code_asc"}).status_code == 422

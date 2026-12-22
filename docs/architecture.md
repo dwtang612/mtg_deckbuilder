@@ -82,7 +82,10 @@ that retired design; nothing in it reflects the current system.
     (`ALLOWED_ORIGINS`), 2026-12-22. Tested in a browser at desktop and phone size against the
     local API and a stand-in for Supabase, then with a real Supabase sign-in and a real
     ManaBox import (2,411 entries, 3,289 copies). Awaiting review
-  - [ ] 5b: card search, with "add to collection"
+  - [x] 5b: card search (`/cards/`), open to everyone, with "add to collection" for signed-in
+    players, 2026-12-22. Mana symbols drawn as icons; the printings list sorts by any column.
+    54 website unit tests and 16 browser tests, which caught 6 of 6 deliberate breakages.
+    Awaiting review
   - [ ] 5c: decks: validation, then the AI audit and upgrades on the player's own key
   - [ ] 5d: publish: GitHub Pages workflow, `ALLOWED_ORIGINS` in Terraform, live tests of
     sign-in, import, export and account deletion; then the dev card browser goes (API `/`
@@ -300,7 +303,7 @@ Request flow for `/deck/suggest`:
 | `GET /api/cards` | none | free | dev card browser listing (replaced in Phase 5); `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; each card carries `legalities` (every format's status) |
 | `GET /api/cards/{oracle_id}/legality` | none | free | the card's status in every format, and its recorded changes newest first (at most 200) |
 | `GET /api/legality/changes?format=&days=30&limit=100` | none | free | recent bans, unbans, restrictions and rotations across all cards (days 1 to 366, limit up to 500) |
-| `GET /api/cards/printings` | none | free | dev card browser list view: every paper printing of the matching cards (same filters and sorts; price, `max_price` and `rarity` are the printing's own), with set, number and rarity |
+| `GET /api/cards/printings` | none | free | dev card browser list view: every paper printing of the matching cards (same filters; price, `max_price` and `rarity` are the printing's own), with set, number and rarity. Sorts by any column, both ways: the card sorts plus `type_`, `rarity_`, `set_` (name) and `code_` with `asc` or `desc` |
 | `GET /api/printings?set=C21&number=263` | none | free | one printing by its code (set case-insensitive); 404 if none |
 | `GET /api/cards/{oracle_id}/printings` | none | free | every paper printing of a card, newest first; 404 for an unknown card |
 | `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID and email; 401 without a valid token, 503 if sign-in is not configured |
@@ -784,12 +787,23 @@ only; Zilla Slab headings, Hanken Grotesk text.
 - `src/lib/supabase.ts` is used for signing in only. All data goes through `src/lib/api.ts`,
   which adds the sign-in token to each request and turns failures into plain sentences.
   Supabase's own error text is never shown (`auth_message.ts`).
+- **Card search** (`src/app/cards/`, `src/lib/card_search.ts`). The search lives in the page's
+  address, so it can be bookmarked and survives leaving and coming back; anything unknown in an
+  address is dropped, never sent on. Two views: a wall of cards, or a list of every printing with
+  its set code, sorted by clicking a column's name (in the API, over the whole list, not just
+  the page shown). Card data is asked for without the sign-in token, which it does not need.
+- **Browser tests** (`browser_tests/`, Playwright, `npm run test:browser`): the main journeys on
+  the built site, security policy on, in installed Chrome. `stand_ins.ts` answers for the API and
+  Supabase inside the browser, typed with the site's own types; an unplanned request or browser
+  error fails the test. What they cannot show is that the real services still answer that way:
+  that takes the live tests in 5d.
 - Settings are `NEXT_PUBLIC_*` values fixed at build time (`frontend/.env.example`). All are
   public, the Supabase publishable key included; a secret never goes there.
 - **Security policy.** The browser holds the player's sign-in, so only our scripts may run. A
   static host sends no headers of ours, so `scripts/add_csp.mjs` writes the policy into every
   page after the build: scripts by hash, requests only to the API and Supabase, images only
-  from `cards.scryfall.io`. `npm run dev` has no policy; test the built site.
+  from Scryfall (`cards.scryfall.io`, and `svgs.scryfall.io` for mana symbols).
+  `npm run dev` has no policy; test the built site.
 - **CORS.** The API answers browsers only from the exact origins in `ALLOWED_ORIGINS` (unset:
   none; `scripts/dev_server.sh` allows `http://localhost:3000`). No cookies.
 - Email links use PKCE, so they must be opened in the browser that asked for them.
@@ -822,15 +836,15 @@ The API runs as one container on Cloud Run in `us-east4` (Virginia, next to Supa
 - **Least privilege.** The runtime account can read its one secret, nothing else. The
   deployer can push to the one registry, update the one service, and run it as the runtime
   account; it cannot read the secret or change permissions.
-- **Tests on every pull request** (`.github/workflows/tests.yml`), as five jobs that run
+- **Tests on every pull request** (`.github/workflows/tests.yml`), as six jobs that run
   side by side: `lint` (ruff), `unit_tests` (every test that needs no database,
   `pytest -m "not db and not live"`), `db_tests` (the rest, against a throwaway Postgres 17,
   `pytest -m db`, with `TEST_DB_REQUIRED=1` so a missing database fails instead of skipping),
-  `frontend` (lint, unit tests, build) and `terraform` (`fmt` and `validate`). `conftest.py`
-  marks a test `db` automatically when it uses the test database, so no list needs keeping up
-  to date. No secrets, so fork pull requests run it safely. A branch ruleset on `main`
-  makes the checks required: changes reach `main` only through a pull request whose checks passed, and force-pushes
-  and deleting `main` are blocked. Every test runs every time (about 15 seconds), rather
+  `frontend` (lint, unit tests, build), `browser_tests` (the built site in Chrome) and
+  `terraform` (`fmt` and `validate`). `conftest.py` marks a test `db` automatically when it
+  uses the test database, so no list needs keeping up to date. No secrets, so fork pull requests
+  run it safely. A branch ruleset on `main` makes the checks required: changes reach `main` only
+  through a pull request whose checks passed, and force-pushes and deleting `main` are blocked. Every test runs every time (about 15 seconds), rather
   than guessing which tests a change could affect.
 - **Keyless deploys** (`.github/workflows/deploy_api.yml`): on a push to `main` that
   touches the API (or by hand), the same `tests.yml` (reused, not copied) gates a deploy
@@ -980,6 +994,7 @@ uv run --project backend python scripts/ingest_scryfall.py --force --skip-prices
 uv run --project backend python scripts/ingest_scryfall.py --allow-mass-removal  # after checking a refused run
 
 cd frontend && npm install && npm run dev   # the website on :3000 (cp .env.example .env.local first)
+cd frontend && npm run test:browser         # the site's main journeys in Chrome (builds it first)
 
 scripts/dev_server.sh          # database up if needed, then the API on :8010 with --reload
                                # (MTG_API_PORT=8020 for another port; Ctrl+C stops the API)
@@ -1011,7 +1026,7 @@ Test suites (`backend/tests/`):
 | `test_validator.py` | name resolution and every format rule, hand-built cards | nothing |
 | `test_ingest_db.py` | upsert, errata detection, pruning, price pass, printings sync (resync, prune guard, renumbering, cascade), owned printings kept, copies moved to reissued printings, legality changes recorded (bans, restrictions; not new cards, other updates or added formats; pruned with the card) | test DB |
 | `test_legality_api.py` | a card's status in every format and its history, recent changes (window, format, limit), 404s, 422s without echo, listings carry every status | test DB |
-| `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price, rarity and filters, paging, totals), 404s, 422s, rate limit | test DB |
+| `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price, rarity and filters, every column's sort both ways, paging, totals), 404s, 422s, rate limit | test DB |
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |

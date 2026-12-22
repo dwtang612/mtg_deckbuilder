@@ -24,7 +24,7 @@ for (const page of pages) {
     "default-src 'none'",
     `script-src 'self' ${[...hashes].join(" ")}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https://cards.scryfall.io",
+    "img-src 'self' data: https://cards.scryfall.io https://svgs.scryfall.io",
     "font-src 'self'",
     `connect-src 'self' ${api} ${auth}`.trim(),
     "manifest-src 'self'",

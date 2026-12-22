@@ -23,6 +23,53 @@ export interface Entry {
   image_normal: string | null;
 }
 
+export interface Card {
+  oracle_id: string;
+  name: string;
+  type_line: string;
+  oracle_text: string;
+  mana_cost: string | null;
+  legalities: Record<string, string>;
+  price_usd: number | null;
+  images: string[];
+  scryfall_uri: string | null;
+}
+
+/** A row of the "every printing" list: the card, as one of its printings. */
+export interface PrintingRow extends Card {
+  scryfall_id: string;
+  set_code: string;
+  set_name: string;
+  collector_number: string;
+  rarity: string;
+}
+
+export interface Printing {
+  scryfall_id: string;
+  code: string;
+  set_name: string;
+  lang: string;
+  released_at: string | null;
+  rarity: string;
+  finishes: string[];
+  prices: Record<"usd" | "usd_foil" | "usd_etched", number | null>;
+  images: string[];
+}
+
+export interface Holdings {
+  copies: number;
+  items: Entry[];
+}
+
+export interface NewCopies {
+  scryfall_id: string;
+  finish: Finish;
+  condition: string;
+  language: string;
+  quantity: number;
+  paid_each: string | null;
+}
+
 export interface Totals {
   entries: number;
   copies: number;
@@ -79,14 +126,11 @@ export function errorMessage(status: number, body: unknown, retryAfter: string |
   return "The server had a problem. Try again shortly.";
 }
 
-async function send(path: string, init: RequestInit = {}): Promise<Response> {
-  const headers = new Headers(init.headers);
-  const session = await supabase?.auth.getSession(); // refreshes an expired token
-  const token = session?.data.session?.access_token;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+/** A request without the player's sign-in: for card data, which is the same for everyone. */
+async function sendPublic(path: string, init: RequestInit = {}): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { ...init, headers });
+    response = await fetch(`${API_URL}${path}`, init);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError(0, "The server could not be reached. Check your connection and try again.");
@@ -99,6 +143,15 @@ async function send(path: string, init: RequestInit = {}): Promise<Response> {
     );
   }
   return response;
+}
+
+/** A request as the signed-in player. */
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const session = await supabase?.auth.getSession(); // refreshes an expired token
+  const token = session?.data.session?.access_token;
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  return sendPublic(path, { ...init, headers });
 }
 
 const post = (path: string, body: unknown) =>
@@ -125,6 +178,34 @@ export async function getCollection(
   });
   if (options.q) params.set("q", options.q);
   return (await send(`/api/inventory?${params}`, { signal })).json();
+}
+
+export async function searchCards(
+  query: string,
+  signal: AbortSignal,
+): Promise<{ total: number; cards: Card[] }> {
+  return (await sendPublic(`/api/cards?${query}`, { signal })).json();
+}
+
+export async function searchPrintings(
+  query: string,
+  signal: AbortSignal,
+): Promise<{ total: number; printings: PrintingRow[] }> {
+  return (await sendPublic(`/api/cards/printings?${query}`, { signal })).json();
+}
+
+export async function getPrintings(oracleId: string, signal: AbortSignal): Promise<Printing[]> {
+  const response = await sendPublic(`/api/cards/${oracleId}/printings`, { signal });
+  return (await response.json()).printings;
+}
+
+export async function getHoldings(oracleId: string, signal: AbortSignal): Promise<Holdings> {
+  return (await send(`/api/inventory/cards/${oracleId}`, { signal })).json();
+}
+
+/** Returns how many copies of exactly this version the player now owns. */
+export async function addCopies(copies: NewCopies): Promise<number> {
+  return (await (await post("/api/inventory/add", copies)).json()).quantity;
 }
 
 export async function addCopy(entry: Entry): Promise<number> {
