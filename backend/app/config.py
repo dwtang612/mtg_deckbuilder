@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,6 +42,17 @@ class Settings:
     # Not a secret: tokens are checked against the project's public keys. Unset means
     # signed-in routes answer 503, so nothing else breaks without it.
     supabase_url: str | None
+    # Websites whose pages may call this API from a browser ("https://example.com", comma
+    # separated). Unset means none: other sites' scripts cannot read our answers.
+    allowed_origins: tuple[str, ...] = ()
+
+
+def _origins(value: str) -> tuple[str, ...]:
+    origins = tuple(o.strip().rstrip("/") for o in value.split(",") if o.strip())
+    for origin in origins:
+        if not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?", origin):
+            raise ValueError("ALLOWED_ORIGINS must list exact origins, such as https://example.com")
+    return origins
 
 
 def _int(name: str, default: int) -> int:
@@ -59,4 +71,5 @@ def get_settings() -> Settings:
         trusted_client_ip_header=(os.getenv("TRUSTED_CLIENT_IP_HEADER") or "").lower() or None,
         require_https=os.getenv("REQUIRE_HTTPS", "").lower() in {"1", "true", "yes"},
         supabase_url=(os.getenv("SUPABASE_URL") or "").strip().rstrip("/") or None,
+        allowed_origins=_origins(os.getenv("ALLOWED_ORIGINS", "")),
     )

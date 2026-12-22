@@ -52,8 +52,8 @@ that retired design; nothing in it reflects the current system.
   - [x] 4b: Supabase Auth sign-in check (`app/auth.py`, `GET /api/me`): tokens verified
     locally against the project's public keys, user ID from the token only. 45 new tests,
     357 with `--live`; the real project's ES256 key parses and a forged token under its key
-    ID is rejected, 2026-12-15. Not yet seen: a genuine token from a real sign-in (comes
-    with the Phase 5 frontend, or by hand; see "Sign-in" below). Awaiting review
+    ID is rejected, 2026-12-15. First genuine token accepted 2026-12-22, from the Phase 5 website
+    running locally. Awaiting review
   - [x] 4c-1: `inventory_items` and the collection API (`services/inventory.py`,
     `api/inventory.py`); the sync keeps owned printings and moves copies to reissued ones.
     34 new tests, 367 passing plus 24 live, 2026-12-15; live sync with the deferred
@@ -76,7 +76,17 @@ that retired design; nothing in it reflects the current system.
   - [x] 4c-5: purchase prices (`paid_copies`, `paid_usd`; `POST /api/inventory/price`),
     2026-12-22: total paid, average and gain per entry and overall; imported from and
     exported to CSV. Awaiting review
-- [ ] Phase 5: `frontend/` web UI (replaces the dev card browser at `backend/app/static/`)
+- [ ] Phase 5: `frontend/` web UI (replaces the dev card browser at `backend/app/static/`);
+  see "Website" below
+  - [x] 5a: foundation, sign-in, account and collection pages, API access for the website
+    (`ALLOWED_ORIGINS`), 2026-12-22. Tested in a browser at desktop and phone size against the
+    local API and a stand-in for Supabase, then with a real Supabase sign-in and a real
+    ManaBox import (2,411 entries, 3,289 copies). Awaiting review
+  - [ ] 5b: card search, with "add to collection"
+  - [ ] 5c: decks: validation, then the AI audit and upgrades on the player's own key
+  - [ ] 5d: publish: GitHub Pages workflow, `ALLOWED_ORIGINS` in Terraform, live tests of
+    sign-in, import, export and account deletion; then the dev card browser goes (API `/`
+    redirects to the site; its route, CSP case and tests are deleted); the domain last
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
     steps ran locally as the restricted `mtg_app` role, 2026-12-15: sync, 26 live checks,
@@ -236,6 +246,9 @@ like passwords.
   `app_private.delete_account`, which removes the collection and the Supabase user (its
   sessions cascade); proof in `test_privileges.py` and `test_account_api.py` against a
   stand-in auth schema. Left: run it once against the real Supabase project at deployment.*
+- [ ] **Sign-up email**: Supabase's built-in email reaches only the project's own team, 2 an
+  hour, and is not for production (checked 2026-12-22). Connect an email service (custom SMTP)
+  before anyone else can create an account or reset a password.
 - [ ] **Backups** enabled on the hosted DB, and a privacy note on the page saying what we keep
   (email via the auth provider, inventory) and nothing else.
 
@@ -758,6 +771,30 @@ references `printings` with `ON DELETE RESTRICT`.
 4. Actions tab, `sync_scryfall`, "Run workflow" with force on. The first run loads all 35,000
    cards and 101,000 printings; the live checks then confirm the hosted copy.
 
+### Website (Phase 5, `frontend/`)
+
+Direction (Dennis, 2026-12-22): "a calm, dark workshop where the card art is the only loud
+thing." References: Scryfall (search), Moxfield (deck page), Letterboxd (a wall of covers),
+Linear (overall calm), Robinhood (one big value, the gain under it). The theme is in
+`src/app/globals.css`: slate surfaces, one brass accent, green and red for gains and losses
+only; Zilla Slab headings, Hanken Grotesk text.
+
+- Next.js static export (TypeScript, Tailwind 4): `npm run build` writes plain files to `out/`.
+  Every page is a client page; nothing runs on a server of ours except the API.
+- `src/lib/supabase.ts` is used for signing in only. All data goes through `src/lib/api.ts`,
+  which adds the sign-in token to each request and turns failures into plain sentences.
+  Supabase's own error text is never shown (`auth_message.ts`).
+- Settings are `NEXT_PUBLIC_*` values fixed at build time (`frontend/.env.example`). All are
+  public, the Supabase publishable key included; a secret never goes there.
+- **Security policy.** The browser holds the player's sign-in, so only our scripts may run. A
+  static host sends no headers of ours, so `scripts/add_csp.mjs` writes the policy into every
+  page after the build: scripts by hash, requests only to the API and Supabase, images only
+  from `cards.scryfall.io`. `npm run dev` has no policy; test the built site.
+- **CORS.** The API answers browsers only from the exact origins in `ALLOWED_ORIGINS` (unset:
+  none; `scripts/dev_server.sh` allows `http://localhost:3000`). No cookies.
+- Email links use PKCE, so they must be opened in the browser that asked for them.
+- Names use underscores; Next.js fixes `page.tsx`, `layout.tsx`, `not-found.tsx` and its configs.
+
 ### Deployment (Google Cloud Run)
 
 The API runs as one container on Cloud Run in `us-east4` (Virginia, next to Supabase's
@@ -785,14 +822,14 @@ The API runs as one container on Cloud Run in `us-east4` (Virginia, next to Supa
 - **Least privilege.** The runtime account can read its one secret, nothing else. The
   deployer can push to the one registry, update the one service, and run it as the runtime
   account; it cannot read the secret or change permissions.
-- **Tests on every pull request** (`.github/workflows/tests.yml`), as four jobs that run
+- **Tests on every pull request** (`.github/workflows/tests.yml`), as five jobs that run
   side by side: `lint` (ruff), `unit_tests` (every test that needs no database,
   `pytest -m "not db and not live"`), `db_tests` (the rest, against a throwaway Postgres 17,
-  `pytest -m db`, with `TEST_DB_REQUIRED=1` so a missing database fails instead of skipping)
-  and `terraform` (`fmt` and `validate`). `conftest.py` marks a test `db` automatically when
-  it uses the test database, so no list needs keeping up to date. No secrets, so fork pull
-  requests run it safely. A branch ruleset on `main` makes all four checks required:
-  changes reach `main` only through a pull request whose checks passed, and force-pushes
+  `pytest -m db`, with `TEST_DB_REQUIRED=1` so a missing database fails instead of skipping),
+  `frontend` (lint, unit tests, build) and `terraform` (`fmt` and `validate`). `conftest.py`
+  marks a test `db` automatically when it uses the test database, so no list needs keeping up
+  to date. No secrets, so fork pull requests run it safely. A branch ruleset on `main`
+  makes the checks required: changes reach `main` only through a pull request whose checks passed, and force-pushes
   and deleting `main` are blocked. Every test runs every time (about 15 seconds), rather
   than guessing which tests a change could affect.
 - **Keyless deploys** (`.github/workflows/deploy_api.yml`): on a push to `main` that
@@ -942,6 +979,8 @@ uv run --project backend python scripts/ingest_scryfall.py       # delta sync + 
 uv run --project backend python scripts/ingest_scryfall.py --force --skip-prices  # no prices/printings
 uv run --project backend python scripts/ingest_scryfall.py --allow-mass-removal  # after checking a refused run
 
+cd frontend && npm install && npm run dev   # the website on :3000 (cp .env.example .env.local first)
+
 scripts/dev_server.sh          # database up if needed, then the API on :8010 with --reload
                                # (MTG_API_PORT=8020 for another port; Ctrl+C stops the API)
 uv run --project backend uvicorn app.main:app --app-dir backend --port 8010 --reload  # same, by hand
@@ -961,6 +1000,7 @@ Test suites (`backend/tests/`):
 | File | Covers | Needs |
 |---|---|---|
 | `test_scryfall_mapping.py` | field mapping, hashing, skip rules | nothing |
+| `test_cors.py` | only the configured website origins may call the API from a browser | nothing |
 | `test_config.py` | Claude model tiers: defaults and per-tier env overrides | nothing |
 | `test_audit.py` | audit stats, deck hash, card-name cleaning, cache LRU and expiry | nothing |
 | `test_limits.py` | rate-limit windows, buckets, memory sweep | nothing |

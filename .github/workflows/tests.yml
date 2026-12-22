@@ -1,6 +1,6 @@
-# Every pull request's checks, as four jobs that run side by side and show as four checks:
-# lint, unit_tests (no database), db_tests (throwaway Postgres 17), terraform. A branch
-# ruleset makes all four required, and deploy_api.yml reuses this file as the gate before
+# Every pull request's checks, as five jobs that run side by side and show as five checks:
+# lint, unit_tests (no database), db_tests (throwaway Postgres 17), frontend, terraform. A
+# branch ruleset makes them required, and deploy_api.yml reuses this file as the gate before
 # every deploy. Needs no secrets, so pull requests from forks run it safely.
 name: tests
 
@@ -85,6 +85,31 @@ jobs:
       - name: Database tests
         working-directory: backend
         run: uv run pytest -q -rs -m db
+
+  frontend:
+    # The website: types, lint, unit tests, and a full build with its security policy.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Build (checks types too)
+        run: npm run build
 
   terraform:
     runs-on: ubuntu-latest

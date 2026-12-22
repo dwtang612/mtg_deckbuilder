@@ -4,10 +4,10 @@ An AI deckbuilding assistant for Magic: The Gathering that **never invents cards
 Claude suggests comes from a database built from Scryfall's bulk data, and every suggested change
 passes a deterministic rules validator before you see it.
 
-> Status: **Phases 1 to 3 and 6 complete, Phase 4 nearly**: data pipeline, search, decklist
+> Status: **Phases 1 to 4 and 6 complete, Phase 5 under way**: data pipeline, search, decklist
 > parsing, validation, the AI audit and upgrade agent on your own Anthropic key (verified
 > against the live API), sign-in and collection tracking, and a daily sync into the hosted
-> database. CSV import, the web UI and deployment are next. See [Roadmap](#roadmap).
+> database. The API is live; the web UI is being built. See [Roadmap](#roadmap).
 
 ## Why
 

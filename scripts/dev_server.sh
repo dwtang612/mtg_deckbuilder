@@ -35,5 +35,7 @@ if holder="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN 2>/dev/null | awk 'NR == 2 { pr
 fi
 
 echo "dev_server: http://localhost:$port (card browser), http://localhost:$port/docs (API explorer)"
+# The website's dev server (frontend/, npm run dev) may call this API.
+export ALLOWED_ORIGINS="${ALLOWED_ORIGINS:-http://localhost:3000}"
 exec uv run --project backend uvicorn app.main:app --app-dir backend --port "$port" \
     --reload --reload-dir backend/app "$@"

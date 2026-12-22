@@ -19,11 +19,13 @@ from pathlib import Path
 import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from psycopg_pool import PoolTimeout
 
 from app.api import account, cards, deck, inventory, legality, printings
+from app.config import get_settings
 from app.db import close_pool, get_pool, open_pool
 from app.services.llm.client import ClaudeFailure
 
@@ -102,6 +104,24 @@ async def security_headers(
     if request.url.path not in DOCS_PATHS:
         response.headers.setdefault("Content-Security-Policy", API_CSP)
     return response
+
+
+def allow_website(api: FastAPI, origins: tuple[str, ...]) -> None:
+    """Let the website's pages call the API (CORS). Exact origins only, and no cookies: the
+    sign-in token travels in a header the page sets itself. Added last, so it is outermost
+    and refusals (401, 429) are readable by the page too."""
+    if origins:
+        api.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(origins),
+            allow_methods=["GET", "POST", "DELETE"],
+            allow_headers=["Authorization", "Content-Type", "X-Provider-Key"],
+            expose_headers=["Content-Disposition", "Retry-After"],
+            max_age=600,
+        )
+
+
+allow_website(app, get_settings().allowed_origins)
 
 
 @app.exception_handler(ClaudeFailure)

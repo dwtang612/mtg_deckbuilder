@@ -1,0 +1,136 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { Notice } from "@/components/notice";
+import { useSession } from "@/components/session";
+import { authMessage, MIN_PASSWORD } from "@/lib/auth_message";
+import { siteUrl } from "@/lib/config";
+import { supabase } from "@/lib/supabase";
+
+type Mode = "sign_in" | "create" | "forgot";
+const COPY: Record<Mode, { title: string; submit: string }> = {
+  sign_in: { title: "Sign in", submit: "Sign in" },
+  create: { title: "Create an account", submit: "Create account" },
+  forgot: { title: "Reset your password", submit: "Send reset link" },
+};
+
+export default function SignInPage() {
+  const session = useSession();
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>("sign_in");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ tone: "error" | "info"; text: string } | null>(null);
+
+  useEffect(() => {
+    if (session.status === "signed_in") router.replace("/collection/");
+  }, [session.status, router]);
+
+  function change(next: Mode) {
+    setMode(next);
+    setPassword("");
+    setNotice(null);
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase || busy) return;
+    setBusy(true);
+    setNotice(null);
+    const address = email.trim();
+    try {
+      if (mode === "sign_in") {
+        const { error } = await supabase.auth.signInWithPassword({ email: address, password });
+        if (error) setNotice({ tone: "error", text: authMessage(error) });
+      } else if (mode === "create") {
+        const { data, error } = await supabase.auth.signUp({
+          email: address,
+          password,
+          options: { emailRedirectTo: siteUrl("/collection/") },
+        });
+        if (error) setNotice({ tone: "error", text: authMessage(error) });
+        else if (!data.session)
+          setNotice({
+            tone: "info",
+            text: "Check your email and open the link in this browser. If you already have an account, sign in instead.",
+          });
+      } else {
+        const { error } = await supabase.auth.resetPasswordForEmail(address, {
+          redirectTo: siteUrl("/account/"),
+        });
+        if (error) setNotice({ tone: "error", text: authMessage(error) });
+        else
+          setNotice({
+            tone: "info",
+            text: "If that email has an account, a reset link is on its way. Open it in this browser.",
+          });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (session.status === "unavailable")
+    return <Notice tone="error">Sign-in is not set up on this copy of the site.</Notice>;
+
+  return (
+    <div className="mx-auto max-w-sm">
+      <h1 className="text-3xl font-semibold">{COPY[mode].title}</h1>
+      <form onSubmit={submit} className="mt-8 space-y-5">
+        <label className="block space-y-1.5 text-sm">
+          <span>Email</span>
+          <input
+            className="field"
+            type="email"
+            name="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        {mode !== "forgot" && (
+          <label className="block space-y-1.5 text-sm">
+            <span>Password</span>
+            <input
+              className="field"
+              type="password"
+              name="password"
+              autoComplete={mode === "create" ? "new-password" : "current-password"}
+              minLength={mode === "create" ? MIN_PASSWORD : undefined}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            {mode === "create" && (
+              <span className="block text-muted">At least {MIN_PASSWORD} characters.</span>
+            )}
+          </label>
+        )}
+        {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+        <button className="button button_primary w-full" disabled={busy}>
+          {busy ? "One moment..." : COPY[mode].submit}
+        </button>
+      </form>
+      <div className="mt-6 flex flex-wrap gap-x-6 gap-y-3 text-sm">
+        {mode !== "sign_in" && (
+          <button className="link" onClick={() => change("sign_in")}>
+            Sign in instead
+          </button>
+        )}
+        {mode !== "create" && (
+          <button className="link" onClick={() => change("create")}>
+            Create an account
+          </button>
+        )}
+        {mode === "sign_in" && (
+          <button className="link" onClick={() => change("forgot")}>
+            Forgot your password?
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
