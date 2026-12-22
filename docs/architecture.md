@@ -82,7 +82,9 @@ that retired design; nothing in it reflects the current system.
     (`ALLOWED_ORIGINS`), 2026-12-22. Tested in a browser at desktop and phone size against the
     local API and a stand-in for Supabase, then with a real Supabase sign-in and a real
     ManaBox import (2,411 entries, 3,289 copies). Awaiting review
-  - [ ] 5b: card search, with "add to collection"
+  - [x] 5b: card search (`/cards/`), open to everyone, with "add to collection" for signed-in
+    players, 2026-12-22. No API changes. 35 website tests; browser-tested at desktop and phone
+    size with a made-up player. Awaiting review
   - [ ] 5c: decks: validation, then the AI audit and upgrades on the player's own key
   - [ ] 5d: publish: GitHub Pages workflow, `ALLOWED_ORIGINS` in Terraform, live tests of
     sign-in, import, export and account deletion; then the dev card browser goes (API `/`
@@ -784,6 +786,10 @@ only; Zilla Slab headings, Hanken Grotesk text.
 - `src/lib/supabase.ts` is used for signing in only. All data goes through `src/lib/api.ts`,
   which adds the sign-in token to each request and turns failures into plain sentences.
   Supabase's own error text is never shown (`auth_message.ts`).
+- **Card search** (`src/app/cards/`, `src/lib/card_search.ts`). The search lives in the page's
+  address, so it can be bookmarked and survives leaving and coming back; anything unknown in an
+  address is dropped, never sent on. Two views: a wall of cards, or a list of every printing with
+  its set code. Card data is asked for without the sign-in token, which it does not need.
 - Settings are `NEXT_PUBLIC_*` values fixed at build time (`frontend/.env.example`). All are
   public, the Supabase publishable key included; a secret never goes there.
 - **Security policy.** The browser holds the player's sign-in, so only our scripts may run. A

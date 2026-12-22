@@ -11,6 +11,12 @@ export function Header() {
     <Link
       href={href}
       aria-current={path === href ? "page" : undefined}
+      onClick={(e) => {
+        // "Cards" while looking at a search means a fresh page, not the same one again.
+        if (path !== href || !window.location.search) return;
+        e.preventDefault();
+        window.location.assign(e.currentTarget.href);
+      }}
       className="rounded px-2 py-2 text-sm text-muted transition-colors hover:text-ink aria-[current=page]:text-ink"
     >
       {label}
@@ -22,7 +28,8 @@ export function Header() {
         <Link href="/" className="font-sign text-xl font-semibold tracking-tight">
           Deck<span className="text-brass">wright</span>
         </Link>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          {item("/cards/", "Cards")}
           {session.status === "signed_in" && item("/collection/", "Collection")}
           {session.status === "signed_in" && item("/account/", "Account")}
           {session.status === "signed_out" && item("/sign_in/", "Sign in")}

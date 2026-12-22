@@ -25,7 +25,7 @@ export function parsePrice(text: string): string | null {
 const FINISHES = { nonfoil: "Nonfoil", foil: "Foil", etched: "Etched" } as const;
 export const finishName = (finish: keyof typeof FINISHES) => FINISHES[finish];
 
-const CONDITIONS: Record<string, string> = {
+export const CONDITIONS: Record<string, string> = {
   NM: "Near mint",
   LP: "Lightly played",
   MP: "Moderately played",
@@ -34,7 +34,7 @@ const CONDITIONS: Record<string, string> = {
 };
 export const conditionName = (code: string) => CONDITIONS[code] ?? code;
 
-const LANGUAGES: Record<string, string> = {
+export const LANGUAGES: Record<string, string> = {
   en: "English", es: "Spanish", fr: "French", de: "German", it: "Italian", pt: "Portuguese",
   ja: "Japanese", ko: "Korean", ru: "Russian", zhs: "Simplified Chinese",
   zht: "Traditional Chinese", he: "Hebrew", la: "Latin", grc: "Ancient Greek", ar: "Arabic",
