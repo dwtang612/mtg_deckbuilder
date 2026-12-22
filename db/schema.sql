@@ -187,6 +187,15 @@ CREATE TABLE IF NOT EXISTS inventory_items (
     PRIMARY KEY (user_id, scryfall_id, finish, condition, language)
 );
 
+-- What the player paid (2026-12-22). paid_usd is the total for paid_copies of the entry's
+-- copies; the rest have no known price, which is not the same as free. An ALTER, so a
+-- database created before these columns existed gets them too.
+ALTER TABLE inventory_items
+    ADD COLUMN IF NOT EXISTS paid_copies INTEGER NOT NULL DEFAULT 0
+        CHECK (paid_copies >= 0 AND paid_copies <= quantity),
+    ADD COLUMN IF NOT EXISTS paid_usd NUMERIC(14, 2) NOT NULL DEFAULT 0
+        CHECK (paid_usd >= 0 AND (paid_copies > 0 OR paid_usd = 0));
+
 CREATE INDEX IF NOT EXISTS inventory_items_scryfall_id_idx ON inventory_items (scryfall_id);
 
 -- ---------------------------------------------------------------- legality history

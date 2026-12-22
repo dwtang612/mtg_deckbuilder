@@ -19,13 +19,18 @@ import io
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import UUID
 
-MAX_IMPORT_BYTES = 4_000_000  # about 23,000 ManaBox rows; the collection limit is 20,000
-MAX_IMPORT_ROWS = 20_000
+# The collection limit is 20,000 entries, and our own export writes two rows for an entry
+# whose copies are only partly priced, so a full collection always fits.
+MAX_IMPORT_BYTES = 8_000_000
+MAX_IMPORT_ROWS = 40_000
 MAX_ROW_QUANTITY = 100_000  # same as inventory.MAX_QUANTITY and the schema's CHECK
 MAX_NAME_LENGTH = 200
+MAX_PRICE = Decimal(1_000_000)  # USD for one copy
+CENT = Decimal("0.01")
 
 # Normalized header -> our field. Normalized: lowercase, runs of spaces, "_" and "-" made
 # one space, "#" kept ("collector #").
@@ -53,6 +58,9 @@ COLUMNS: dict[str, str] = {
     "language": "language",
     "lang": "language",
     "proxy": "proxy",
+    "purchase price": "price",
+    "price paid": "price",
+    "purchase price currency": "currency",
 }
 
 FINISHES = {
@@ -149,6 +157,8 @@ class ImportRow:
     condition: str
     language: str
     quantity: int
+    price: Decimal | None = None  # USD paid for each copy; None: not known
+    price_problem: str | None = None  # why a price in the file was not used
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +174,7 @@ class ParsedImport:
     rows: list[ImportRow]
     problems: list[RowProblem]
     data_rows: int  # rows in the file, blank lines not counted
+    has_prices: bool = False  # the file has a purchase price column
 
 
 MESSAGES = {
@@ -175,6 +186,12 @@ MESSAGES = {
     "proxy": "Marked as a proxy; proxies are not tracked.",
     "name_too_long": f"Card name is longer than {MAX_NAME_LENGTH} characters.",
 }
+# The card is still imported, without a price.
+PRICE_MESSAGES = {
+    "bad_price": f"Purchase price must be a number from 0 to {MAX_PRICE}, such as 1.29.",
+    "other_currency": "Only purchase prices in USD are recorded; this one was left out.",
+}
+_PRICE = re.compile(r"\$?\s*((?:\d{1,3}(?:,\d{3})+|\d{1,12})(?:\.\d{1,12})?|\.\d{1,12})")
 
 
 def normalize_header(text: str) -> str:
@@ -224,7 +241,7 @@ def parse_collection_csv(text: str) -> ParsedImport:
             "Collector number columns, or a Name column."
         )
 
-    parsed = ParsedImport([], [], 0)
+    parsed = ParsedImport([], [], 0, has_prices="price" in index)
     try:
         for cells in reader:
             if not any(c.strip() for c in cells):
@@ -294,9 +311,29 @@ def _row(line: int, cells: list[str], index: dict[str, int]) -> ImportRow | RowP
     if language is None:
         return problem("bad_language")
 
+    price, price_problem = _price(cell("price"), cell("currency"))
     return ImportRow(
-        line, name, scryfall_id, set_code, number, finish, condition, language, quantity
-    )
+        line, name, scryfall_id, set_code, number, finish, condition, language, quantity,
+        price, price_problem,
+    )  # fmt: skip
+
+
+def _price(text: str, currency: str) -> tuple[Decimal | None, str | None]:
+    """The USD price of one copy, or None with the reason a price could not be used. Another
+    currency is never converted: we do not know the rate on the day of the purchase."""
+    if not text:
+        return None, None
+    if currency.upper() not in ("", "USD"):
+        return None, "other_currency"
+    match = _PRICE.fullmatch(text)
+    price = Decimal(match[1].replace(",", "")) if match else None
+    if price is None or price > MAX_PRICE:
+        return None, "bad_price"
+    return price, None
+
+
+def total_paid(each: Decimal, copies: int) -> Decimal:
+    return (each * copies).quantize(CENT, ROUND_HALF_UP)
 
 
 # ------------------------------------------------------------------ export
@@ -304,7 +341,7 @@ def _row(line: int, cells: list[str], index: dict[str, int]) -> ImportRow | RowP
 # Headers and words the import above reads back, so an export is also a backup.
 EXPORT_COLUMNS = (
     "Name", "Set code", "Set name", "Collector number", "Foil", "Quantity", "Condition",
-    "Language", "Scryfall ID",
+    "Language", "Purchase price", "Purchase price currency", "Scryfall ID",
 )  # fmt: skip
 EXPORT_FINISHES = {"nonfoil": "normal", "foil": "foil", "etched": "etched"}
 EXPORT_CONDITIONS = {
@@ -327,22 +364,43 @@ def _unguard(value: str) -> str:
     return value[1:] if value[:1] == "'" and value[1:].startswith(FORMULA_STARTS) else value
 
 
+def _price_each(total: Decimal, copies: int) -> str:
+    """The average price, with just enough decimals that the import gets the total back."""
+    for places in range(2, 12):
+        each = (total / copies).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP)
+        if total_paid(each, copies) == total:
+            break
+    return f"{each:f}"
+
+
 def write_collection_csv(rows: Iterable[Mapping[str, Any]]) -> str:
-    """Collection entries (`services/inventory.export_rows`) as CSV text, header first."""
+    """Collection entries (`services/inventory.export_rows`) as CSV text, header first.
+
+    One row per entry, or two when only some of its copies have a price: a single row would
+    claim the price for all of them. The import merges the two again."""
     out = io.StringIO(newline="")
     writer = csv.writer(out)
     writer.writerow(EXPORT_COLUMNS)
     for r in rows:
-        cells = (
-            r["name"],
-            r["set_code"].upper(),
-            r["set_name"],
-            r["collector_number"],
-            EXPORT_FINISHES[r["finish"]],
-            r["quantity"],
-            EXPORT_CONDITIONS[r["condition"]],
-            r["language"],
-            r["scryfall_id"],
-        )
-        writer.writerow([_guard(str(c)) for c in cells])
+        priced, unpriced = r["paid_copies"], r["quantity"] - r["paid_copies"]
+        parts = []
+        if priced:
+            parts.append((priced, _price_each(r["paid_usd"], priced), "USD"))
+        if unpriced:
+            parts.append((unpriced, "", ""))
+        for quantity, price, currency in parts:
+            cells = (
+                r["name"],
+                r["set_code"].upper(),
+                r["set_name"],
+                r["collector_number"],
+                EXPORT_FINISHES[r["finish"]],
+                quantity,
+                EXPORT_CONDITIONS[r["condition"]],
+                r["language"],
+                price,
+                currency,
+                r["scryfall_id"],
+            )
+            writer.writerow([_guard(str(c)) for c in cells])
     return out.getvalue()

@@ -14,6 +14,7 @@ from uuid import UUID
 
 import psycopg
 
+from app.core.collection_csv import total_paid
 from app.services.search import escape_like
 
 Finish = Literal["nonfoil", "foil", "etched"]
@@ -71,8 +72,17 @@ def find_printing(
     return row
 
 
-def add_copies(conn: psycopg.Connection, user_id: UUID, key: CopyKey, quantity: int) -> int:
-    """Add copies; returns how many of that row the user now owns."""
+def add_copies(
+    conn: psycopg.Connection,
+    user_id: UUID,
+    key: CopyKey,
+    quantity: int,
+    paid_each: Decimal | None = None,
+) -> int:
+    """Add copies, with what each cost if known; returns how many of that row the user now
+    owns."""
+    paid_copies = 0 if paid_each is None else quantity
+    paid_usd = Decimal(0) if paid_each is None else total_paid(paid_each, quantity)
     with conn.transaction():
         printing = find_printing(conn, scryfall_id=key.scryfall_id)
         if key.finish not in printing["finishes"]:
@@ -93,14 +103,50 @@ def add_copies(conn: psycopg.Connection, user_id: UUID, key: CopyKey, quantity: 
         return conn.execute(
             """
             INSERT INTO inventory_items
-              (user_id, scryfall_id, finish, condition, language, quantity)
-            VALUES (%s, %s, %s, %s, %s, %s)
+              (user_id, scryfall_id, finish, condition, language, quantity,
+               paid_copies, paid_usd)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (user_id, scryfall_id, finish, condition, language) DO UPDATE
-              SET quantity = inventory_items.quantity + EXCLUDED.quantity, updated_at = now()
+              SET quantity = inventory_items.quantity + EXCLUDED.quantity,
+                  paid_copies = inventory_items.paid_copies + EXCLUDED.paid_copies,
+                  paid_usd = inventory_items.paid_usd + EXCLUDED.paid_usd,
+                  updated_at = now()
             RETURNING quantity
             """,
-            (user_id, key.scryfall_id, key.finish, key.condition, key.language, quantity),
-        ).fetchone()["quantity"]
+            (user_id, key.scryfall_id, key.finish, key.condition, key.language, quantity,
+             paid_copies, paid_usd),
+        ).fetchone()["quantity"]  # fmt: skip
+
+
+def set_price(
+    conn: psycopg.Connection, user_id: UUID, key: CopyKey, paid_each: Decimal | None
+) -> int:
+    """Record what every copy of one entry cost, or forget it (None). Returns the copies."""
+    row = conn.execute(
+        "UPDATE inventory_items SET updated_at = now(),"
+        " paid_copies = CASE WHEN %(each)s::numeric IS NULL THEN 0 ELSE quantity END,"
+        " paid_usd = coalesce(round(%(each)s::numeric * quantity, 2), 0)"
+        " WHERE user_id = %(user_id)s AND scryfall_id = %(id)s AND finish = %(finish)s"
+        " AND condition = %(condition)s AND language = %(language)s RETURNING quantity",
+        {
+            "each": paid_each,
+            "user_id": user_id,
+            "id": key.scryfall_id,
+            "finish": key.finish,
+            "condition": key.condition,
+            "language": key.language,
+        },
+    ).fetchone()
+    if row is None:
+        raise InventoryError(404, "You do not own a copy like that.")
+    return row["quantity"]
+
+
+def kept_paid(new_quantity: str) -> tuple[str, str]:
+    """SQL for (paid_copies, paid_usd) of an entry `i` whose copies become `new_quantity`.
+    Copies without a known price leave first; priced ones leave at the entry's average."""
+    copies = f"least(i.paid_copies, {new_quantity})"
+    return copies, f"round(i.paid_usd * {copies} / greatest(i.paid_copies, 1), 2)"
 
 
 def remove_copies(conn: psycopg.Connection, user_id: UUID, key: CopyKey, quantity: int) -> int:
@@ -125,17 +171,21 @@ def remove_copies(conn: psycopg.Connection, user_id: UUID, key: CopyKey, quantit
                 where,
             )
             return 0
+        paid_copies, paid_usd = kept_paid("%s::int")
+        left = have - quantity
         return conn.execute(
-            "UPDATE inventory_items SET quantity = quantity - %s, updated_at = now()"
+            f"UPDATE inventory_items i SET quantity = %s, paid_copies = {paid_copies},"
+            f" paid_usd = {paid_usd}, updated_at = now()"
             " WHERE user_id = %s AND scryfall_id = %s AND finish = %s AND condition = %s"
             " AND language = %s RETURNING quantity",
-            (quantity, *where),
+            (left, left, left, *where),
         ).fetchone()["quantity"]
 
 
 _ITEMS = """
     SELECT i.scryfall_id::text, p.oracle_id::text, c.name, p.set_code, p.set_name,
            p.collector_number, p.image_uris, i.finish, i.condition, i.language, i.quantity,
+           i.paid_copies, i.paid_usd,
            CASE i.finish WHEN 'foil' THEN p.usd_foil WHEN 'etched' THEN p.usd_etched
                 ELSE p.usd END AS price
     FROM inventory_items i
@@ -161,14 +211,21 @@ def list_collection(
     ).fetchall()
     totals = conn.execute(
         """
-        SELECT count(*) AS entries, coalesce(sum(i.quantity), 0) AS copies,
-               count(DISTINCT p.oracle_id) AS cards,
-               coalesce(sum(i.quantity * CASE i.finish WHEN 'foil' THEN p.usd_foil
-                   WHEN 'etched' THEN p.usd_etched ELSE p.usd END), 0) AS value_usd,
-               count(*) FILTER (WHERE CASE i.finish WHEN 'foil' THEN p.usd_foil
-                   WHEN 'etched' THEN p.usd_etched ELSE p.usd END IS NULL) AS unpriced_entries
-        FROM inventory_items i JOIN printings p USING (scryfall_id)
-        WHERE i.user_id = %s
+        SELECT count(*) AS entries, coalesce(sum(quantity), 0) AS copies,
+               count(DISTINCT oracle_id) AS cards,
+               coalesce(sum(quantity * price), 0) AS value_usd,
+               count(*) FILTER (WHERE price IS NULL) AS unpriced_entries,
+               coalesce(sum(paid_copies), 0) AS paid_copies,
+               coalesce(sum(paid_usd), 0) AS paid_usd,
+               coalesce(sum(paid_copies) FILTER (WHERE price IS NOT NULL), 0) AS gain_copies,
+               sum(paid_copies * price - paid_usd) FILTER (WHERE paid_copies > 0) AS gain_usd
+        FROM (
+            SELECT p.oracle_id, i.quantity, i.paid_copies, i.paid_usd,
+                   CASE i.finish WHEN 'foil' THEN p.usd_foil WHEN 'etched' THEN p.usd_etched
+                        ELSE p.usd END AS price
+            FROM inventory_items i JOIN printings p USING (scryfall_id)
+            WHERE i.user_id = %s
+        ) AS mine
         """,
         (user_id,),
     ).fetchone()
@@ -180,6 +237,11 @@ def list_collection(
             "cards": totals["cards"],
             "value_usd": float(totals["value_usd"]),
             "unpriced_entries": totals["unpriced_entries"],
+            "paid_usd": float(totals["paid_usd"]),
+            "paid_copies": totals["paid_copies"],
+            # Only copies with both a known cost and a price today can be compared.
+            "gain_usd": _money(totals["gain_usd"]),
+            "gain_copies": totals["gain_copies"],
         },
     }
 
@@ -190,7 +252,7 @@ def export_rows(conn: psycopg.Connection, user_id: UUID) -> list[dict[str, Any]]
     return conn.execute(
         """
         SELECT c.name, p.set_code, p.set_name, p.collector_number, i.finish, i.quantity,
-               i.condition, i.language, i.scryfall_id::text
+               i.condition, i.language, i.scryfall_id::text, i.paid_copies, i.paid_usd
         FROM inventory_items i
         JOIN printings p USING (scryfall_id)
         JOIN cards c ON c.oracle_id = p.oracle_id
@@ -217,8 +279,14 @@ def delete_collection(conn: psycopg.Connection, user_id: UUID) -> int:
         return conn.execute("DELETE FROM inventory_items WHERE user_id = %s", (user_id,)).rowcount
 
 
+def _money(amount: Decimal | None) -> float | None:
+    return float(amount) if amount is not None else None
+
+
 def _shape(r: dict[str, Any]) -> dict[str, Any]:
     price: Decimal | None = r["price"]
+    paid, paid_copies = r["paid_usd"], r["paid_copies"]
+    gain = price * paid_copies - paid if paid_copies and price is not None else None
     images = r["image_uris"] or {}
     first = (images.get("faces") or [images])[0] if images else {}
     return {
@@ -233,5 +301,9 @@ def _shape(r: dict[str, Any]) -> dict[str, Any]:
         "quantity": r["quantity"],
         "price_usd": float(price) if price is not None else None,
         "value_usd": float(price * r["quantity"]) if price is not None else None,
+        "paid_copies": paid_copies,  # how many copies the two amounts below cover
+        "paid_usd": float(paid) if paid_copies else None,
+        "paid_each_usd": round(float(paid / paid_copies), 2) if paid_copies else None,
+        "gain_usd": _money(gain),
         "image": (first or {}).get("small") or (first or {}).get("normal"),
     }
