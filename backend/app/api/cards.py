@@ -18,6 +18,7 @@ from collections import OrderedDict
 from decimal import Decimal
 from typing import Annotated, Any
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.limits import free_rate_limit
@@ -229,19 +230,9 @@ def list_cards(
     ids_sql = f"SELECT c.oracle_id {frm} ORDER BY {SORTS[sort]} LIMIT %(limit)s OFFSET %(offset)s"
     with get_pool().connection() as conn:
         ids = [r["oracle_id"] for r in conn.execute(ids_sql, params).fetchall()]
-        rows = conn.execute(
-            """
-            SELECT oracle_id, oracle_id::text AS id_text, name, layout, mana_cost, cmc,
-                   type_line, oracle_text, color_identity, legalities, game_changer,
-                   edhrec_rank, prices_usd, image_uris, scryfall_uri
-            FROM cards WHERE oracle_id = ANY(%s)
-            """,
-            (ids,),
-        ).fetchall()
+        by_id = cards_by_id(conn, ids)
         total = _total(conn, f"SELECT count(*) AS total {frm}", params, offset, len(ids), limit)
-    by_id = {r["oracle_id"]: r for r in rows}
-    found = [by_id[i] | {"oracle_id": by_id[i]["id_text"]} for i in ids if i in by_id]
-    result = {"total": total, "cards": [_shape(r) for r in found]}
+    result = {"total": total, "cards": [by_id[i] for i in map(str, ids) if i in by_id]}
     listing_cache.put(key, result)
     return result
 
@@ -333,6 +324,20 @@ def stats() -> dict[str, Any]:
             """
         ).fetchone()
     return row
+
+
+def cards_by_id(conn: psycopg.Connection, oracle_ids: list[Any]) -> dict[str, dict[str, Any]]:
+    """oracle_id -> the card as every listing shows it (rules, legality, price, images)."""
+    rows = conn.execute(
+        """
+        SELECT oracle_id::text, name, layout, mana_cost, cmc, type_line, oracle_text,
+               color_identity, legalities, game_changer, edhrec_rank, prices_usd, image_uris,
+               scryfall_uri
+        FROM cards WHERE oracle_id = ANY(%s::uuid[])
+        """,
+        (oracle_ids,),
+    ).fetchall()
+    return {r["oracle_id"]: _shape(r) for r in rows}
 
 
 def _shape(r: dict[str, Any]) -> dict[str, Any]:

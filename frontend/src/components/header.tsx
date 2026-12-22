@@ -17,19 +17,20 @@ export function Header() {
         e.preventDefault();
         window.location.assign(e.currentTarget.href);
       }}
-      className="rounded px-2 py-2 text-sm text-muted transition-colors hover:text-ink aria-[current=page]:text-ink"
+      className="rounded px-1.5 py-2 text-sm sm:px-2 text-muted transition-colors hover:text-ink aria-[current=page]:text-ink"
     >
       {label}
     </Link>
   );
   return (
     <header className="border-b border-line">
-      <nav aria-label="Main" className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6">
+      <nav aria-label="Main" className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-3 sm:gap-4 sm:px-6">
         <Link href="/" className="font-sign text-xl font-semibold tracking-tight">
           Deck<span className="text-brass">wright</span>
         </Link>
-        <div className="ml-auto flex items-center gap-1 sm:gap-2">
+        <div className="ml-auto flex items-center sm:gap-2">
           {item("/cards/", "Cards")}
+          {item("/decks/", "Decks")}
           {session.status === "signed_in" && item("/collection/", "Collection")}
           {session.status === "signed_in" && item("/account/", "Account")}
           {session.status === "signed_out" && item("/sign_in/", "Sign in")}

@@ -6,13 +6,21 @@ test.describe("on a phone", () => {
 
   test("every page fits the screen", async ({ page, site }) => {
     site.own(0, 1, { quantity: 1000, finish: "foil", paid_each: "1.00" });
-    for (const path of ["/", "/cards/?view=printings", "/sign_in/", "/collection/"]) {
+    for (const path of ["/", "/cards/?view=printings", "/decks/", "/sign_in/", "/collection/"]) {
       await page.goto(path);
       await expect(page.getByRole("heading").first()).toBeVisible();
       expect(await page.evaluate(spill), path).toBeLessThanOrEqual(0);
     }
+    await page.goto("/decks/?new=30000000-0000-4000-8000-000000000001");
+    await page.getByLabel("Decklist").fill("1 Test Ring\n12 Day Side // Night Side\n1 A name nobody knows");
+    await page.getByRole("button", { name: "Check deck" }).click();
+    await expect(page.getByRole("region", { name: "Verdict" })).toBeInViewport();
+    for (const view of ["Wall", "List"]) {
+      await page.getByRole("button", { name: view, exact: true }).click();
+      expect(await page.evaluate(spill), `deck, ${view}`).toBeLessThanOrEqual(0);
+    }
     await signIn(page);
-    for (const path of ["/", "/cards/", "/collection/", "/account/"]) {
+    for (const path of ["/", "/cards/", "/decks/", "/collection/", "/account/"]) {
       await page.goto(path);
       await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
       expect(await page.evaluate(spill), `${path} signed in`).toBeLessThanOrEqual(0);

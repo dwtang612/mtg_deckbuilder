@@ -86,7 +86,11 @@ that retired design; nothing in it reflects the current system.
     players, 2026-12-22. Mana symbols drawn as icons; the printings list sorts by any column.
     54 website unit tests and 17 browser tests, which caught 8 of 8 deliberate breakages.
     Awaiting review. The collection table sorts by any column too (`sortable_heading.tsx`)
-  - [ ] 5c: decks: validation, then the AI audit and upgrades on the player's own key
+  - [ ] 5c: decks, in two parts
+    - [x] Deck checking (`/decks/`), open to everyone, 2026-12-22: paste a list, see it checked,
+      priced and laid out by type with its mana curve; decks saved in the browser. 69 website
+      unit tests and 21 browser tests. Awaiting review
+    - [ ] The AI audit and upgrades on the player's own key, with the note on how it is handled
   - [ ] 5d: publish: GitHub Pages workflow, `ALLOWED_ORIGINS` in Terraform, live tests of
     sign-in, import, export and account deletion; then the dev card browser goes (API `/`
     redirects to the site; its route, CSP case and tests are deleted); the domain last
@@ -297,7 +301,7 @@ Request flow for `/deck/suggest`:
 
 | Route | Key | Rate bucket | Does |
 |---|---|---|---|
-| `POST /deck/validate` | none | free | parse, resolve, validate; returns cards, issues, parse errors, stats |
+| `POST /deck/validate` | none | free | parse, resolve, validate; returns cards (each with its `card`, the same fields as `/api/cards`), issues, parse errors, stats |
 | `POST /deck/analyze` | `X-Provider-Key` | ai | the above, then a Claude audit (simple tier), cached |
 | `POST /deck/suggest` | `X-Provider-Key` | ai | audit (cached or fresh), then the upgrade agent (deckbuilding tier), then validator re-checks |
 | `GET /api/cards` | none | free | dev card browser listing (replaced in Phase 5); `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; each card carries `legalities` (every format's status) |
@@ -792,6 +796,13 @@ only; Zilla Slab headings, Hanken Grotesk text.
   address is dropped, never sent on. Two views: a wall of cards, or a list of every printing with
   its set code, sorted by clicking a column's name (in the API, over the whole list, not just
   the page shown). Card data is asked for without the sign-in token, which it does not need.
+- **Decks** (`src/app/decks/`, `src/lib/decks.ts`). The list as typed is saved at every change, in
+  `localStorage` under `deckwright_decks` as `{"version": 1, "decks": [...]}`; nothing is sent
+  until the player presses Check, or opens a saved deck (checked again then, since bans
+  change). The last check is stored with the deck by `oracle_id`, ready for the account import.
+  Stored data that cannot be read (damaged, or from a newer version) is moved to
+  `deckwright_decks_unreadable` before anything is written, never overwritten. A deck belongs to
+  the browser, not the account: signing out leaves it, and the page says where it is kept.
 - **Browser tests** (`browser_tests/`, Playwright, `npm run test:browser`): the main journeys on
   the built site, security policy on, in installed Chrome. `stand_ins.ts` answers for the API and
   Supabase inside the browser, typed with the site's own types; an unplanned request or browser

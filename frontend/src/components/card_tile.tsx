@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /** The grid a wall of cards sits in. */
 export const WALL =
   "mt-6 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]";
@@ -16,7 +18,7 @@ export function CardTile({
   image: string | null | undefined;
   label: string;
   badge?: string;
-  detail: string;
+  detail: ReactNode;
   price: string;
   onOpen: () => void;
 }) {
