@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import io
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -37,7 +38,9 @@ def test_a_manabox_export_maps_every_field():
     assert parsed.problems == []
     assert parsed.data_rows == 2
     first, second = parsed.rows
-    assert first == cc.ImportRow(2, "Sol Ring", UUID(ID), "c21", "263", "nonfoil", "NM", "en", 2)
+    assert first == cc.ImportRow(
+        2, "Sol Ring", UUID(ID), "c21", "263", "nonfoil", "NM", "en", 2, Decimal("1.10")
+    )
     assert (second.name, second.scryfall_id, second.finish, second.condition, second.language) == (
         "Nashi, Searcher in the Dark",
         None,
@@ -165,7 +168,7 @@ def exported(**overrides) -> dict:
     row = {
         "name": "Sol Ring", "set_code": "c21", "set_name": "Commander 2021",
         "collector_number": "263", "finish": "nonfoil", "quantity": 2, "condition": "NM",
-        "language": "en", "scryfall_id": ID,
+        "language": "en", "scryfall_id": ID, "paid_copies": 0, "paid_usd": Decimal(0),
     }  # fmt: skip
     return row | overrides
 
@@ -195,3 +198,45 @@ def test_no_exported_cell_can_run_as_a_formula_and_names_survive(name):
     cells = list(csv.reader(io.StringIO(text, newline="")))[1]
     assert not any(c.startswith(cc.FORMULA_STARTS) for c in cells)
     assert cc.parse_collection_csv(text).rows[0].name == name
+
+
+# --- purchase prices -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "price,currency,expected",
+    [
+        ("1.29", "USD", (Decimal("1.29"), None)),
+        ("$1,234.50", "", (Decimal("1234.50"), None)),
+        (".5", "usd", (Decimal("0.5"), None)),
+        ("0", "USD", (Decimal(0), None)),  # free is a price
+        ("", "USD", (None, None)),  # blank is not
+        ("", "EUR", (None, None)),
+        ("1.29", "EUR", (None, "other_currency")),
+        ("-1", "USD", (None, "bad_price")),
+        ("1,29", "USD", (None, "bad_price")),  # a decimal comma: never guessed
+        ("NaN", "USD", (None, "bad_price")),
+        ("1e3", "USD", (None, "bad_price")),
+        ("1000001", "USD", (None, "bad_price")),
+        ("9" * 5000, "USD", (None, "bad_price")),
+    ],
+)
+def test_purchase_prices(price, currency, expected):
+    text = f'Name,Purchase price,Purchase price currency\nSol Ring,"{price}",{currency}\n'
+    parsed = cc.parse_collection_csv(text)
+    assert parsed.has_prices and parsed.problems == []  # a bad price never loses the card
+    assert (parsed.rows[0].price, parsed.rows[0].price_problem) == expected
+
+
+@pytest.mark.parametrize(
+    "quantity,paid_copies,paid_usd",
+    [(2, 2, "2.08"), (3, 3, "10.00"), (7, 7, "0.01"), (5, 2, "3.33"), (4, 4, "0.00"),
+     (99_991, 99_991, "123456.78"), (100_000, 99_999, "0.03")],
+)  # fmt: skip
+def test_an_export_carries_the_exact_total_paid(quantity, paid_copies, paid_usd):
+    entry = exported(quantity=quantity, paid_copies=paid_copies, paid_usd=Decimal(paid_usd))
+    rows = cc.parse_collection_csv(cc.write_collection_csv([entry])).rows
+    priced = [r for r in rows if r.price is not None]
+    assert sum(r.quantity for r in rows) == quantity
+    assert sum(r.quantity for r in priced) == paid_copies
+    assert sum(cc.total_paid(r.price, r.quantity) for r in priced) == Decimal(paid_usd)

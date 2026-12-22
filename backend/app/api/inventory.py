@@ -7,6 +7,7 @@ never by user: there is no user field to send, so there is nothing to spoof.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated, Any, Self
 from uuid import UUID
 
@@ -28,7 +29,11 @@ router = APIRouter(
 )
 
 
-class CopyRequest(BaseModel):
+# What one copy cost, in USD.
+Price = Annotated[Decimal, Field(ge=0, le=collection_csv.MAX_PRICE, decimal_places=2)]
+
+
+class EntryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")  # a stray "user_id" field is an error, not ignored
 
     scryfall_id: UUID | None = None
@@ -37,7 +42,6 @@ class CopyRequest(BaseModel):
     finish: inv.Finish = "nonfoil"
     condition: inv.Condition = "NM"
     language: inv.Language = "en"
-    quantity: Annotated[int, Field(ge=1, le=1000)] = 1
 
     @model_validator(mode="after")
     def one_way_to_name_the_printing(self) -> Self:
@@ -49,6 +53,18 @@ class CopyRequest(BaseModel):
         return self
 
 
+class CopyRequest(EntryRequest):
+    quantity: Annotated[int, Field(ge=1, le=1000)] = 1
+
+
+class AddRequest(CopyRequest):
+    paid_each: Price | None = None  # leave out if you do not know
+
+
+class PriceRequest(EntryRequest):
+    paid_each: Price | None  # required; null forgets the price
+
+
 def _run(fn, *args) -> Any:
     try:
         with get_pool().connection() as conn:
@@ -57,7 +73,7 @@ def _run(fn, *args) -> Any:
         raise HTTPException(exc.status, exc.message) from None
 
 
-def _key(conn, body: CopyRequest) -> inv.CopyKey:
+def _key(conn, body: EntryRequest) -> inv.CopyKey:
     printing = inv.find_printing(
         conn, scryfall_id=body.scryfall_id, set_code=body.set, number=body.number
     )
@@ -76,12 +92,13 @@ def list_collection(
 
 
 @router.post("/add")
-def add(user: CurrentUser, body: CopyRequest) -> dict[str, Any]:
-    """Add copies of a printing. Returns how many of that entry you now own."""
+def add(user: CurrentUser, body: AddRequest) -> dict[str, Any]:
+    """Add copies of a printing, with `paid_each` in USD if you know it. Returns how many of
+    that entry you now own."""
 
     def go(conn) -> dict[str, Any]:
         key = _key(conn, body)
-        owned = inv.add_copies(conn, user.id, key, body.quantity)
+        owned = inv.add_copies(conn, user.id, key, body.quantity, body.paid_each)
         return {"scryfall_id": str(key.scryfall_id), "quantity": owned}
 
     return _run(go)
@@ -95,6 +112,18 @@ def remove(user: CurrentUser, body: CopyRequest) -> dict[str, Any]:
         key = _key(conn, body)
         left = inv.remove_copies(conn, user.id, key, body.quantity)
         return {"scryfall_id": str(key.scryfall_id), "quantity": left}
+
+    return _run(go)
+
+
+@router.post("/price")
+def price(user: CurrentUser, body: PriceRequest) -> dict[str, Any]:
+    """Set what each copy of an entry you own cost, in USD. `null` forgets the price."""
+
+    def go(conn) -> dict[str, Any]:
+        key = _key(conn, body)
+        copies = inv.set_price(conn, user.id, key, body.paid_each)
+        return {"scryfall_id": str(key.scryfall_id), "quantity": copies}
 
     return _run(go)
 
@@ -176,6 +205,10 @@ async def import_csv(
     `mode=replace` (default) makes your collection exactly what the file says, so the same
     export imported twice changes nothing. `mode=add` adds the file's copies to what you
     have. Either way it is all or nothing.
+
+    Purchase prices in USD are recorded. A price in another currency, or one that is not a
+    number, is listed in `unused_prices` and the card is imported without it. If the file
+    has no purchase price column, `replace` keeps the prices you already have.
     """
     data = await _read_capped(request)
 

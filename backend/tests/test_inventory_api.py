@@ -76,6 +76,7 @@ def collection(client, headers=None, **params):
         ("GET", f"/api/inventory/cards/{SOL_RING['oracle_id']}"),
         ("DELETE", "/api/inventory?confirm=everything"),
         ("GET", "/api/inventory/export"),
+        ("POST", "/api/inventory/price"),
     ],
 )
 def test_every_route_needs_sign_in(client, method, path):
@@ -194,6 +195,10 @@ def test_listing_values_each_entry_at_its_finish_price(client):
         "cards": 2,
         "value_usd": 7.0,
         "unpriced_entries": 1,
+        "paid_usd": 0.0,
+        "paid_copies": 0,
+        "gain_usd": None,
+        "gain_copies": 0,
     }
 
 
@@ -290,7 +295,9 @@ def test_import_needs_sign_in(client):
 def test_the_default_is_a_preview_that_writes_nothing(client):
     report = upload(client, FILE).json()
     assert (report["mode"], report["dry_run"], report["committed"]) == ("replace", True, False)
-    assert report["importing"] == {"rows": 3, "entries": 3, "copies": 4, "merged_rows": 0}
+    assert report["importing"] == {
+        "rows": 3, "entries": 3, "copies": 4, "merged_rows": 0, "copies_with_price": 0,
+    }  # fmt: skip
     assert report["changes"] == {"added": 3, "changed": 0, "unchanged": 0, "removed": 0}
     assert report["collection_after"] == {"entries": 3, "copies": 4}
     assert collection(client)["totals"]["entries"] == 0
@@ -327,7 +334,9 @@ def test_rows_for_the_same_entry_are_merged(client):
         f"Sol Ring,C21,263,normal,3,{C21['id']},NM,English",
     )
     report = upload(client, text, dry_run="false").json()
-    assert report["importing"] == {"rows": 2, "entries": 1, "copies": 5, "merged_rows": 1}
+    assert report["importing"] == {
+        "rows": 2, "entries": 1, "copies": 5, "merged_rows": 1, "copies_with_price": 0,
+    }  # fmt: skip
     assert owned(client) == {("C21 263", "nonfoil"): 5}
 
 
@@ -451,3 +460,135 @@ def test_an_export_holds_only_the_players_own_cards(client, other):
 def test_an_empty_collection_exports_just_the_header(client):
     lines = client.get("/api/inventory/export").text.splitlines()
     assert lines == [",".join(collection_csv.EXPORT_COLUMNS)]
+
+
+# --- purchase prices -----------------------------------------------------------------------
+
+RING = {"set": "c21", "number": "263"}  # $1.50 today
+PRICED = HEADER + ",Purchase price,Purchase price currency"
+
+
+def set_price(client, paid_each, headers=None, **body):
+    body = {**(body or RING), "paid_each": paid_each}
+    return client.post("/api/inventory/price", json=body, headers=headers)
+
+
+def paid(client, headers=None) -> list[tuple]:
+    """(copies, copies with a price, total paid, average, gain) per entry."""
+    fields = ("quantity", "paid_copies", "paid_usd", "paid_each_usd", "gain_usd")
+    return [
+        tuple(i[f] if i[f] is None else round(i[f], 2) for f in fields)
+        for i in collection(client, headers)["items"]
+    ]
+
+
+def test_different_prices_average_and_unknown_ones_are_not_free(client):
+    add(client, **RING, paid_each="0.79")
+    add(client, **RING, paid_each="1.29")
+    assert paid(client) == [(2, 2, 2.08, 1.04, 0.92)]
+    add(client, **RING, quantity=3)  # price not known: the average and the gain stay put
+    assert paid(client) == [(5, 2, 2.08, 1.04, 0.92)]
+    held = client.get(f"/api/inventory/cards/{SOL_RING['oracle_id']}").json()["items"][0]
+    assert (held["paid_usd"], held["paid_copies"]) == (2.08, 2)
+
+
+def test_a_loss_is_negative_and_free_is_a_price(client):
+    add(client, **RING, paid_each="5")
+    assert paid(client) == [(1, 1, 5.0, 5.0, -3.5)]
+    set_price(client, 0)
+    assert paid(client) == [(1, 1, 0.0, 0.0, 1.5)]
+
+
+def test_totals_compare_only_copies_with_both_prices(client):
+    add(client, **RING, quantity=2, paid_each="1.00")  # gain 1.00
+    add(client, set="cmm", number="400")  # cost unknown
+    add(client, set="isd", number="51", finish="foil", paid_each="3")  # no price today
+    totals = collection(client)["totals"]
+    assert (totals["paid_usd"], totals["paid_copies"]) == (5.0, 3)
+    assert (totals["gain_usd"], totals["gain_copies"]) == (1.0, 2)
+    assert (1, 1, 3.0, 3.0, None) in paid(client)
+
+
+def test_removing_takes_unpriced_copies_first_then_the_average(client):
+    add(client, **RING, quantity=3, paid_each="1.00")
+    add(client, **RING, paid_each="3.00")
+    add(client, **RING, quantity=2)
+    remove(client, **RING, quantity=2)
+    assert paid(client) == [(4, 4, 6.0, 1.5, 0.0)]
+    remove(client, **RING, quantity=1)
+    assert paid(client) == [(3, 3, 4.5, 1.5, 0.0)]
+    assert remove(client, **RING, quantity=3).json()["quantity"] == 0
+
+
+def test_a_price_can_be_corrected_and_forgotten(client, other):
+    add(client, **RING, quantity=2)
+    add(client, **RING, headers=other, paid_each="9")
+    assert set_price(client, "2.25").json()["quantity"] == 2
+    assert paid(client) == [(2, 2, 4.5, 2.25, -1.5)]
+    assert paid(client, other) == [(1, 1, 9.0, 9.0, -7.5)]  # another player's is untouched
+    assert set_price(client, None).status_code == 200
+    assert paid(client) == [(2, 0, None, None, None)]
+    assert set_price(client, "1", set="cmm", number="400").status_code == 404
+
+
+@pytest.mark.parametrize("bad", ["-1", "1.234", "1000000.01", "NaN", "Infinity", "cheap"])
+def test_bad_prices_are_refused_without_echo(client, bad):
+    for resp in (add(client, **RING, paid_each=bad), set_price(client, bad)):
+        assert resp.status_code == 422
+        assert "cheap" not in resp.text
+    missing = client.post("/api/inventory/price", json=RING)
+    assert missing.status_code == 422  # forgetting a price must be asked for
+    assert collection(client)["items"] == []
+
+
+def test_import_records_prices_and_reports_the_ones_it_cannot_use(client):
+    text = "\n".join(
+        [
+            PRICED,
+            "Sol Ring,C21,263,normal,1,,,,0.79,USD",
+            "Sol Ring,C21,263,normal,1,,,,1.29,USD",
+            "Sol Ring,C21,263,foil,1,,,,2.00,EUR",
+            "Sol Ring,CMM,400,normal,1,,,,cheap,USD",
+        ]
+    )
+    report = upload(client, text, dry_run="false").json()
+    assert report["skipped"]["rows"] == 0 and report["importing"]["copies"] == 4
+    assert report["importing"]["copies_with_price"] == 2
+    assert report["unused_prices"]["by_reason"] == {"bad_price": 1, "other_currency": 1}
+    assert [i["line"] for i in report["unused_prices"]["items"]] == [4, 5]
+    assert "cheap" not in str(report)
+    assert (2, 2, 2.08, 1.04, 0.92) in paid(client)
+    again = upload(client, text, dry_run="false").json()["changes"]
+    assert again == {"added": 0, "changed": 0, "unchanged": 3, "removed": 0}
+    upload(client, text, mode="add", dry_run="false")
+    assert (4, 4, 4.16, 1.04, 1.84) in paid(client)
+
+
+def test_replacing_from_a_file_without_prices_keeps_them(client):
+    add(client, **RING, quantity=3, paid_each="2.00")
+    same = csv_file("Sol Ring,C21,263,normal,3,,,")
+    assert upload(client, same, dry_run="false").json()["changes"]["unchanged"] == 1
+    upload(client, csv_file("Sol Ring,C21,263,normal,2,,,"), dry_run="false")
+    assert paid(client) == [(2, 2, 4.0, 2.0, -1.0)]
+    upload(client, csv_file("Sol Ring,C21,263,normal,5,,,"), dry_run="false")
+    assert paid(client) == [(5, 2, 4.0, 2.0, -1.0)]
+    # a file that has the column decides, blanks included; a price alone counts as a change
+    blank = PRICED + "\nSol Ring,C21,263,normal,5,,,,,"
+    assert upload(client, blank).json()["changes"]["changed"] == 1
+    assert paid(client) == [(5, 2, 4.0, 2.0, -1.0)]  # that was the preview
+    upload(client, blank, dry_run="false")
+    assert paid(client) == [(5, 0, None, None, None)]
+
+
+def test_an_export_keeps_prices_even_when_only_some_copies_have_one(client):
+    add(client, **RING, quantity=3, paid_each="3.33")
+    add(client, **RING, paid_each="0.01")  # 10.00 over 3 copies has no exact average
+    add(client, **RING, quantity=2)
+    before = collection(client)
+    text = client.get("/api/inventory/export").text
+    assert len(text.splitlines()) == 3  # one row for the priced copies, one for the rest
+    again = upload(client, text, dry_run="false").json()
+    assert again["changes"] == {"added": 0, "changed": 0, "unchanged": 1, "removed": 0}
+    client.delete("/api/inventory", params={"confirm": "everything"})
+    upload(client, text, dry_run="false")
+    assert collection(client) == before

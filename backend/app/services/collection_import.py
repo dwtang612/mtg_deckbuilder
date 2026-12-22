@@ -12,6 +12,9 @@ importing the same export twice changes nothing. `add` adds the file's copies to
 there. Either way the import is one transaction: all of it or none of it. A dry run does
 every step, counts the changes, and rolls back.
 
+Purchase prices: a file with a price column decides them, blanks included. A file without
+one says nothing about prices, so `replace` keeps those of the entries it keeps.
+
 `user_id` comes only from the verified sign-in token, as everywhere in the collection.
 """
 
@@ -19,15 +22,28 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
 import psycopg
 
-from app.core.collection_csv import ImportRow, ParsedImport, RowProblem
+from app.core.collection_csv import (
+    PRICE_MESSAGES,
+    ImportRow,
+    ParsedImport,
+    RowProblem,
+    total_paid,
+)
 from app.core.validator import CardInfo, group_candidates, name_key
 from app.services.deck_validation import lookup_cards
-from app.services.inventory import MAX_QUANTITY, MAX_ROWS_PER_USER, CopyKey, InventoryError
+from app.services.inventory import (
+    MAX_QUANTITY,
+    MAX_ROWS_PER_USER,
+    CopyKey,
+    InventoryError,
+    kept_paid,
+)
 
 Mode = Literal["replace", "add"]
 MAX_REPORTED_PROBLEMS = 1000  # every problem is counted; the first 1000 are listed
@@ -170,11 +186,16 @@ def import_collection(
     resolved, problems = resolve_rows(conn, parsed.rows)
 
     entries: dict[CopyKey, int] = {}
+    paid: dict[CopyKey, tuple[int, Decimal]] = {}  # copies with a known price, their total
     first_line: dict[CopyKey, ImportRow] = {}
     for row, printing in resolved:
         key = CopyKey(printing.scryfall_id, row.finish, row.condition, row.language)  # type: ignore[arg-type]
         entries[key] = entries.get(key, 0) + row.quantity
         first_line.setdefault(key, row)
+        copies, total = paid.get(key, (0, Decimal(0)))
+        if row.price is not None:
+            copies, total = copies + row.quantity, total + total_paid(row.price, row.quantity)
+        paid[key] = (copies, total)
     for key, quantity in list(entries.items()):
         if quantity > MAX_QUANTITY:
             problems.append(_problem(first_line[key], "too_many_copies"))
@@ -183,20 +204,36 @@ def import_collection(
     problems = parsed.problems + problems
     problems.sort(key=lambda p: p.line)
     importing_rows = sum(1 for row, p in resolved if _key(row, p) in entries)
+    unused_prices = [
+        RowProblem(row.line, row.name, row.price_problem, PRICE_MESSAGES[row.price_problem])
+        for row, p in resolved
+        if row.price_problem and _key(row, p) in entries
+    ]
 
     with conn.transaction(force_rollback=dry_run):
         # One import at a time per player: a second one waits rather than interleaving.
         conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(user_id),))
         conn.execute(
             "CREATE TEMP TABLE import_items (scryfall_id uuid NOT NULL, finish text NOT NULL,"
-            " condition text NOT NULL, language text NOT NULL, quantity int NOT NULL)"
+            " condition text NOT NULL, language text NOT NULL, quantity int NOT NULL,"
+            " paid_copies int NOT NULL, paid_usd numeric NOT NULL)"
             " ON COMMIT DROP"
         )
         with conn.cursor().copy(
-            "COPY import_items (scryfall_id, finish, condition, language, quantity) FROM STDIN"
+            "COPY import_items (scryfall_id, finish, condition, language, quantity,"
+            " paid_copies, paid_usd) FROM STDIN"
         ) as copy:
             for key, quantity in entries.items():
-                copy.write_row((key.scryfall_id, key.finish, key.condition, key.language, quantity))
+                copy.write_row(
+                    (key.scryfall_id, key.finish, key.condition, key.language, quantity, *paid[key])
+                )
+        if mode == "replace" and not parsed.has_prices:
+            paid_copies, paid_usd = kept_paid("x.quantity")
+            conn.execute(
+                f"UPDATE import_items x SET paid_copies = {paid_copies}, paid_usd = {paid_usd}"
+                f" FROM inventory_items i WHERE i.user_id = %s AND {_MATCH}",
+                (user_id,),
+            )
 
         changes = _changes(conn, user_id, mode)
         if changes["over_limit"]:
@@ -211,7 +248,6 @@ def import_collection(
             _write(conn, user_id, mode)
         conn.execute("DROP TABLE import_items")
 
-    by_reason = Counter(p.code for p in problems)
     return {
         "mode": mode,
         "dry_run": dry_run,
@@ -222,16 +258,10 @@ def import_collection(
             "entries": len(entries),
             "copies": sum(entries.values()),
             "merged_rows": importing_rows - len(entries),
+            "copies_with_price": sum(paid[key][0] for key in entries),
         },
-        "skipped": {
-            "rows": len(problems),
-            "by_reason": dict(sorted(by_reason.items())),
-            "items": [
-                {"line": p.line, "name": p.name, "code": p.code, "message": p.message}
-                for p in problems[:MAX_REPORTED_PROBLEMS]
-            ],
-            "truncated": len(problems) > MAX_REPORTED_PROBLEMS,
-        },
+        "skipped": _report(problems),
+        "unused_prices": _report(unused_prices),  # imported, but without the file's price
         "changes": {
             "added": changes["added"],
             "changed": changes["changed"],
@@ -242,6 +272,18 @@ def import_collection(
             "entries": changes["entries_after"],
             "copies": changes["copies_after"],
         },
+    }
+
+
+def _report(problems: list[RowProblem]) -> dict[str, Any]:
+    return {
+        "rows": len(problems),
+        "by_reason": dict(sorted(Counter(p.code for p in problems).items())),
+        "items": [
+            {"line": p.line, "name": p.name, "code": p.code, "message": p.message}
+            for p in problems[:MAX_REPORTED_PROBLEMS]
+        ],
+        "truncated": len(problems) > MAX_REPORTED_PROBLEMS,
     }
 
 
@@ -261,14 +303,16 @@ def _changes(conn: psycopg.Connection, user_id: UUID, mode: Mode) -> dict[str, i
         f"""
         WITH mine AS (SELECT * FROM inventory_items WHERE user_id = %(user_id)s),
         pairs AS (
-            SELECT x.quantity AS new_q, i.quantity AS old_q
+            SELECT x.quantity AS new_q, i.quantity AS old_q,
+                   (x.quantity, x.paid_copies, x.paid_usd)
+                     = (i.quantity, i.paid_copies, i.paid_usd) AS same
             FROM import_items x LEFT JOIN mine i ON {_MATCH}
         )
         SELECT
           (SELECT count(*) FROM pairs WHERE old_q IS NULL) AS added,
           (SELECT count(*) FROM pairs WHERE old_q IS NOT NULL
-             AND (%(mode)s = 'add' OR old_q <> new_q)) AS changed,
-          (SELECT count(*) FROM pairs WHERE %(mode)s = 'replace' AND old_q = new_q) AS unchanged,
+             AND (%(mode)s = 'add' OR NOT same)) AS changed,
+          (SELECT count(*) FROM pairs WHERE %(mode)s = 'replace' AND same) AS unchanged,
           (SELECT count(*) FROM pairs WHERE %(mode)s = 'add' AND old_q + new_q > %(cap)s)
              AS over_limit,
           CASE WHEN %(mode)s = 'replace' THEN
@@ -294,17 +338,26 @@ def _write(conn: psycopg.Connection, user_id: UUID, mode: Mode) -> None:
             f" AND NOT EXISTS (SELECT 1 FROM import_items x WHERE {_MATCH})",
             (user_id,),
         )
-        new_quantity = "EXCLUDED.quantity"
-        only_if = " WHERE inventory_items.quantity <> EXCLUDED.quantity"  # unchanged rows untouched
+        held = ""
+        only_if = (  # unchanged rows untouched
+            " WHERE (inventory_items.quantity, inventory_items.paid_copies,"
+            " inventory_items.paid_usd)"
+            " <> (EXCLUDED.quantity, EXCLUDED.paid_copies, EXCLUDED.paid_usd)"
+        )
     else:
-        new_quantity = "inventory_items.quantity + EXCLUDED.quantity"
+        held = "inventory_items.{} + "
         only_if = ""
+    new_values = ", ".join(
+        f"{c} = {held.format(c)}EXCLUDED.{c}" for c in ("quantity", "paid_copies", "paid_usd")
+    )
     conn.execute(
         f"""
-        INSERT INTO inventory_items (user_id, scryfall_id, finish, condition, language, quantity)
-        SELECT %s, scryfall_id, finish, condition, language, quantity FROM import_items
+        INSERT INTO inventory_items
+          (user_id, scryfall_id, finish, condition, language, quantity, paid_copies, paid_usd)
+        SELECT %s, scryfall_id, finish, condition, language, quantity, paid_copies, paid_usd
+        FROM import_items
         ON CONFLICT (user_id, scryfall_id, finish, condition, language) DO UPDATE
-          SET quantity = {new_quantity}, updated_at = now(){only_if}
+          SET {new_values}, updated_at = now(){only_if}
         """,
         (user_id,),
     )

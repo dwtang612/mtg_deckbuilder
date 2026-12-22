@@ -310,11 +310,14 @@ def test_owned_copies_follow_a_reissued_printing(conn, tmp_path, ingest_script):
     old = printing(SOL_RING, "c21", "263")
     ingest_script.ingest_printings(conn, _printings_file(tmp_path, [old]))
     _own(conn, old["id"], quantity=3)
+    conn.execute("UPDATE inventory_items SET paid_copies = 2, paid_usd = 4.50")
     new = printing(SOL_RING, "c21", "263")  # same set and number, new Scryfall id
     result = ingest_script.ingest_printings(conn, _printings_file(tmp_path, [new]))
     assert (result.printings.moved, result.printings.removed) == (1, 1)
-    held = conn.execute("SELECT scryfall_id::text, quantity FROM inventory_items").fetchall()
-    assert held == [(new["id"], 3)]
+    held = conn.execute(
+        "SELECT scryfall_id::text, quantity, paid_copies, paid_usd::text FROM inventory_items"
+    ).fetchall()
+    assert held == [(new["id"], 3, 2, "4.50")]
 
 
 def test_a_card_scryfall_dropped_is_kept_while_someone_owns_it(conn, tmp_path, ingest_script):
