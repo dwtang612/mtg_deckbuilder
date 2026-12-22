@@ -13,7 +13,9 @@ export default defineConfig({
   use: { baseURL: SITE, channel: "chrome", trace: "retain-on-failure" },
   webServer: {
     command: `npm run build && node browser_tests/serve.mjs ${new URL(SITE).port}`,
-    url: SITE,
+    // Our own server's words, not just any answer on the port: another project's site once
+    // started there during the build, and the first tests ran against that.
+    wait: { stdout: /The built site is ready/ },
     timeout: 180_000,
     env: {
       NEXT_PUBLIC_API_URL: API,

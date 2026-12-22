@@ -110,7 +110,7 @@ export function CardDialog({
           {!printings && !error && <p className="text-muted">Finding its printings...</p>}
           {printings?.length === 0 && <p className="text-muted">No paper printing on record.</p>}
 
-          {signedIn && holdings && <Owned holdings={holdings} />}
+          {signedIn && holdings && <Owned name={card.name} holdings={holdings} shown={printing} />}
           {printings && printing && (
             <AddForm
               key={printing.scryfall_id}
@@ -134,11 +134,27 @@ export function CardDialog({
   );
 }
 
-function Owned({ holdings }: { holdings: Holdings }) {
+/** Copies of the card in any printing, so it says whether the one pictured is among them. */
+function Owned({
+  name,
+  holdings,
+  shown,
+}: {
+  name: string;
+  holdings: Holdings;
+  shown: Printing | undefined;
+}) {
   if (holdings.copies === 0) return <p className="text-muted">You do not own this card yet.</p>;
+  const printings = new Set(holdings.items.map((e) => e.scryfall_id));
   return (
     <div>
-      <p className="font-medium">You own {plural(holdings.copies, "copy", "copies")}</p>
+      <p className="font-medium">
+        You own {plural(holdings.copies, "copy", "copies")} of {name}
+        {printings.size > 1 && `, across ${printings.size} printings`}
+      </p>
+      {shown && !printings.has(shown.scryfall_id) && (
+        <p className="mt-1">None of them is the printing shown here, {shown.code}.</p>
+      )}
       <ul className="mt-1 max-h-32 overflow-y-auto text-muted">
         {holdings.items.map((e) => (
           <li key={`${e.scryfall_id} ${e.finish} ${e.condition} ${e.language}`}>

@@ -19,4 +19,4 @@ createServer(async (request, response) => {
     response.writeHead(404, { "Content-Type": TYPES[".html"] });
     response.end(await readFile("out/404.html"));
   }
-}).listen(Number(process.argv[2]), "127.0.0.1");
+}).listen(Number(process.argv[2]), "127.0.0.1", () => console.log("The built site is ready."));

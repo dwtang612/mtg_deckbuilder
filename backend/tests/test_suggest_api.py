@@ -155,6 +155,8 @@ def test_full_flow_checks_every_suggestion(client, fake):
     assert [a["name"] for a in body["add"]] == ["Brainstorm"]
     assert body["add"][0]["found_by_search"] is True
     assert body["add"][0]["price_usd"] == 0.5
+    assert body["add"][0]["card"]["oracle_id"] == body["add"][0]["oracle_id"]
+    assert body["add"][0]["card"]["images"]  # enough to show the card, not just name it
     # canonical full names, even when Claude used a face name
     assert [c["name"] for c in body["cut"]] == [
         "Island",
