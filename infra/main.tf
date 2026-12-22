@@ -125,6 +125,10 @@ resource "google_cloud_run_v2_service" "api" {
         value = var.supabase_url
       }
       env {
+        name  = "ALLOWED_ORIGINS"
+        value = join(",", var.allowed_origins)
+      }
+      env {
         name = "DATABASE_URL"
         value_source {
           secret_key_ref {

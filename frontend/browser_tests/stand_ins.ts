@@ -14,7 +14,7 @@ import type {
   PrintingRow,
   Totals,
 } from "@/lib/api";
-import { API, AUTH, SITE } from "./addresses";
+import { API, AUTH, ORIGIN } from "./addresses";
 
 export const ANTHROPIC_KEY = "sk-ant-made-up-key-for-browser-tests";
 export const PLAYER = { email: "player@example.test", password: "made up password" };
@@ -223,7 +223,7 @@ export class StandIns {
   async answer(route: Route): Promise<void> {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.origin === SITE || url.protocol === "data:") return route.fallback();
+    if (url.origin === ORIGIN || url.protocol === "data:") return route.fallback();
     if (["https://cards.scryfall.io", "https://svgs.scryfall.io"].includes(url.origin))
       return route.fulfill({
         contentType: "image/svg+xml",
@@ -232,7 +232,7 @@ export class StandIns {
     const reply = (status: number, body?: unknown, headers: Record<string, string> = {}) =>
       route.fulfill({
         status,
-        headers: { "Access-Control-Allow-Origin": SITE, ...headers },
+        headers: { "Access-Control-Allow-Origin": ORIGIN, ...headers },
         ...(typeof body === "string" ? { body } : body === undefined ? {} : { json: body }),
       });
     const handled =
@@ -401,7 +401,7 @@ export class StandIns {
 type Reply = (status: number, body?: unknown, headers?: Record<string, string>) => Promise<void>;
 
 export async function signIn(page: Page): Promise<void> {
-  await page.goto("/sign_in/");
+  await page.goto("./sign_in/");
   await page.getByLabel("Email").fill(PLAYER.email);
   await page.getByLabel("Password").fill(PLAYER.password);
   await page.getByRole("main").getByRole("button", { name: "Sign in" }).click();
@@ -424,10 +424,10 @@ export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
       page.on("requestfailed", (r) => {
         // Leaving a page cancels what it was still loading (ERR_ABORTED), which is fine.
         const why = r.failure()?.errorText;
-        if (r.url().startsWith(SITE) && why !== "net::ERR_ABORTED") errors.push(`${r.url()} ${why}`);
+        if (r.url().startsWith(ORIGIN) && why !== "net::ERR_ABORTED") errors.push(`${r.url()} ${why}`);
       });
       page.on("response", (r) => {
-        if (r.url().startsWith(SITE) && r.status() >= 400) errors.push(`${r.url()} ${r.status()}`);
+        if (r.url().startsWith(ORIGIN) && r.status() >= 400) errors.push(`${r.url()} ${r.status()}`);
       });
       await page.route("**/*", (route) => site.answer(route));
       await run(site);

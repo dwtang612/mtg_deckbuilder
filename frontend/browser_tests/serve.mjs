@@ -8,10 +8,14 @@ const TYPES = {
   ".txt": "text/plain", ".woff2": "font/woff2", ".ico": "image/x-icon", ".svg": "image/svg+xml",
 };
 
+const [port, folder] = process.argv.slice(2);
+
 createServer(async (request, response) => {
   const path = normalize(decodeURIComponent(new URL(request.url, "http://site").pathname));
-  const file = join("out", path.endsWith("/") ? `${path}index.html` : path);
   try {
+    if (!path.startsWith(`${folder}/`)) throw new Error("outside the site's folder");
+    const inside = path.slice(folder.length);
+    const file = join("out", inside.endsWith("/") ? `${inside}index.html` : inside);
     const body = await readFile(file);
     response.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
     response.end(body);
@@ -19,4 +23,4 @@ createServer(async (request, response) => {
     response.writeHead(404, { "Content-Type": TYPES[".html"] });
     response.end(await readFile("out/404.html"));
   }
-}).listen(Number(process.argv[2]), "127.0.0.1", () => console.log("The built site is ready."));
+}).listen(Number(port), "127.0.0.1", () => console.log("The built site is ready."));

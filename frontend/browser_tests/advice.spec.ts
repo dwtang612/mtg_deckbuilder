@@ -4,7 +4,7 @@ import { ANTHROPIC_KEY, expect, signIn, test } from "./stand_ins";
 const stored = (page: Page) => page.evaluate(() => JSON.stringify({ ...localStorage }));
 
 async function openDeck(page: Page) {
-  await page.goto("/decks/");
+  await page.goto("./decks/");
   await page.getByRole("button", { name: /^(Start a|New) deck$/ }).click();
   await page.getByLabel("Decklist").fill("1 Test Ring\n3 Test Bolt");
   await page.getByRole("button", { name: "Check deck" }).click();
@@ -101,7 +101,7 @@ test.describe("when Claude refuses", () => {
 
     await page.getByRole("link", { name: "Account" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Sign in" })).toBeVisible();
     expect(await stored(page)).not.toContain(ANTHROPIC_KEY);
   });
 });

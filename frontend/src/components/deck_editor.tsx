@@ -65,7 +65,7 @@ export function DeckEditor({ id, saved }: { id: string; saved: SavedDeck | undef
     setDraft(next);
     if (!saved && !next.text.trim()) return; // nothing worth keeping yet
     setKept(saveDeck({ id, ...next }));
-    if (!saved) window.history.replaceState(null, "", `/decks/?deck=${id}`);
+    if (!saved) window.history.replaceState(null, "", `?deck=${id}`);
   }
 
   function check(event: FormEvent) {

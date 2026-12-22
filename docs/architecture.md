@@ -93,9 +93,14 @@ that retired design; nothing in it reflects the current system.
     - [x] The AI review and upgrades on the player's own key (`deck_advice.tsx`), 2026-12-22.
       81 website unit tests and 25 browser tests. Awaiting review, and a run with a real key
       through the page
-  - [ ] 5d: publish: GitHub Pages workflow, `ALLOWED_ORIGINS` in Terraform, live tests of
-    sign-in, import, export and account deletion; then the dev card browser goes (API `/`
-    redirects to the site; its route, CSP case and tests are deleted); the domain last
+  - [ ] 5d: publish, in parts
+    - [x] GitHub Pages workflow (`deploy_site.yml`), `ALLOWED_ORIGINS` in Terraform, the privacy
+      note, and browser tests run under the folder the site is served from, 2026-12-22.
+      Awaiting review and the one-time setup in "Publishing the site"
+    - [ ] Live tests of sign-in, import, export and account deletion
+    - [ ] The dev card browser goes (API `/` redirects to the site; its route, CSP case and
+      tests are deleted)
+    - [ ] The domain, last
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
     steps ran locally as the restricted `mtg_app` role, 2026-12-15: sync, 26 live checks,
@@ -261,8 +266,9 @@ like passwords.
 - [ ] **Sign-up email**: Supabase's built-in email reaches only the project's own team, 2 an
   hour, and is not for production (checked 2026-12-22). Connect an email service (custom SMTP)
   before anyone else can create an account or reset a password.
-- [ ] **Backups** enabled on the hosted DB, and a privacy note on the page saying what we keep
-  (email via the auth provider, inventory) and nothing else.
+- [ ] **Backups** enabled on the hosted DB.
+- [x] **Privacy note**: the create-account form says what is kept: email and collection, the
+  password with Supabase, and the hosts' request logs, which include IP addresses.
 
 ## AI architecture
 
@@ -832,6 +838,23 @@ only; Zilla Slab headings, Hanken Grotesk text.
 - Email links use PKCE, so they must be opened in the browser that asked for them.
 - Names use underscores; Next.js fixes `page.tsx`, `layout.tsx`, `not-found.tsx` and its configs.
 
+### Publishing the site (GitHub Pages)
+
+`.github/workflows/deploy_site.yml` runs on every merge to `main` that touches `frontend/`: the
+same `tests.yml`, then build, publish, and a check that the page is up and the API accepts its
+origin. Address: https://dwtang612.github.io/mtg_deckbuilder/ until the domain is connected.
+
+- The site sits in a folder there, so addresses written by hand must be relative or go through
+  `siteUrl`; `next/link` and the router add the folder themselves. The browser tests run under
+  the same folder.
+- Every project page on `dwtang612.github.io` shares one origin, and so one `localStorage`: a
+  script on another of them could read a player's sign-in and Anthropic key. Publish nothing
+  else there. The site's own domain ends this.
+- One-time setup: Settings, Pages, Source "GitHub Actions"; the repository variable
+  `SUPABASE_PUBLISHABLE_KEY` (public; the workflow refuses any other kind of key);
+  `terraform apply` for `ALLOWED_ORIGINS`; and in Supabase, Authentication, URL Configuration,
+  the redirect address `https://dwtang612.github.io/mtg_deckbuilder/**`.
+
 ### Deployment (Google Cloud Run)
 
 The API runs as one container on Cloud Run in `us-east4` (Virginia, next to Supabase's
@@ -985,7 +1008,7 @@ errors never echo input; a test drives every tool through an in-process MCP clie
 ├── frontend/                # Next.js (TS + Tailwind)
 ├── Dockerfile               # the API image for Cloud Run
 ├── infra/                   # Terraform: Cloud Run, registry, secret, keyless deploys, budget
-└── .github/workflows/       # tests.yml (every PR), deploy_api.yml, sync_scryfall.yml (daily data)
+└── .github/workflows/       # tests.yml (every PR), deploy_api.yml, deploy_site.yml, sync_scryfall.yml (daily data)
 ```
 
 ## Conventions

@@ -25,6 +25,12 @@ variable "supabase_url" {
   type        = string
 }
 
+variable "allowed_origins" {
+  description = "Websites whose pages may call the API from a browser: exact origins, no path."
+  type        = list(string)
+  default     = ["https://dwtang612.github.io"]
+}
+
 variable "github_repository" {
   description = "owner/name of the repository allowed to deploy."
   type        = string

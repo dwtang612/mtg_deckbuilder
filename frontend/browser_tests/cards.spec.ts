@@ -3,7 +3,7 @@ import { expect, signIn, test } from "./stand_ins";
 const status = "main [role=status]";
 
 test("a visitor searches, filters, reloads and clears", async ({ page, site }) => {
-  await page.goto("/cards/");
+  await page.goto("./cards/");
   await expect(page.locator(status)).toHaveText("3 cards");
 
   await page.getByLabel("Card name").fill("test");
@@ -15,7 +15,7 @@ test("a visitor searches, filters, reloads and clears", async ({ page, site }) =
   expect(Object.fromEntries(site.searches.at(-1)!)).toMatchObject({
     q: "test", format: "vintage", identity: "G", offset: "0",
   });
-  await expect(page).toHaveURL("/cards/?q=test&format=vintage&colors=G");
+  await expect(page).toHaveURL("./cards/?q=test&format=vintage&colors=G");
 
   await page.reload();
   await expect(page.locator(status)).toHaveText("1 card");
@@ -24,11 +24,11 @@ test("a visitor searches, filters, reloads and clears", async ({ page, site }) =
 
   await page.getByRole("button", { name: "Clear all" }).click();
   await expect(page.locator(status)).toHaveText("3 cards");
-  await expect(page).toHaveURL("/cards/");
+  await expect(page).toHaveURL("./cards/");
 });
 
 test("every printing is listed with its set code, and opens on that printing", async ({ page }) => {
-  await page.goto("/cards/");
+  await page.goto("./cards/");
   await page.getByRole("button", { name: "Every printing" }).click();
   const row = page.getByRole("row").filter({ hasText: "OLD 7" });
   await expect(row).toContainText("$2.00");
@@ -38,7 +38,7 @@ test("every printing is listed with its set code, and opens on that printing", a
 });
 
 test("clicking a column's name sorts by it, and again flips it", async ({ page, site }) => {
-  await page.goto("/cards/?view=printings&page=2");
+  await page.goto("./cards/?view=printings&page=2");
   const heading = page.getByRole("columnheader", { name: "Price" });
   const first = page.getByRole("row").nth(1);
   await expect(heading).not.toHaveAttribute("aria-sort");
@@ -61,7 +61,7 @@ test("clicking a column's name sorts by it, and again flips it", async ({ page, 
 });
 
 test("a visitor sees rules, symbols and legality, but cannot add", async ({ page }) => {
-  await page.goto("/cards/?q=ring");
+  await page.goto("./cards/?q=ring");
   await page.getByRole("button", { name: /^Test Ring/ }).click();
   const dialog = page.getByRole("dialog", { name: "Test Ring" });
   await expect(dialog.getByRole("img", { name: "{T}" })).toBeVisible();
@@ -78,7 +78,7 @@ test("a visitor sees rules, symbols and legality, but cannot add", async ({ page
 test("copies of other printings are not mistaken for the one shown", async ({ page, site }) => {
   site.own(0, 1, { quantity: 2 });
   await signIn(page);
-  await page.goto("/cards/");
+  await page.goto("./cards/");
   await page.getByRole("button", { name: /^Test Ring/ }).click();
   const dialog = page.getByRole("dialog", { name: "Test Ring" });
   await expect(dialog).toContainText("You own 2 copies of Test Ring");
@@ -88,7 +88,7 @@ test("copies of other printings are not mistaken for the one shown", async ({ pa
 });
 
 test("a card with two sides shows both", async ({ page }) => {
-  await page.goto("/cards/?q=night");
+  await page.goto("./cards/?q=night");
   await page.getByRole("button", { name: /^Day Side/ }).click();
   await expect(page.getByRole("img", { name: "Day Side // Night Side, other side" })).toBeVisible();
 });
