@@ -47,10 +47,12 @@ jobs:
       - name: Install
         run: uv sync --project backend --frozen
 
+      # --require-login stops before any change if the secret holds another login (it held the
+      # owner's from 2026-12-16 to 2026-12-22, unnoticed).
       - name: Sync from Scryfall
         env:
           FORCE: ${{ inputs.force && '--force' || '' }}
-        run: uv run --project backend python scripts/ingest_scryfall.py $FORCE
+        run: uv run --project backend python scripts/ingest_scryfall.py --require-login mtg_app $FORCE
 
       - name: Check the synced data
         working-directory: backend
