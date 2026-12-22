@@ -23,7 +23,8 @@ export function EntryDialog({
 }: {
   entry: Entry;
   onClose: () => void;
-  onChanged: () => void;
+  /** Brings the entry up to date; the buttons stay off until it is. */
+  onChanged: () => Promise<void>;
 }) {
   const [price, setPriceText] = useState(entry.paid_each_usd?.toFixed(2) ?? "");
   const [busy, setBusy] = useState(false);
@@ -34,8 +35,8 @@ export function EntryDialog({
     setError(null);
     try {
       await action();
-      onChanged();
       if (closeAfter) onClose();
+      await onChanged();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "That did not work. Try again.");
     } finally {

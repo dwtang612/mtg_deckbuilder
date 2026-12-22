@@ -9,15 +9,18 @@ import { ImportDialog } from "@/components/import_dialog";
 import { Notice } from "@/components/notice";
 import { Pager } from "@/components/pager";
 import { SignedInOnly } from "@/components/signed_in_only";
+import { SortableHeading } from "@/components/sortable_heading";
 import {
   ApiError,
   exportCollection,
   getCollection,
+  getHoldings,
   type CollectionPage,
   type Entry,
   type Totals,
 } from "@/lib/api";
 import { conditionName, count, finishName, gain, gainColor, plural, usd } from "@/lib/format";
+import { COLLECTION_SORTS, type CollectionSort } from "@/lib/sorting";
 
 const PAGE_SIZE = 60;
 type View = "wall" | "table";
@@ -31,20 +34,24 @@ export default function CollectionRoute() {
 
 function Collection() {
   const [search, setSearch] = useState("");
-  const [query, setQuery] = useState({ q: "", offset: 0 });
+  const [query, setQuery] = useState<{ q: string; sort: string; offset: number }>({
+    q: "",
+    sort: "name_asc" satisfies CollectionSort,
+    offset: 0,
+  });
   const [version, setVersion] = useState(0);
   const [page, setPage] = useState<CollectionPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>("wall");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [open, setOpen] = useState<Entry | null>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       const q = search.trim();
-      setQuery((old) => (old.q === q ? old : { q, offset: 0 }));
+      setQuery((old) => (old.q === q ? old : { ...old, q, offset: 0 }));
     }, 300);
     return () => clearTimeout(timer);
   }, [search]);
@@ -71,6 +78,18 @@ function Collection() {
     window.scrollTo({ top: 0 });
   };
 
+  /** After an edit. The entry is asked for by itself, since in the chosen order it may now
+      belong on another page, and its dialog must stay open. */
+  async function changed(entry: Entry) {
+    refresh();
+    const same = (e: Entry) => entryId(e) === entryId(entry);
+    const fresh = await getHoldings(entry.oracle_id).then(
+      (holdings) => holdings.items.find(same) ?? null,
+      () => null, // close rather than show old numbers; the page itself says what is wrong
+    );
+    setOpen((old) => (old && same(old) ? fresh : old));
+  }
+
   async function download() {
     setExporting(true);
     try {
@@ -90,7 +109,6 @@ function Collection() {
   }
 
   const items = page?.items ?? [];
-  const open = items.find((e) => entryId(e) === openId);
   const empty = page?.totals.entries === 0;
 
   return (
@@ -161,9 +179,14 @@ function Collection() {
           {items.length === 0 ? (
             <p className="mt-8 text-muted">You do not own a card with that name.</p>
           ) : view === "wall" ? (
-            <Wall items={items} onOpen={setOpenId} />
+            <Wall items={items} onOpen={setOpen} />
           ) : (
-            <Table items={items} onOpen={setOpenId} />
+            <Table
+              items={items}
+              sort={query.sort}
+              onSort={(sort) => setQuery((old) => ({ ...old, sort, offset: 0 }))}
+              onOpen={setOpen}
+            />
           )}
           <Pager
             offset={query.offset}
@@ -176,7 +199,12 @@ function Collection() {
       )}
 
       {open && (
-        <EntryDialog key={openId} entry={open} onClose={() => setOpenId(null)} onChanged={refresh} />
+        <EntryDialog
+          key={entryId(open)}
+          entry={open}
+          onClose={() => setOpen(null)}
+          onChanged={() => changed(open)}
+        />
       )}
       {importing && (
         <ImportDialog
@@ -184,7 +212,7 @@ function Collection() {
           onClose={() => setImporting(false)}
           onImported={() => {
             setSearch("");
-            setQuery({ q: "", offset: 0 });
+            setQuery((old) => ({ ...old, q: "", offset: 0 }));
             refresh();
           }}
         />
@@ -223,7 +251,7 @@ function Summary({ totals }: { totals: Totals }) {
 const describe = (e: Entry) =>
   `${e.name}, ${e.code}, ${finishName(e.finish)}, ${plural(e.quantity, "copy", "copies")}`;
 
-function Wall({ items, onOpen }: { items: Entry[]; onOpen: (id: string) => void }) {
+function Wall({ items, onOpen }: { items: Entry[]; onOpen: (entry: Entry) => void }) {
   return (
     <ul className={WALL}>
       {items.map((e) => (
@@ -235,7 +263,7 @@ function Wall({ items, onOpen }: { items: Entry[]; onOpen: (id: string) => void 
             badge={e.quantity > 1 ? `×${count(e.quantity)}` : undefined}
             detail={e.finish === "nonfoil" ? e.code : `${e.code}, ${finishName(e.finish).toLowerCase()}`}
             price={usd(e.price_usd)}
-            onOpen={() => onOpen(entryId(e))}
+            onOpen={() => onOpen(e)}
           />
         </li>
       ))}
@@ -243,30 +271,48 @@ function Wall({ items, onOpen }: { items: Entry[]; onOpen: (id: string) => void 
   );
 }
 
-function Table({ items, onOpen }: { items: Entry[]; onOpen: (id: string) => void }) {
-  const head = "px-3 py-2 font-normal whitespace-nowrap";
+function Table({
+  items,
+  sort,
+  onSort,
+  onOpen,
+}: {
+  items: Entry[];
+  sort: string;
+  onSort: (sort: string) => void;
+  onOpen: (entry: Entry) => void;
+}) {
+  const heading = (column: keyof typeof COLLECTION_SORTS, label: string, className?: string) => (
+    <SortableHeading
+      label={label}
+      orders={COLLECTION_SORTS[column]}
+      sort={sort}
+      onSort={onSort}
+      className={className}
+    />
+  );
   const cell = "px-3 py-1.5 whitespace-nowrap tabular-nums";
   return (
     <div className="mt-6 overflow-x-auto rounded-md border border-line">
       <table className="w-full text-sm">
         <thead className="border-b border-line text-left text-muted">
           <tr>
-            <th className={head}>Card</th>
-            <th className={head}>Printing</th>
-            <th className={head}>Finish</th>
-            <th className={head}>Condition</th>
-            <th className={`${head} text-right`}>Copies</th>
-            <th className={`${head} text-right`}>Price</th>
-            <th className={`${head} text-right`}>Value</th>
-            <th className={`${head} text-right`}>Paid each</th>
-            <th className={`${head} text-right`}>Gain</th>
+            {heading("name", "Card")}
+            {heading("code", "Printing")}
+            {heading("finish", "Finish")}
+            {heading("condition", "Condition")}
+            {heading("copies", "Copies", "text-right")}
+            {heading("price", "Price", "text-right")}
+            {heading("value", "Value", "text-right")}
+            {heading("paid", "Paid each", "text-right")}
+            {heading("gain", "Gain", "text-right")}
           </tr>
         </thead>
         <tbody>
           {items.map((e) => (
             <tr key={entryId(e)} className="border-b border-line last:border-0 hover:bg-panel">
               <td className="min-w-44 px-3 py-1.5">
-                <button className="min-h-8 text-left hover:text-brass" onClick={() => onOpen(entryId(e))}>
+                <button className="min-h-8 text-left hover:text-brass" onClick={() => onOpen(e)}>
                   {e.name}
                 </button>
               </td>

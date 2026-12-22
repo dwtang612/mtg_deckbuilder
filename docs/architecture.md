@@ -84,8 +84,8 @@ that retired design; nothing in it reflects the current system.
     ManaBox import (2,411 entries, 3,289 copies). Awaiting review
   - [x] 5b: card search (`/cards/`), open to everyone, with "add to collection" for signed-in
     players, 2026-12-22. Mana symbols drawn as icons; the printings list sorts by any column.
-    54 website unit tests and 16 browser tests, which caught 6 of 6 deliberate breakages.
-    Awaiting review
+    54 website unit tests and 17 browser tests, which caught 8 of 8 deliberate breakages.
+    Awaiting review. The collection table sorts by any column too (`sortable_heading.tsx`)
   - [ ] 5c: decks: validation, then the AI audit and upgrades on the player's own key
   - [ ] 5d: publish: GitHub Pages workflow, `ALLOWED_ORIGINS` in Terraform, live tests of
     sign-in, import, export and account deletion; then the dev card browser goes (API `/`
@@ -307,7 +307,7 @@ Request flow for `/deck/suggest`:
 | `GET /api/printings?set=C21&number=263` | none | free | one printing by its code (set case-insensitive); 404 if none |
 | `GET /api/cards/{oracle_id}/printings` | none | free | every paper printing of a card, newest first; 404 for an unknown card |
 | `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID and email; 401 without a valid token, 503 if sign-in is not configured |
-| `GET /api/inventory?q=&limit=&offset=` | sign-in | free | your collection by card name, a page at a time (max 500), with totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
+| `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), by card name or by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `POST /api/inventory/add` | sign-in | free | add copies: `{scryfall_id}` or `{set, number}`, plus `finish`, `condition`, `language`, `quantity` (1 to 1,000) and `paid_each` (USD per copy, optional); returns the entry's new count |
 | `POST /api/inventory/remove` | sign-in | free | same body; removing more than you own is 409, reaching 0 deletes the entry |
 | `POST /api/inventory/price` | sign-in | free | set what every copy of one entry cost: the same body with `paid_each` (required; `null` forgets it) and no `quantity`; 404 if you do not own it |
@@ -1030,7 +1030,7 @@ Test suites (`backend/tests/`):
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
-| `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, per-card holdings, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |
+| `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, per-card holdings, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |
 | `test_collection_csv.py` | the CSV translator: ManaBox mapping, header spellings and delimiters, finish, condition and language words, every row problem with its line, row and encoding limits; export and import keep every finish, condition and language, no cell can run as a formula; prices read safely and exact totals survive an export | nothing |
 | `test_ingest_cli.py` | the ingest script end to end with Scryfall faked over HTTP; real cards shown by a memorabilia printing kept; mass-removal refusal and override, any login but the required one refused before anything happens, database size logged every run, browsing views rebuilt | test DB |
 | `test_deck_validation_db.py` | name lookup SQL, parse -> resolve -> validate | test DB |

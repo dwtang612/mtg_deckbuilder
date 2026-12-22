@@ -44,10 +44,6 @@ export const COLUMN_SORTS = {
   code: ["code_asc", "code_desc"],
 } as const;
 
-/** What a click on a column's name does: sort by it, then flip on the next click. */
-export const nextSort = ([up, down]: readonly [string, string], current: string) =>
-  current === up ? down : up;
-
 export const COLORS: Record<string, string> = {
   W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colorless",
 };

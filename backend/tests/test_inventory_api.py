@@ -213,6 +213,49 @@ def test_search_and_paging(client):
     assert page["totals"]["entries"] == 3  # totals cover everything, not the page
 
 
+def test_every_column_sorts_both_ways_with_empty_cells_last(client):
+    add(client, set="c21", number="263", quantity=2, paid_each="1.00")  # A: $1.50, gain $1.00
+    add(client, set="c21", number="263", finish="foil", condition="LP", paid_each="5.00")  # B: $4
+    add(client, set="cmm", number="400", quantity=6, condition="DMG")  # C: $0.89, cost unknown
+    add(client, set="isd", number="51", finish="foil", quantity=3, paid_each="2.00")  # D: no price
+    letters = {("C21 263", "nonfoil"): "A", ("C21 263", "foil"): "B"}
+    letters |= {("CMM 400", "nonfoil"): "C", ("ISD 51", "foil"): "D"}
+
+    def order(sort, **page):
+        items = collection(client, sort=sort, **page)["items"]
+        return "".join(letters[i["code"], i["finish"]] for i in items)
+
+    expected = {  # equal cells fall back to name, printing, finish: D, B, A, C
+        "name": ("DBAC", "BACD"),
+        "code": ("BACD", "DCBA"),
+        "finish": ("ACDB", "DBAC"),
+        "condition": ("DABC", "CBDA"),
+        "copies": ("BADC", "CDAB"),
+        "price": ("CABD", "BACD"),
+        "value": ("ABCD", "CBAD"),
+        "paid": ("ADBC", "BDAC"),
+        "gain": ("BADC", "ABDC"),
+    }
+    assert {f"{c}_{way}" for c in expected for way in ("asc", "desc")} == set(inv.SORTS)
+    for column, (up, down) in expected.items():
+        assert (order(f"{column}_asc"), order(f"{column}_desc")) == (up, down), column
+    for sort in inv.SORTS:  # pages neither repeat nor skip
+        assert "".join(order(sort, limit=1, offset=n) for n in range(4)) == order(sort)
+    assert collection(client)["items"] == collection(client, sort="name_asc")["items"]
+    assert order("value_desc", q="sol") == "CBA"
+
+
+def test_sorting_counts_collector_numbers_and_refuses_unknown_orders(client, conn):
+    extra = [printing(SOL_RING, "c21", n) for n in ("9", "10")]
+    sync_printings(conn, [map_printing(p) for p in (C21, CMM, ISD, *extra)])
+    for number in ("263", "10", "9"):
+        add(client, set="c21", number=number)
+    codes = [i["code"] for i in collection(client, sort="code_asc")["items"]]
+    assert codes == ["C21 9", "C21 10", "C21 263"]
+    resp = client.get("/api/inventory", params={"sort": "<script>"})
+    assert resp.status_code == 422 and "<script>" not in resp.text
+
+
 def test_card_holdings_span_printings(client):
     add(client, set="c21", number="263", quantity=2)
     add(client, set="cmm", number="400")

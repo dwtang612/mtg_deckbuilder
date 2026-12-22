@@ -195,18 +195,46 @@ _ITEMS = """
 """
 
 
+# Every column of the collection, both ways. Fixed SQL chosen by key, never built from input.
+# An empty cell (no price today, or no price paid) is last in either direction.
+_BY_NAME = "name, set_code, collector_number, finish, condition, language, scryfall_id"
+_NUMBER = "substring(collector_number FROM '[0-9]+')::numeric"  # 9 before 10
+_COLUMNS = {
+    "name": ("name",),
+    "code": ("set_code", _NUMBER, "collector_number"),
+    "finish": ("array_position(ARRAY['nonfoil','foil','etched'], finish)",),
+    "condition": ("array_position(ARRAY['NM','LP','MP','HP','DMG'], condition)",),
+    "copies": ("quantity",),
+    "price": ("price",),
+    "value": ("price * quantity",),
+    "paid": ("paid_usd / nullif(paid_copies, 0)",),
+    "gain": ("price * nullif(paid_copies, 0) - paid_usd",),
+}
+SORTS = {
+    f"{column}_{way}": ", ".join(f"{e} {way.upper()} NULLS LAST" for e in exprs) + f", {_BY_NAME}"
+    for column, exprs in _COLUMNS.items()
+    for way in ("asc", "desc")
+}
+
+
 def list_collection(
-    conn: psycopg.Connection, user_id: UUID, *, q: str | None, limit: int, offset: int
+    conn: psycopg.Connection,
+    user_id: UUID,
+    *,
+    q: str | None,
+    limit: int,
+    offset: int,
+    sort: str = "name_asc",
 ) -> dict[str, Any]:
-    """One page of the collection, by card name, plus totals over all of it."""
+    """One page of the collection in a `SORTS` order, plus totals over all of it."""
     params: dict[str, Any] = {"user_id": user_id, "limit": limit, "offset": offset}
     name_filter = ""
     if q:
         name_filter = " AND c.name ILIKE %(pattern)s ESCAPE '\\'"
         params["pattern"] = f"%{escape_like(q)}%"
     rows = conn.execute(
-        _ITEMS + name_filter + " ORDER BY c.name, p.set_code, p.collector_number, i.finish,"
-        " i.condition, i.language LIMIT %(limit)s OFFSET %(offset)s",
+        f"SELECT * FROM ({_ITEMS}{name_filter}) AS mine ORDER BY {SORTS[sort]}"
+        " LIMIT %(limit)s OFFSET %(offset)s",
         params,
     ).fetchall()
     totals = conn.execute(

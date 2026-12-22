@@ -7,6 +7,7 @@ import { CardTile, WALL } from "@/components/card_tile";
 import { Choice } from "@/components/choice";
 import { Notice } from "@/components/notice";
 import { Pager } from "@/components/pager";
+import { SortableHeading } from "@/components/sortable_heading";
 import { Symbols } from "@/components/symbols";
 import { ApiError, searchCards, searchPrintings, type Card, type PrintingRow } from "@/lib/api";
 import {
@@ -17,7 +18,6 @@ import {
   EMPTY,
   FORMATS,
   MANA_VALUES,
-  nextSort,
   PAGE_SIZE,
   RARITIES,
   readSearch,
@@ -351,7 +351,7 @@ function Printings({
   onOpen: (open: Open) => void;
 }) {
   const heading = (column: keyof typeof COLUMN_SORTS, label: string, className = "") => (
-    <Heading
+    <SortableHeading
       label={label}
       orders={COLUMN_SORTS[column]}
       sort={sort}
@@ -400,39 +400,5 @@ function Printings({
         </tbody>
       </table>
     </div>
-  );
-}
-
-/** A column's name as a button: click to sort by it, click again to flip the order. */
-function Heading({
-  label,
-  orders,
-  sort,
-  onSort,
-  className,
-}: {
-  label: string;
-  orders: readonly [string, string];
-  sort: string;
-  onSort: (sort: string) => void;
-  className: string;
-}) {
-  const direction = sort === orders[0] ? "ascending" : sort === orders[1] ? "descending" : undefined;
-  return (
-    <th aria-sort={direction} className={`p-0 font-normal whitespace-nowrap ${className}`}>
-      <button
-        onClick={() => onSort(nextSort(orders, sort))}
-        className={`group min-h-10 px-3 hover:text-ink ${direction ? "text-ink" : ""}`}
-      >
-        {label}
-        {/* Always takes its space, so a column never shifts when it is chosen. */}
-        <span
-          aria-hidden
-          className={`ml-1 inline-block w-3 text-brass ${direction ? "" : "opacity-0 group-hover:opacity-60"}`}
-        >
-          {direction === "descending" ? "↓" : "↑"}
-        </span>
-      </button>
-    </th>
   );
 }
