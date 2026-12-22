@@ -25,8 +25,8 @@ from app.core.validator import (
     validate_deck,
 )
 
-# Every card whose full name or any face name matches, case-insensitively. One scan
-# of the ~35k cards: comparing each face name in lower case rules out an index.
+# Every card whose full name or any face name matches, case-insensitively.
+# The WHERE must match cards_lookup_names_idx (db/schema.sql) exactly, or it reads every card.
 LOOKUP_SQL = """
     SELECT oracle_id::text, name, face_names, layout, type_line,
            coalesce(oracle_text, '') AS oracle_text, color_identity, legalities, edhrec_rank,
@@ -34,8 +34,7 @@ LOOKUP_SQL = """
            coalesce(power, card_faces -> 0 ->> 'power') AS power,
            coalesce(toughness, card_faces -> 0 ->> 'toughness') AS toughness
     FROM cards
-    WHERE lower(name) = ANY(%(keys)s)
-       OR EXISTS (SELECT 1 FROM unnest(face_names) AS f WHERE lower(f) = ANY(%(keys)s))
+    WHERE card_lookup_names(name, face_names) && %(keys)s::text[]
 """
 
 

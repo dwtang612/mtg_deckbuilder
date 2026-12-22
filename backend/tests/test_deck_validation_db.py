@@ -2,7 +2,7 @@
 
 from app.ingest.repository import upsert_cards
 from app.ingest.scryfall_mapping import map_card
-from app.services.deck_validation import check_decklist, lookup_cards
+from app.services.deck_validation import LOOKUP_SQL, check_decklist, lookup_cards
 from tests.scryfall_samples import FIRE_ICE, SOL_RING, sample
 
 PLAYTEST_SOL_RING = sample(
@@ -24,6 +24,16 @@ def test_lookup_matches_full_and_face_names_case_insensitively(conn):
     fire_ice = next(c for c in found if c.name == "Fire // Ice")
     assert fire_ice.face_names == ("Fire", "Ice")
     assert fire_ice.color_identity == frozenset("RU")
+
+
+def test_lookup_can_use_its_index(conn):
+    """The query and cards_lookup_names_idx must stay in step: if either changes alone, every
+    lookup reads the whole table."""
+    _load(conn, SOL_RING, FIRE_ICE)
+    with conn.transaction(force_rollback=True):
+        conn.execute("SET LOCAL enable_seqscan = off")
+        plan = conn.execute("EXPLAIN " + LOOKUP_SQL, {"keys": ["sol ring"]}).fetchall()
+    assert "cards_lookup_names_idx" in str(plan)
 
 
 def test_lookup_with_no_names_skips_the_query(conn):
