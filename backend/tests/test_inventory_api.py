@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -73,6 +75,7 @@ def collection(client, headers=None, **params):
         ("POST", "/api/inventory/remove"),
         ("GET", f"/api/inventory/cards/{SOL_RING['oracle_id']}"),
         ("DELETE", "/api/inventory?confirm=everything"),
+        ("GET", "/api/inventory/export"),
     ],
 )
 def test_every_route_needs_sign_in(client, method, path):
@@ -409,3 +412,42 @@ def test_bad_parameters_are_422(client):
 def test_a_file_over_the_size_cap_is_413(client, monkeypatch):
     monkeypatch.setattr(collection_csv, "MAX_IMPORT_BYTES", 100)
     assert upload(client, FILE + "\n" + "Sol Ring,C21,263,,1,,,\n" * 10).status_code == 413
+
+
+# --- exporting a CSV -----------------------------------------------------------------------
+
+
+def test_an_export_imports_back_unchanged(client):
+    add(client, set="c21", number="263", quantity=3, condition="LP", language="ja")
+    add(client, set="c21", number="263", finish="foil", condition="DMG")
+    add(client, scryfall_id=ISD["id"], finish="foil", condition="HP", language="zhs")
+    before = collection(client)
+    resp = client.get("/api/inventory/export")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "text/csv; charset=utf-8"
+    assert resp.headers["cache-control"] == "no-store"
+    assert re.fullmatch(
+        r'attachment; filename="mtg_collection_\d{4}_\d\d_\d\d\.csv"',
+        resp.headers["content-disposition"],
+    )
+    again = upload(client, resp.content, dry_run="false").json()
+    assert again["skipped"]["rows"] == 0
+    assert again["changes"] == {"added": 0, "changed": 0, "unchanged": 3, "removed": 0}
+
+    client.delete("/api/inventory", params={"confirm": "everything"})
+    upload(client, resp.content, dry_run="false")  # and it restores an emptied collection
+    assert collection(client) == before
+
+
+def test_an_export_holds_only_the_players_own_cards(client, other):
+    add(client, set="c21", number="263")
+    add(client, set="cmm", number="400", headers=other)
+    mine = client.get("/api/inventory/export").text
+    theirs = client.get("/api/inventory/export", headers=other).text
+    assert C21["id"] in mine and CMM["id"] not in mine
+    assert CMM["id"] in theirs and C21["id"] not in theirs
+
+
+def test_an_empty_collection_exports_just_the_header(client):
+    lines = client.get("/api/inventory/export").text.splitlines()
+    assert lines == [",".join(collection_csv.EXPORT_COLUMNS)]

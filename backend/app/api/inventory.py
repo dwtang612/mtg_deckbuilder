@@ -6,10 +6,11 @@ never by user: there is no user field to send, so there is nothing to spoof.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Any, Self
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
@@ -113,6 +114,25 @@ def delete_all(
     if confirm != "everything":
         raise HTTPException(400, "Add ?confirm=everything to delete your whole collection.")
     return {"deleted_entries": _run(lambda c: inv.delete_collection(c, user.id))}
+
+
+@router.get(
+    "/export",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {"schema": {"type": "string"}}}}},
+)
+def export_csv(user: CurrentUser) -> Response:
+    """Download your whole collection as a CSV. Importing the file back changes nothing."""
+    rows = _run(lambda c: inv.export_rows(c, user.id))
+    filename = f"mtg_collection_{datetime.now(UTC):%Y_%m_%d}.csv"
+    return Response(
+        collection_csv.write_collection_csv(rows),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",  # private data: no browser or proxy keeps a copy
+        },
+    )
 
 
 _CSV_BODY = {

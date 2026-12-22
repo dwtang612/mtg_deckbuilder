@@ -70,6 +70,9 @@ that retired design; nothing in it reflects the current system.
     entries and 3,289 copies; the 4 tokens are reported; a second import changes nothing;
     0.2 s locally. 57 new tests, 504 passing with `--live`, 2026-12-21. Excel left out: every
     common app exports CSV. Awaiting review
+  - [x] 4c-4: CSV export (`GET /api/inventory/export`), 2026-12-22: an exported file imports
+    back with no changes, checked on the real ManaBox collection and on a full 20,000-entry
+    one. Awaiting review
 - [ ] Phase 5: `frontend/` web UI (replaces the dev card browser at `backend/app/static/`)
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
@@ -291,6 +294,7 @@ Request flow for `/deck/suggest`:
 | `GET /api/inventory/cards/{oracle_id}` | sign-in | free | every copy you own of one card, across printings |
 | `DELETE /api/inventory?confirm=everything` | sign-in | free | delete your whole collection |
 | `POST /api/inventory/import?mode=replace&dry_run=true` | sign-in | free | import a collection CSV sent as the body (`text/csv`, UTF-8, up to 4 MB and 20,000 rows); a preview unless `dry_run=false`; `mode=replace` (default) makes the collection match the file, `mode=add` adds to it; reports every skipped row with its line and reason |
+| `GET /api/inventory/export` | sign-in | free | download your whole collection as a CSV (name, set, number, finish, quantity, condition, language, Scryfall ID); never cached |
 | `DELETE /api/me?confirm=delete-my-account` | sign-in | free | delete your account: collection and Supabase user; `account_deleted` is false locally, where there is no Supabase user table |
 
 Listing speed (both `/api/cards` routes). Supabase's free database (Nano) has 0.5 GB of
@@ -647,6 +651,11 @@ references `printings` with `ON DELETE RESTRICT`.
     (for profit and loss) would need a column; a possible follow-up.
   - Tests use made-up rows only. A player's real export is their data and never enters
     the repository.
+- **CSV export (4c-4).** `write_collection_csv` sits beside the parser in
+  `core/collection_csv.py` and uses headers and words the import reads, so an export is also
+  a backup: importing it back changes nothing. A cell a spreadsheet would run as a formula
+  (starting with `=`, `+`, `-`, `@`, tab or return; "+2 Mace" is a real card) gets a leading
+  apostrophe, which the import removes.
 - Decks saved in `localStorage` are offered for import on first sign-in.
 
 **Least privilege and account deletion (4c-2, `db/schema.sql`).**
@@ -952,8 +961,8 @@ Test suites (`backend/tests/`):
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
-| `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, per-card holdings, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo | test DB |
-| `test_collection_csv.py` | the CSV translator: ManaBox mapping, header spellings and delimiters, finish, condition and language words, every row problem with its line, row and encoding limits | nothing |
+| `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, per-card holdings, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only | test DB |
+| `test_collection_csv.py` | the CSV translator: ManaBox mapping, header spellings and delimiters, finish, condition and language words, every row problem with its line, row and encoding limits; export and import keep every finish, condition and language, no cell can run as a formula | nothing |
 | `test_ingest_cli.py` | the ingest script end to end with Scryfall faked over HTTP; real cards shown by a memorabilia printing kept; mass-removal refusal and override, any login but the required one refused before anything happens, database size logged every run, browsing views rebuilt | test DB |
 | `test_deck_validation_db.py` | name lookup SQL, parse -> resolve -> validate | test DB |
 | `test_search.py` | query syntax, all vs target, name weighting, every filter, bad input | test DB |

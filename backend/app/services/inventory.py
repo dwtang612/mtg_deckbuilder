@@ -184,6 +184,23 @@ def list_collection(
     }
 
 
+def export_rows(conn: psycopg.Connection, user_id: UUID) -> list[dict[str, Any]]:
+    """Every entry the user owns, in the order the collection lists them, for the CSV export.
+    At most MAX_ROWS_PER_USER rows, so the whole file fits comfortably in memory."""
+    return conn.execute(
+        """
+        SELECT c.name, p.set_code, p.set_name, p.collector_number, i.finish, i.quantity,
+               i.condition, i.language, i.scryfall_id::text
+        FROM inventory_items i
+        JOIN printings p USING (scryfall_id)
+        JOIN cards c ON c.oracle_id = p.oracle_id
+        WHERE i.user_id = %s
+        ORDER BY c.name, p.set_code, p.collector_number, i.finish, i.condition, i.language
+        """,
+        (user_id,),
+    ).fetchall()
+
+
 def card_holdings(conn: psycopg.Connection, user_id: UUID, oracle_id: UUID) -> dict[str, Any]:
     """Every copy the user owns of one card, across all its printings ("do I own Sol Ring?")."""
     rows = conn.execute(

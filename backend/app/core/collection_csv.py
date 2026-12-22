@@ -1,4 +1,5 @@
-"""Collection CSV text -> import rows. Pure functions: no database, no network.
+"""Collection CSV text -> import rows, and back (`write_collection_csv`). Pure functions: no
+database, no network.
 
 Translates another app's export into our vocabulary (finish, condition, language) and
 reports every row it cannot use, with its line number and a reason. Which printing a row
@@ -16,7 +17,9 @@ from __future__ import annotations
 import csv
 import io
 import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 MAX_IMPORT_BYTES = 4_000_000  # about 23,000 ManaBox rows; the collection limit is 20,000
@@ -246,7 +249,7 @@ def parse_collection_csv(text: str) -> ParsedImport:
 def _row(line: int, cells: list[str], index: dict[str, int]) -> ImportRow | RowProblem:
     def cell(field: str) -> str:
         i = index.get(field)
-        return cells[i].strip() if i is not None and i < len(cells) else ""
+        return _unguard(cells[i].strip()) if i is not None and i < len(cells) else ""
 
     name = cell("name") or None
 
@@ -294,3 +297,52 @@ def _row(line: int, cells: list[str], index: dict[str, int]) -> ImportRow | RowP
     return ImportRow(
         line, name, scryfall_id, set_code, number, finish, condition, language, quantity
     )
+
+
+# ------------------------------------------------------------------ export
+
+# Headers and words the import above reads back, so an export is also a backup.
+EXPORT_COLUMNS = (
+    "Name", "Set code", "Set name", "Collector number", "Foil", "Quantity", "Condition",
+    "Language", "Scryfall ID",
+)  # fmt: skip
+EXPORT_FINISHES = {"nonfoil": "normal", "foil": "foil", "etched": "etched"}
+EXPORT_CONDITIONS = {
+    "NM": "near_mint",
+    "LP": "lightly_played",
+    "MP": "moderately_played",
+    "HP": "heavily_played",
+    "DMG": "damaged",
+}
+# A spreadsheet runs a cell that starts with one of these as a formula. A leading apostrophe
+# makes it text; the import takes it off again. "+2 Mace" is a real card.
+FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _guard(value: str) -> str:
+    return "'" + value if value.startswith(FORMULA_STARTS) else value
+
+
+def _unguard(value: str) -> str:
+    return value[1:] if value[:1] == "'" and value[1:].startswith(FORMULA_STARTS) else value
+
+
+def write_collection_csv(rows: Iterable[Mapping[str, Any]]) -> str:
+    """Collection entries (`services/inventory.export_rows`) as CSV text, header first."""
+    out = io.StringIO(newline="")
+    writer = csv.writer(out)
+    writer.writerow(EXPORT_COLUMNS)
+    for r in rows:
+        cells = (
+            r["name"],
+            r["set_code"].upper(),
+            r["set_name"],
+            r["collector_number"],
+            EXPORT_FINISHES[r["finish"]],
+            r["quantity"],
+            EXPORT_CONDITIONS[r["condition"]],
+            r["language"],
+            r["scryfall_id"],
+        )
+        writer.writerow([_guard(str(c)) for c in cells])
+    return out.getvalue()

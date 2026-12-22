@@ -5,6 +5,8 @@ Every row here is made up; no real export is ever committed.
 
 from __future__ import annotations
 
+import csv
+import io
 from uuid import UUID
 
 import pytest
@@ -157,3 +159,39 @@ def test_only_utf8_is_accepted():
     assert cc.decode("\ufeffName\nLim-Dûl".encode()) == "Name\nLim-Dûl"
     with pytest.raises(cc.ImportFileError, match="UTF-8"):
         cc.decode("Name\nLim-Dûl".encode("latin-1"))
+
+
+def exported(**overrides) -> dict:
+    row = {
+        "name": "Sol Ring", "set_code": "c21", "set_name": "Commander 2021",
+        "collector_number": "263", "finish": "nonfoil", "quantity": 2, "condition": "NM",
+        "language": "en", "scryfall_id": ID,
+    }  # fmt: skip
+    return row | overrides
+
+
+@pytest.mark.parametrize("finish", ["nonfoil", "foil", "etched"])
+@pytest.mark.parametrize("condition", ["NM", "LP", "MP", "HP", "DMG"])
+def test_export_then_import_keeps_every_finish_and_condition(finish, condition):
+    text = cc.write_collection_csv([exported(finish=finish, condition=condition)])
+    parsed = cc.parse_collection_csv(text)
+    assert parsed.problems == []
+    row = cc.ImportRow(2, "Sol Ring", UUID(ID), "c21", "263", finish, condition, "en", 2)
+    assert parsed.rows == [row]
+
+
+def test_export_then_import_keeps_every_language():
+    text = cc.write_collection_csv([exported(language=code) for code in cc.LANGUAGE_CODES])
+    assert [r.language for r in cc.parse_collection_csv(text).rows] == list(cc.LANGUAGE_CODES)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["+2 Mace", "=1+1", "-1", "@cmd", 'Kongming, "Sleeping Dragon"', "Lim-D\u00fbl's Vault",
+     "'Quoted", "Fire // Ice"],
+)  # fmt: skip
+def test_no_exported_cell_can_run_as_a_formula_and_names_survive(name):
+    text = cc.write_collection_csv([exported(name=name, set_name="=HYPERLINK(1)")])
+    cells = list(csv.reader(io.StringIO(text, newline="")))[1]
+    assert not any(c.startswith(cc.FORMULA_STARTS) for c in cells)
+    assert cc.parse_collection_csv(text).rows[0].name == name
