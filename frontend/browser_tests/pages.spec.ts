@@ -1,3 +1,4 @@
+import { SITE } from "./addresses";
 import { expect, signIn, test } from "./stand_ins";
 
 test.describe("on a phone", () => {
@@ -143,4 +144,15 @@ test("the home page opens with our own drawing, in both themes", async ({ page }
     await page.setViewportSize({ width, height: 740 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }
+});
+
+test("visits are counted by page, without searches or sign-in codes", async ({ page, site }) => {
+  await page.goto("/cards/?q=ring");
+  await expect.poll(() => site.visits).toContain(`${SITE}/cards/`);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Decks" }).click();
+  await expect.poll(() => site.visits).toContain(`${SITE}/decks/`);
+  await page.goto("/decks/?deck=new&code=one_time_code#part");
+  await expect.poll(() => site.visits.length).toBeGreaterThan(2);
+  expect(site.visits.join()).not.toMatch(/[?#]|ring|code/);
+  await expect(page.getByText("Vercel counts visits for us, without cookies")).toBeVisible();
 });

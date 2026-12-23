@@ -21,6 +21,7 @@ export default defineConfig({
       NEXT_PUBLIC_API_URL: API,
       NEXT_PUBLIC_SUPABASE_URL: AUTH,
       NEXT_PUBLIC_SUPABASE_KEY: "stand_in_key",
+      NEXT_PUBLIC_ANALYTICS: "on",
       // Both off on the published site, but kept working.
       NEXT_PUBLIC_DECK_ADVICE: "on",
       NEXT_PUBLIC_ACCOUNTS: "on",
