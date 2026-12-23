@@ -89,6 +89,13 @@
 }
 
 @layer components {
+  .page_width {
+    @apply mx-auto w-full max-w-6xl;
+  }
+  /* The dashboard shows a lot at once, so its page, header and footer are wider. */
+  body:has(.dashboard) .page_width {
+    @apply max-w-[96rem];
+  }
   .title {
     @apply text-4xl font-semibold tracking-tight;
   }
@@ -103,6 +110,10 @@
   }
   .field {
     @apply min-h-10 w-full rounded-md border border-line bg-bench px-3 text-base placeholder:text-muted sm:text-sm;
+  }
+  [data-player] .visitors_only,
+  html:not([data-player]) .players_only {
+    display: none;
   }
   .link {
     @apply text-brass underline-offset-4 hover:underline;

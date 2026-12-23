@@ -4,10 +4,13 @@
 import { test as base, expect, type Page, type Request, type Route } from "@playwright/test";
 import type {
   Card,
+  DashboardData,
+  DayValue,
   DeckCard,
   DeckReport,
   Entry,
   Finish,
+  Movers,
   ImportReport,
   NewCopies,
   Printing,
@@ -172,6 +175,11 @@ export class StandIns {
       ...copies,
     });
   }
+
+  /** What the daily sync recorded, and the price changes by period. */
+  history: DayValue[] = [];
+  dashboard: Partial<DashboardData> = {};
+  movers: Partial<Record<string, Movers>> = {};
 
   /** Set to make every page of the collection this short. */
   pageSize: number | null = null;
@@ -367,6 +375,31 @@ export class StandIns {
         const page = items.slice(from, from + (this.pageSize ?? Number(query.get("limit"))));
         return reply(200, { items: page, totals: this.totals() });
       }
+      case "GET /api/inventory/dashboard": {
+        const totals = this.totals();
+        const all = (name: string, code: string | null = null) => [
+          { name, code, copies: totals.copies, value_usd: totals.value_usd },
+        ];
+        const body: DashboardData = {
+          totals,
+          history: this.history,
+          stats: { average_usd: 1.5, median_usd: 1.5, top_share: 1, gain_percent: null },
+          breakdown: {
+            set: all("Test Set", "NEW"), color: all("Colorless"), rarity: all("uncommon"),
+            type: all("Artifact"), finish: all("nonfoil"), condition: all("NM"),
+            price: all("$1 to $5"), year: all("2026"),
+          },
+          concentration: Array.from({ length: 51 }, (_, i) => i / 50),
+          top_cards: [], best_buys: [], worst_buys: [],
+          ...this.dashboard,
+        };
+        return reply(200, body);
+      }
+      case "GET /api/inventory/movers": {
+        const days = query.get("days")!;
+        const none: Movers = { days: Number(days), first_day: null, gainers: [], losers: [] };
+        return reply(200, this.movers[days] ?? none);
+      }
       case "POST /api/inventory/add": {
         const body = { quantity: 1, paid_each: null, ...request.postDataJSON() };
         return reply(200, { quantity: this.add(body).quantity });
@@ -441,7 +474,7 @@ export class StandIns {
 type Reply = (status: number, body?: unknown, headers?: Record<string, string>) => Promise<void>;
 
 export async function signIn(page: Page): Promise<void> {
-  await page.goto("/sign_in/");
+  await page.goto("/sign_in/?next=%2Fcollection%2F");
   await page.getByLabel("Email").fill(PLAYER.email);
   await page.getByLabel("Password").fill(PLAYER.password);
   await page.getByRole("main").getByRole("button", { name: "Sign in" }).click();

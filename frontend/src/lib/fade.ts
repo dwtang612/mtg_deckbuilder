@@ -7,5 +7,7 @@ export function fade(change: () => void) {
     change();
     return;
   }
-  document.startViewTransition(() => flushSync(change));
+  // Resizing the window cuts a fade short, and the browser reports that here. The change itself is
+  // made all the same; if making it fails, that is still reported.
+  document.startViewTransition(() => flushSync(change)).ready.catch(() => {});
 }

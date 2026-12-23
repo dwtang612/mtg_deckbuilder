@@ -67,5 +67,5 @@ test("signing in goes back to the page it was asked from", async ({ page }) => {
   await expect(signedOut(page)).toBeVisible();
   await page.goto("/sign_in/?next=https://elsewhere.test/"); // someone else's link
   await signInHere();
-  await expect(page).toHaveURL("/collection/");
+  await expect(page).toHaveURL("/");
 });

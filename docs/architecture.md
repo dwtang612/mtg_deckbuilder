@@ -153,7 +153,8 @@ that retired design; nothing in it reflects the current system.
   - [ ] Phase 8: value history and dashboard
     - [x] 8a, recording, 2026-12-23 (see "Value history" below). Awaiting review, then several
       days in a row on the hosted sync
-    - [ ] 8b, the dashboard page
+    - [x] 8b, the dashboard, 2026-12-23: the main page of a signed-in player (Dennis). 16 new API
+      tests, 6 website unit tests and 7 browser tests. Awaiting review, and a look with real history
   - [ ] Phase 9: open registration
   - [ ] Phase 10: friends
   - [ ] Phase 11: trades
@@ -213,9 +214,9 @@ history cannot be filled in later, so each day without it is missing from every 
   nothing, and deleting an account deletes its history.
 
 **Phase 9: open registration.** Needed before anyone but Dennis can use the rest. Closed until then
-(2026-12-23): the lock is Supabase's "Allow new users to sign up" setting, off. The site grays
-out Sign in and hides the new account form unless built with `NEXT_PUBLIC_ACCOUNTS=on`, as the
-browser tests are; Dennis signs in at `/sign_in/` directly. Opening means both.
+(2026-12-23): the lock is Supabase's "Allow new users to sign up" setting, off. The site hides
+the new account form unless built with `NEXT_PUBLIC_ACCOUNTS=on`, as the browser tests are. Signing
+in to an account that exists works for anyone (Dennis, 2026-12-23). Opening means both.
 - 9a: an email service (custom SMTP) in Supabase, so strangers can confirm and reset. By hand.
 - 9b: database backups, with one practice restore.
 - 9c: the account deletion test on the real project, and a limit on sign-up abuse.
@@ -426,6 +427,8 @@ Request flow for `/deck/suggest`:
 | `GET /api/cards/{oracle_id}/printings` | none | free | every paper printing of a card, newest first; 404 for an unknown card |
 | `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID and email; 401 without a valid token, 503 if sign-in is not configured |
 | `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
+| `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
+| `GET /api/inventory/movers?days=7` | sign-in | free | your five cards up the most and five down the most over about a week, month, three months or a year (`days` 7, 30, 90 or 365), and the first day we have prices for |
 | `POST /api/inventory/add` | sign-in | free | add copies: `{scryfall_id}` or `{set, number}`, plus `finish`, `condition`, `language`, `quantity` (1 to 1,000) and `paid_each` (USD per copy, optional); returns the entry's new count |
 | `POST /api/inventory/remove` | sign-in | free | same body; removing more than you own is 409, reaching 0 deletes the entry |
 | `POST /api/inventory/price` | sign-in | free | set what every copy of one entry cost: the same body with `paid_each` (required; `null` forgets it) and no `quantity`; 404 if you do not own it |
@@ -655,6 +658,28 @@ Data quirks seen in the live file (relevant to Phase 2):
   months: 7 MB for one player, 85 MB for 15 who share almost no cards (the worst case; about 120 MB
   was free on 2026-12-23). The space alarm sounds long before that; keeping fewer weeks is the first
   thing to cut.
+
+### Dashboard (Phase 8b, `services/dashboard.py`, `components/dashboard.tsx`)
+
+- Signed in, the main page (`/`) is the dashboard; for everyone else it is the welcome page. The
+  built page holds the welcome; `lib/saved_sign_in.ts` hides it before the first paint in a browser
+  that holds a sign-in, so a player never sees it flash by. Signing in lands on `/` unless it was
+  asked for from another page.
+- One dense page with everything in view (Dennis, 2026-12-23: "a dashboard for analysts"): eight
+  figures, value against paid, price changes, sets, price bands, concentration, release years,
+  colors, types, rarity, finish, condition, the ten most valuable cards, best and worst buys. Panels
+  are divided by hairlines, not boxed. This page, its header and its footer are wider than the rest.
+- One period (1W, 1M, 3M, 1Y) sets the chart, the change and the price changes together. It opens on
+  the longest one the history fills.
+- Value against paid by day, from `collection_values`. The line breaks at a day that was not
+  recorded. Buying cards raises the value without a gain, so a change with purchases in it names
+  them and is not colored as a gain. Charts read by pointer or arrow keys (`use_reader.ts`).
+- Price changes: today's price against the last one recorded a period ago (up to 31 days older, since
+  old prices are monthly), times the copies owned now, each finish against its own past price.
+- Average, median, concentration, top cards and buys count only copies with a price today; best and
+  worst buys also need a recorded cost.
+- Breakdowns read `browse_cards`, not `cards`, so they stay in memory on the hosted database. The
+  whole page takes 0.04 s in the database for 2,400 entries locally.
 
 ### Search rules (Phase 2, `services/search.py`)
 
@@ -1252,6 +1277,7 @@ Test suites (`backend/tests/`):
 | `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |
 | `test_collection_csv.py` | the CSV translator: ManaBox mapping, header spellings and delimiters, finish, condition and language words, every row problem with its line, row and encoding limits; export and import keep every finish, condition and language, no cell can run as a formula; prices read safely and exact totals survive an export | nothing |
 | `test_value_history.py` | saved totals equal the collection page's, one row a day, latest totals kept, zeros after emptying, weekly prices, thinning over 70 weeks, reissued printings, account deletion, `mtg_app` permissions, recorded on new, unchanged and failed syncs, a recording failure fails the run | test DB |
+| `test_dashboard_api.py` | recorded days only, every division of the value adds up to it, averages, concentration, top cards and buys, movers by finish and period, no far older price used, isolation between players | test DB |
 | `test_ingest_cli.py` | the ingest script end to end with Scryfall faked over HTTP; real cards shown by a memorabilia printing kept; mass-removal refusal and override, any login but the required one refused before anything happens, database size logged every run, browsing views rebuilt | test DB |
 | `test_deck_validation_db.py` | name lookup SQL, parse -> resolve -> validate | test DB |
 | `test_search.py` | query syntax, all vs target, name weighting, every filter, bad input | test DB |

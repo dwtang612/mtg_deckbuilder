@@ -8,9 +8,9 @@ export const SUPABASE_KEY = (process.env.NEXT_PUBLIC_SUPABASE_KEY ?? "").trim();
 /** Claude's advice on decks: built, and off until the site takes it up again. */
 export const DECK_ADVICE = process.env.NEXT_PUBLIC_DECK_ADVICE === "on";
 
-/** Accounts are closed to visitors until Phase 9: "Sign in" is grayed out and nobody can join. The
- *  sign-in page still works for whoever knows its address. The lock against new accounts is
- *  Supabase's "Allow new users to sign up" setting, not this. */
+/** New accounts are closed until Phase 9: nothing on the site offers one. Signing in to an account
+ *  that exists always works. The lock itself is Supabase's "Allow new users to sign up" setting,
+ *  not this. */
 export const ACCOUNTS = process.env.NEXT_PUBLIC_ACCOUNTS === "on";
 
 /** Counting visits: on for the published site only (vercel.json), where Vercel answers for it. */
