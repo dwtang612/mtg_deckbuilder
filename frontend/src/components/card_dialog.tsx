@@ -13,6 +13,7 @@ import {
   type Printing,
 } from "@/lib/api";
 import { finishesOf, FORMATS, priceOf } from "@/lib/card_search";
+import { ACCOUNTS } from "@/lib/config";
 import {
   conditionName,
   CONDITIONS,
@@ -327,8 +328,13 @@ function AddForm({
         </>
       ) : (
         <p className="text-muted">
-          <SignInLink className="link">Sign in</SignInLink>{" "}
-          to add it to your collection.
+          {ACCOUNTS ? (
+            <>
+              <SignInLink className="link">Sign in</SignInLink> to add it to your collection.
+            </>
+          ) : (
+            "Collections are coming soon."
+          )}
         </p>
       )}
       {result && <Notice tone={result.tone}>{result.text}</Notice>}
