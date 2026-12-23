@@ -1,20 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { CardFan } from "@/components/card_fan";
 import { useSession } from "@/components/session";
-
-const image = (path: string) => `https://cards.scryfall.io/normal/front/${path}`;
-// Two columns, the second set lower.
-const PLATES = [
-  [
-    { name: "Atraxa, Praetors' Voice", src: image("d/0/d0d33d52-3d28-4635-b985-51e126289259.jpg") },
-    { name: "Sol Ring", src: image("f/c/fc817e07-c1f3-469f-9cf7-0945dea7400f.jpg") },
-  ],
-  [
-    { name: "Rhystic Study", src: image("9/f/9f37c5b6-a59c-45cd-9a99-e9357fe9ea1b.jpg") },
-    { name: "Birds of Paradise", src: image("4/9/492c2f9a-51e7-4e0f-9899-23bf43ea988b.jpg") },
-  ],
-];
+import { Wheel } from "@/components/wheel";
 
 const FEATURES = [
   {
@@ -43,12 +32,27 @@ export default function Home() {
   const signedIn = session.status === "signed_in";
   return (
     <>
-      <div className="grid items-center gap-10 pb-14 sm:gap-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-18 lg:pb-20">
-        <div>
-          <h1 className="text-[2.5rem] leading-[1.05] font-semibold tracking-tight lg:text-[3.5rem]">
-            Know what is in your boxes, and what it is worth.
+      {/* Dark in both themes. The shadow carries the color to both edges of the window, and the
+          clip keeps it from reaching above or below. */}
+      <section
+        aria-labelledby="name"
+        data-theme="dark"
+        className="relative -mt-8 grid items-center gap-10 bg-bench py-14 text-ink shadow-[0_0_0_100vmax_var(--color-bench)] [clip-path:inset(0_-100vmax)] sm:-mt-12 sm:py-20 lg:grid-cols-2 lg:gap-14 lg:py-28"
+      >
+        <div
+          aria-hidden
+          className="absolute inset-x-0 bottom-0 h-1/2 bg-[radial-gradient(closest-side,#2a2720,transparent)] lg:inset-y-0 lg:left-auto lg:h-auto lg:w-3/5"
+        />
+        <div className="relative">
+          <Wheel className="-ml-1 size-16 text-brass lg:size-24" />
+          <h1 id="name" className="mt-5 text-[3.25rem] leading-none font-semibold tracking-tight sm:text-7xl lg:mt-6 lg:text-[5.5rem]">
+            Deck<span className="text-brass">wright</span>
           </h1>
-          <p className="mt-6 max-w-[42ch] text-lg leading-relaxed text-pretty text-muted">
+          <p className="mt-5 max-w-[24ch] text-[1.375rem] leading-snug sm:text-[1.75rem] lg:text-[2rem]">
+            Know what is in your boxes, and what it is worth.
+          </p>
+          <div aria-hidden className="mt-7 h-[3px] w-14 rounded-full bg-brass" />
+          <p className="mt-7 max-w-[44ch] leading-relaxed text-pretty text-muted">
             Keep your whole Magic collection in one place, down to the printing, with today&apos;s
             prices beside what you paid.
           </p>
@@ -67,26 +71,11 @@ export default function Home() {
             </Link>
           </div>
         </div>
-        <div className="mx-auto grid w-full max-w-md grid-cols-2 items-start gap-3.5 sm:gap-7 lg:mr-0">
-          {PLATES.map((cards, column) => (
-            <div key={column} className={`grid gap-3.5 sm:gap-7 ${column ? "pt-7 sm:pt-14" : ""}`}>
-              {cards.map((card) => (
-                <img
-                  key={card.name}
-                  src={card.src}
-                  alt={card.name}
-                  width={488}
-                  height={680}
-                  className="h-auto w-full rounded-[4.5%] bg-panel"
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
+        <CardFan className="relative mx-auto h-auto w-full max-w-md lg:max-w-none" />
+      </section>
       <section
         aria-label="What Deckwright does"
-        className="grid gap-10 border-t border-line pt-12 pb-6 md:grid-cols-3 md:gap-12 lg:pt-16 lg:pb-12"
+        className="grid gap-10 pt-12 pb-6 md:grid-cols-3 md:gap-12 lg:pt-16 lg:pb-12"
       >
         {FEATURES.map(({ title, text }) => (
           <div key={title}>

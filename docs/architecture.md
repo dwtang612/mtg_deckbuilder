@@ -112,8 +112,9 @@ that retired design; nothing in it reflects the current system.
       101 website unit tests and 28 browser tests. Awaiting review
     - [x] Filters always in view, one card to a row on a phone, deleting chosen cards or a whole collection,
       sign-in that returns to the page before, and a home page for the new direction, 2026-12-23.
-      104 website unit tests and 35 browser tests. Awaiting review
-    - [ ] A more flavorful home page (Dennis: later)
+      104 website unit tests and 36 browser tests. Awaiting review
+    - [ ] A more flavorful home page (Dennis: later); first step 2026-12-23, the link preview's
+      design (`components/card_fan.tsx`) at the top, in place of four Magic cards
     - [ ] The phone layout in detail (Dennis: later)
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
