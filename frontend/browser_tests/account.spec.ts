@@ -1,9 +1,8 @@
 import type { Page } from "@playwright/test";
-import { expect, PLAYER, signIn, test } from "./stand_ins";
+import { expect, PLAYER, signedOut, signIn, signOut, test } from "./stand_ins";
 
-const signedOut = (page: Page) =>
-  page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Sign in" });
-const saved = "Object.keys(localStorage).length";
+const expectNothingSaved = (page: Page) =>
+  expect.poll(() => page.evaluate(() => Object.keys(localStorage).length)).toBe(0);
 
 test("a wrong password is refused in plain words", async ({ page }) => {
   await page.goto("/sign_in/");
@@ -28,8 +27,8 @@ test("signing out leaves nothing behind", async ({ page, site }) => {
   await page.getByRole("link", { name: "Account" }).click();
   await expect(page.getByText(PLAYER.email)).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(signedOut(page)).toBeVisible();
-  expect(await page.evaluate(saved)).toBe(0);
+  await signedOut(page);
+  await expectNothingSaved(page);
   await page.goto("/collection/");
   await expect(page.getByRole("heading", { name: "Sign in first" })).toBeVisible();
   await expect(page.getByText("Test Ring")).toHaveCount(0);
@@ -43,9 +42,9 @@ test("deleting an account takes a typed confirmation", async ({ page, site }) =>
   expect(site.accountDeleted).toBe(false);
   await page.getByLabel(/^Type "delete"/).fill("delete");
   await button.click();
-  await expect(signedOut(page)).toBeVisible();
+  await signedOut(page);
   expect(site.accountDeleted).toBe(true);
-  expect(await page.evaluate(saved)).toBe(0);
+  await expectNothingSaved(page);
 });
 
 test("signing in goes back to the page it was asked from", async ({ page }) => {
@@ -62,10 +61,28 @@ test("signing in goes back to the page it was asked from", async ({ page }) => {
   await signInHere();
   await expect(page).toHaveURL("/cards/?q=ring");
 
-  await page.getByRole("link", { name: "Account" }).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(signedOut(page)).toBeVisible();
+  await signOut(page);
   await page.goto("/sign_in/?next=https://elsewhere.test/"); // someone else's link
   await signInHere();
   await expect(page).toHaveURL("/");
+});
+
+test("a slow sign-out leaves a player who has moved on where they are", async ({ page }) => {
+  await signIn(page);
+  let finish = () => {};
+  const held = new Promise<void>((done) => (finish = done));
+  await page.route("**/auth/v1/logout**", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.getByRole("link", { name: "Account" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("link", { name: "Decks" }).click();
+  await page.getByRole("button", { name: "Start a deck" }).click();
+  await page.getByLabel("Decklist").fill("1 Test Ring");
+  finish();
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Sign in" })).toBeVisible();
+  await page.getByRole("button", { name: "Check deck" }).click();
+  await expect(page.getByText("Ready to play in Commander")).toBeVisible();
+  await expect(page).toHaveURL(/^[^?]*\/decks\//);
 });

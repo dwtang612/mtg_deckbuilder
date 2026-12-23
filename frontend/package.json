@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:browser": "playwright test"
+    "browser": "playwright install --no-shell chromium",
+    "test:browser": "playwright test",
+    "test:browser:slow": "SLOW_MACHINE=1 playwright test --timeout=60000"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
@@ -18,7 +20,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.1",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

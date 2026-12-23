@@ -1,8 +1,8 @@
 import { defineConfig } from "@playwright/test";
 import { API, AUTH, SITE } from "./browser_tests/addresses";
 
-// Drives the finished site, security policy included, in the Chrome that is already installed
-// (GitHub's machines have it too). The API and Supabase are stand-ins: see stand_ins.ts.
+// Drives the finished site, security policy included, in the one exact Chrome that this version of
+// Playwright names: the same here and on GitHub. Get it with `npm run browser`. The API and Supabase are stand-ins: see stand_ins.ts.
 export default defineConfig({
   testDir: "browser_tests",
   fullyParallel: true,
@@ -10,7 +10,16 @@ export default defineConfig({
   timeout: 20_000,
   expect: { timeout: 5_000 },
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
-  use: { baseURL: SITE, channel: "chrome", trace: "retain-on-failure" },
+  retries: 0, // a test that passes on the second try is a fault to find, not to hide
+  use: {
+    baseURL: SITE,
+    channel: "chromium", // the full browser, as visitors have, not the cut-down one for tests
+    trace: "retain-on-failure",
+    locale: "en-US",
+    timezoneId: "UTC",
+    // No fades: a test never meets a page halfway. The tests about fading turn them on.
+    contextOptions: { reducedMotion: "reduce" },
+  },
   webServer: {
     command: `npm run build && node browser_tests/serve.mjs ${new URL(SITE).port}`,
     // Our own server's words, not just any answer on the port: another project's site once

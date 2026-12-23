@@ -1,33 +1,44 @@
 import { SITE } from "./addresses";
-import { expect, signIn, test } from "./stand_ins";
+import { expect, expectFits, signIn, test } from "./stand_ins";
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 360, height: 740 } });
-  const spill = "document.documentElement.scrollWidth - window.innerWidth";
 
   test("every page fits the screen", async ({ page, site }) => {
     site.own(0, 1, { quantity: 1000, finish: "foil", paid_each: "1.00" });
-    for (const path of ["/", "/cards/?view=printings", "/decks/", "/sign_in/", "/collection/"]) {
+    // Each page with what it loads last, so an empty page never counts as one that fits.
+    for (const [path, last] of [
+      ["/", "Coming soon"], ["/cards/?view=printings", "OLD 7"], ["/decks/", "Start a deck"],
+      ["/sign_in/", "Forgot your password?"], ["/collection/", "Sign in first"],
+    ] as const) {
       await page.goto(path);
-      await expect(page.getByRole("heading").first()).toBeVisible();
-      expect(await page.evaluate(spill), path).toBeLessThanOrEqual(0);
+      await expect(page.getByRole("main").getByText(last).first()).toBeVisible();
+      await expectFits(page, path);
     }
     await page.goto("/decks/?deck=new");
     await page.getByLabel("Decklist").fill("1 Test Ring\n12 Day Side // Night Side\n1 A name nobody knows");
     await page.getByRole("button", { name: "Check deck" }).click();
     const verdict = page.getByRole("region", { name: "Verdict" });
     await expect(verdict).toBeInViewport();
-    const header = (await page.getByRole("banner").boundingBox())!;
-    expect((await verdict.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height);
+    const below = async () => {
+      const [header, box] = [await page.getByRole("banner").boundingBox(), await verdict.boundingBox()];
+      return box!.y - (header!.y + header!.height);
+    };
+    await expect.poll(below).toBeGreaterThanOrEqual(0);
     for (const view of ["Wall", "List"]) {
       await page.getByRole("button", { name: view, exact: true }).click();
-      expect(await page.evaluate(spill), `deck, ${view}`).toBeLessThanOrEqual(0);
+      await expect(page.getByRole("button", { name: view, exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expectFits(page, `deck, ${view}`);
     }
     await signIn(page);
-    for (const path of ["/", "/cards/", "/decks/", "/collection/", "/account/"]) {
+    for (const [path, last] of [
+      ["/", "Release years"], ["/cards/", "Test Ring"], ["/decks/", "Test Ring"],
+      ["/collection/", "Test Ring"], ["/account/", "Set a new password"],
+    ] as const) {
       await page.goto(path);
       await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
-      expect(await page.evaluate(spill), `${path} signed in`).toBeLessThanOrEqual(0);
+      await expect(page.getByRole("main").getByText(last).first()).toBeVisible();
+      await expectFits(page, `${path} signed in`);
     }
   });
 
@@ -35,9 +46,13 @@ test.describe("on a phone", () => {
     await page.goto("/cards/?format=vintage");
     await expect(page.getByLabel("Playable in")).toHaveValue("vintage");
     const cards = page.getByRole("main").getByRole("listitem");
-    const [first, second] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!];
-    expect(second.y).toBeGreaterThan(first.y + first.height);
-    expect(second.x).toBe(first.x);
+    await expect(cards.nth(1)).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [first, second] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!];
+        return second.y > first.y + first.height && second.x === first.x;
+      })
+      .toBe(true);
   });
 });
 
@@ -125,13 +140,17 @@ test("the logo is in the browser tab, and in the header without crowding it", as
   const logo = nav.getByRole("link", { name: "Deckwright" });
   for (const width of [360, 389, 390, 639, 640, 1280]) {
     await page.setViewportSize({ width, height: 740 });
-    const [left, right] = [await logo.boundingBox(), await nav.getByRole("link", { name: "Cards" }).boundingBox()];
-    expect(left && right && left.x + left.width <= right.x, `room at ${width}`).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await expectFits(page, `at ${width}`);
+    const room = async () => {
+      const [left, right] = [await logo.boundingBox(), await nav.getByRole("link", { name: "Cards" }).boundingBox()];
+      return right!.x - (left!.x + left!.width);
+    };
+    await expect.poll(room, `room at ${width}`).toBeGreaterThanOrEqual(0);
   }
 });
 
 test("turning the phone while the page is fading is not an error", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/cards/");
   await page.getByRole("button", { name: /^Test Ring/ }).waitFor();
   for (const width of [900, 700, 900, 700]) {
@@ -151,7 +170,7 @@ test("the home page opens with our own drawing, in both themes", async ({ page }
   await expect(page.locator('img[src*="scryfall"]')).toHaveCount(0);
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 740 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await expectFits(page, `at ${width}`);
   }
 });
 

@@ -1014,10 +1014,22 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   Accepted upgrades are saved as a new deck; the original is never changed. A suggestions
   answer includes the review it started from, and each added card its `card` details.
 - **Browser tests** (`browser_tests/`, Playwright, `npm run test:browser`): the main journeys on
-  the built site, security policy on, in installed Chrome. `stand_ins.ts` answers for the API and
+  the built site, security policy on, in the exact Chrome that Playwright's version names
+  (`npm run browser` downloads it, once per version; it is separate from anyone's own Chrome). `stand_ins.ts` answers for the API and
   Supabase inside the browser, typed with the site's own types; an unplanned request or browser
   error fails the test. What they cannot show is that the real services still answer that way:
   that takes the live tests in 5d.
+- **Steady tests** (Dennis, 2026-12-23: "as deterministic as possible"). The same code must give the
+  same answer on any machine and any day:
+  - The clock is fixed: browser tests take place on `NOW` (`stand_ins.ts`), dashboard API tests on
+    one `TODAY`. Never the real date in a test.
+  - Fades are off, except in the test about them. Nothing is measured or counted the instant after
+    a click: use an `expect` that waits, `expect.poll`, or `expectFits`.
+  - No retries: a test that passes the second time is a fault to find.
+  - After changing browser tests, run `npm run test:browser:slow` (a slower processor, late answers).
+    It found a real bug on its first day: a slow sign-out sent players home from wherever they were.
+  - `tests.yml` names every tool by its exact version, raised by hand. The test browser's
+    version comes with Playwright's, which `package.json` names exactly.
 - Settings are `NEXT_PUBLIC_*` values fixed at build time (`frontend/.env.example`). All are
   public, the Supabase publishable key included; a secret never goes there.
 - **Security policy.** The browser holds the player's sign-in, so only our scripts may run. A
@@ -1238,7 +1250,9 @@ uv run --project backend python scripts/ingest_scryfall.py --force --skip-prices
 uv run --project backend python scripts/ingest_scryfall.py --allow-mass-removal  # after checking a refused run
 
 cd frontend && npm install && npm run dev   # the website on :3000 (cp .env.example .env.local first)
+cd frontend && npm run browser              # the test browser, once per Playwright version
 cd frontend && npm run test:browser         # the site's main journeys in Chrome (builds it first)
+cd frontend && npm run test:browser:slow    # the same on a simulated slow machine
 
 scripts/dev_server.sh          # database up if needed, then the API on :8010 with --reload
                                # (MTG_API_PORT=8020 for another port; Ctrl+C stops the API)

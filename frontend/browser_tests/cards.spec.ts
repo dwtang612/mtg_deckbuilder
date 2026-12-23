@@ -11,7 +11,7 @@ test("a visitor searches, filters, reloads and clears", async ({ page, site }) =
   await page.getByLabel("Playable in").selectOption("Vintage");
   await page.getByRole("button", { name: "Green" }).click();
   await expect(page.locator(status)).toHaveText("1 card");
-  expect(Object.fromEntries(site.searches.at(-1)!)).toMatchObject({
+  await expect.poll(() => Object.fromEntries(site.searches.at(-1)!)).toMatchObject({
     q: "test", format: "vintage", identity: "G", offset: "0",
   });
   await expect(page).toHaveURL("/cards/?q=test&format=vintage&colors=G");
@@ -54,7 +54,7 @@ test("clicking a column's name sorts by it, and again flips it", async ({ page, 
   await heading.getByRole("button").click();
   await expect(heading).toHaveAttribute("aria-sort", "ascending");
   await expect(first).toContainText("$0.70");
-  expect(Object.fromEntries(site.searches.at(-1)!)).toMatchObject({ sort: "price_asc", offset: "0" });
+  await expect.poll(() => Object.fromEntries(site.searches.at(-1)!)).toMatchObject({ sort: "price_asc", offset: "0" });
   await heading.getByRole("button").click();
   await expect(heading).toHaveAttribute("aria-sort", "descending");
   await expect(first).toContainText("$2.00");

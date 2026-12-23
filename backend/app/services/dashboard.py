@@ -22,6 +22,10 @@ TOP_CARDS = 10
 BUYS = 5  # best and worst, each
 
 
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
 def dashboard(conn: psycopg.Connection, user_id: UUID) -> dict[str, Any]:
     history = conn.execute(
         "SELECT day, value_usd, paid_usd, copies FROM collection_values"
@@ -255,12 +259,10 @@ ORDER BY abs(change) DESC, c.name, r.scryfall_id
 """
 
 
-def movers(
-    conn: psycopg.Connection, user_id: UUID, days: int, today: date | None = None
-) -> dict[str, Any]:
+def movers(conn: psycopg.Connection, user_id: UUID, days: int) -> dict[str, Any]:
     """The player's cards whose price changed most over about `days` days, times the copies
     they own now. `first_day` is when we began saving prices of cards they own."""
-    target = (today or datetime.now(UTC).date()) - timedelta(days=days)
+    target = _today() - timedelta(days=days)
     rows = conn.execute(
         _MOVERS,
         {

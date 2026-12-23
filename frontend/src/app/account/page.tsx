@@ -19,7 +19,8 @@ function Account({ email }: { email: string }) {
   async function signOut() {
     forgetKey(); // the next person at this computer must not spend this player's money
     await supabase?.auth.signOut({ scope: "local" });
-    router.replace("/");
+    // Signing out can take a while; a player who has moved on by then stays where they are.
+    if (window.location.pathname === "/account/") router.replace("/");
   }
 
   return (
