@@ -1,7 +1,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ACCOUNTS } from "@/lib/config";
 import { useSession, type Session } from "./session";
 import { SignInLink } from "./sign_in_link";
 
@@ -15,13 +14,11 @@ export function SignedInOnly({ children }: { children: (session: SignedIn) => Re
   if (session.status === "loading") return <p className="text-muted">Checking your sign-in...</p>;
   return (
     <div className="max-w-md">
-      <h1 className="title">{ACCOUNTS ? "Sign in first" : "Not open yet"}</h1>
+      <h1 className="title">Sign in first</h1>
       <p className="mt-3 text-muted">
         {session.status === "unavailable"
           ? "Sign-in is not set up on this copy of the site."
-          : ACCOUNTS
-            ? "Your collection is private, so this page needs to know who you are."
-            : "Accounts and collections are coming soon."}
+          : "Your collection is private, so this page needs to know who you are."}
       </p>
       {session.status === "signed_out" && (
         <SignInLink className="button button_primary mt-6">Sign in</SignInLink>

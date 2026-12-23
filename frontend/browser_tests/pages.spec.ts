@@ -131,6 +131,15 @@ test("the logo is in the browser tab, and in the header without crowding it", as
   }
 });
 
+test("turning the phone while the page is fading is not an error", async ({ page }) => {
+  await page.goto("/cards/");
+  await page.getByRole("button", { name: /^Test Ring/ }).waitFor();
+  for (const width of [900, 700, 900, 700]) {
+    await page.evaluate(() => document.querySelector<HTMLButtonElement>('[aria-label^="Switch between"]')!.click());
+    await page.setViewportSize({ width, height: 740 });
+  }
+});
+
 test("the home page opens with our own drawing, in both themes", async ({ page }) => {
   await page.goto("/");
   const opening = page.getByRole("region", { name: "Deckwright", exact: true });
