@@ -3,7 +3,8 @@ import { Hanken_Grotesk, Zilla_Slab } from "next/font/google";
 import type { ReactNode } from "react";
 import { Header } from "@/components/header";
 import { SessionProvider } from "@/components/session";
-import { REPORT_URL } from "@/lib/config";
+import { VisitCounter } from "@/components/visit_counter";
+import { ANALYTICS, REPORT_URL } from "@/lib/config";
 import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -46,11 +47,19 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </SessionProvider>
         <footer className="border-t border-line">
           <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 px-4 py-6 text-xs leading-relaxed text-muted sm:flex-row sm:justify-between sm:gap-10 sm:px-6">
-            <p>
-              Card data and images from Scryfall. Deckwright is unofficial Fan Content permitted under
-              the Fan Content Policy. Not approved or endorsed by Wizards. Portions of the materials
-              used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
-            </p>
+            <div className="space-y-2">
+              <p>
+                Card data and images from Scryfall. Deckwright is unofficial Fan Content permitted under
+                the Fan Content Policy. Not approved or endorsed by Wizards. Portions of the
+                materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
+              </p>
+              {ANALYTICS && (
+                <p>
+                  Vercel counts visits for us, without cookies: the page, where you came from, rough
+                  location, browser and device. Your searches, decks and account are not included.
+                </p>
+              )}
+            </div>
             <a
               href={REPORT_URL}
               target="_blank"
@@ -62,6 +71,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             </a>
           </div>
         </footer>
+        {ANALYTICS && <VisitCounter />}
       </body>
     </html>
   );

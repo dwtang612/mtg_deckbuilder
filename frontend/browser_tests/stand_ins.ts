@@ -130,12 +130,26 @@ const matches = (name: string, code: string, search: string | null) => {
   );
 };
 
+/** Does what Vercel's script does with a visit: asks the site's filter, then sends the address. */
+const COUNTER = `
+  let filter = (event) => event;
+  window.va = (kind, value) => {
+    if (kind === "beforeSend") filter = value;
+    if (kind !== "pageview") return;
+    const event = filter({ type: "pageview", url: location.href });
+    if (event) fetch("/_vercel/insights/view", { method: "POST", body: JSON.stringify({ o: event.url }) });
+  };
+  (window.vaq || []).forEach((call) => window.va(...call));
+`;
+
 export class StandIns {
   owned: Entry[] = [];
   /** Every search the API was asked for. */
   searches: URLSearchParams[] = [];
   /** Requests a test did not plan for. Any entry fails the test. */
   unexpected: string[] = [];
+  /** The addresses sent to Vercel to count visits. */
+  visits: string[] = [];
   /** Every decklist the API was asked to check. */
   decklists: string[] = [];
   aiRequests: { path: string; key: string | undefined; body: Record<string, unknown> }[] = [];
@@ -231,6 +245,12 @@ export class StandIns {
   async answer(route: Route): Promise<void> {
     const request = route.request();
     const url = new URL(request.url());
+    if (url.origin === SITE && url.pathname === "/_vercel/insights/script.js")
+      return route.fulfill({ contentType: "text/javascript", body: COUNTER });
+    if (url.origin === SITE && url.pathname === "/_vercel/insights/view") {
+      this.visits.push(request.postDataJSON().o);
+      return route.fulfill({ status: 200 });
+    }
     if (url.origin === SITE || url.protocol === "data:") return route.fallback();
     if (["https://cards.scryfall.io", "https://svgs.scryfall.io"].includes(url.origin))
       return route.fulfill({

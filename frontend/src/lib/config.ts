@@ -13,6 +13,9 @@ export const DECK_ADVICE = process.env.NEXT_PUBLIC_DECK_ADVICE === "on";
  *  Supabase's "Allow new users to sign up" setting, not this. */
 export const ACCOUNTS = process.env.NEXT_PUBLIC_ACCOUNTS === "on";
 
+/** Counting visits: on for the published site only (vercel.json), where Vercel answers for it. */
+export const ANALYTICS = process.env.NEXT_PUBLIC_ANALYTICS === "on";
+
 /** A new issue on the project's public GitHub page, with a few questions filled in. */
 export const REPORT_URL = `https://github.com/dwtang612/mtg_deckbuilder/issues/new?${new URLSearchParams({
   body: "What happened, or what would you like to see?\n\n\nWhich page were you on?\n\n\n(This is public: please leave out your email address and other private details.)",

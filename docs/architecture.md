@@ -938,6 +938,13 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
 - **Link preview.** `public/link_preview.png` is the picture chat apps show for a shared link; the
   root layout names it for every page, so no app picks a card instead. Its source is
   `scripts/link_preview.html`.
+- **Visit counts** (2026-12-23): Vercel Web Analytics, free on our plan (50,000 visits a month, one
+  month of history; past the limit it pauses and never bills). No cookies, and the script comes
+  from our own address, so the security policy is unchanged. `components/visit_counter.tsx` sends
+  only the page's address: what follows it holds searches, deck ids and one-time sign-in codes.
+  Only the published build counts (`NEXT_PUBLIC_ANALYTICS`, set in `vercel.json`), and the bottom
+  of every page says so. It must also be enabled in Vercel's dashboard. Do not add custom events:
+  they need a paid plan and would carry more than a page's address.
 - **Reports.** A small link at the bottom of every page opens a new issue on the public GitHub
   repository (2026-12-23). It needs a GitHub account; reports without one are for later.
 - **Decks** (`src/app/decks/`, `src/lib/decks.ts`). The list as typed is saved at every change, in
