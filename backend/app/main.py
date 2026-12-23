@@ -6,22 +6,18 @@ Run from the repo root:
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import logging
-import re
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from psycopg_pool import PoolTimeout
 
 from app.api import account, cards, deck, inventory, legality, printings
@@ -35,8 +31,7 @@ HEALTH_DB_TIMEOUT_SECONDS = 2.0
 # a flood of health checks costs one database query every few seconds, not one each.
 HEALTH_CACHE_SECONDS = 5.0
 
-STATIC_DIR = Path(__file__).parent / "static"
-CARD_BROWSER = STATIC_DIR / "card_browser.html"
+WEBSITE = "https://mtgdeckwright.com"
 
 # Sent on every response. The API serves JSON, so its policy allows nothing to load or run.
 SECURITY_HEADERS = {
@@ -50,31 +45,6 @@ API_CSP = "default-src 'none'; frame-ancestors 'none'"
 DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc"})
 
 
-def _inline_script_hash(html: str) -> str:
-    """CSP hash of the page's one inline script, so only that exact script may run."""
-    match = re.search(r"<script>(.*?)</script>", html, re.DOTALL)
-    if match is None:
-        raise RuntimeError("card browser page has no inline script")
-    digest = hashlib.sha256(match.group(1).encode()).digest()
-    return "'sha256-" + base64.b64encode(digest).decode() + "'"
-
-
-# The dev card browser: its own script (by hash), inline styles, card images from
-# Scryfall's image host, and requests back to this API only.
-CARD_BROWSER_CSP = "; ".join(
-    [
-        "default-src 'none'",
-        f"script-src {_inline_script_hash(CARD_BROWSER.read_text())}",
-        "style-src 'unsafe-inline'",
-        "img-src https://cards.scryfall.io data:",
-        "connect-src 'self'",
-        "base-uri 'none'",
-        "form-action 'none'",
-        "frame-ancestors 'none'",
-    ]
-)
-
-
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     open_pool()
@@ -82,7 +52,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     close_pool()
 
 
-app = FastAPI(title="MTG AI Deckbuilder", lifespan=lifespan)
+app = FastAPI(title="Deckwright API", lifespan=lifespan)
 app.include_router(cards.router)
 app.include_router(deck.router)
 app.include_router(printings.router)
@@ -142,14 +112,9 @@ def invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
 
 
 @app.get("/", include_in_schema=False)
-def dev_card_browser() -> FileResponse:
-    """Throwaway data browser until the real frontend lands in Phase 5."""
-    # no-cache: the browser revalidates every load (a cheap 304), so an edited page is never
-    # replaced by a stale copy. Without it, browsers guess a cache lifetime from Last-Modified.
-    return FileResponse(
-        CARD_BROWSER,
-        headers={"Cache-Control": "no-cache", "Content-Security-Policy": CARD_BROWSER_CSP},
-    )
+def front_page() -> RedirectResponse:
+    """Nothing to see at the API's own address: people are sent to the website."""
+    return RedirectResponse(WEBSITE)
 
 
 @app.get("/health")

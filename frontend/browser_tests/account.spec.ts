@@ -47,3 +47,25 @@ test("deleting an account takes a typed confirmation", async ({ page, site }) =>
   expect(site.accountDeleted).toBe(true);
   expect(await page.evaluate(saved)).toBe(0);
 });
+
+test("signing in goes back to the page it was asked from", async ({ page }) => {
+  const signInHere = async () => {
+    await page.getByLabel("Email").fill(PLAYER.email);
+    await page.getByLabel("Password").fill(PLAYER.password);
+    await page.getByRole("main").getByRole("button", { name: "Sign in" }).click();
+  };
+  await page.goto("/cards/");
+  await page.getByLabel("Card name or set code").fill("ring");
+  await expect(page).toHaveURL("/cards/?q=ring");
+  await page.getByRole("button", { name: /^Test Ring/ }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Sign in" }).click();
+  await signInHere();
+  await expect(page).toHaveURL("/cards/?q=ring");
+
+  await page.getByRole("link", { name: "Account" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(signedOut(page)).toBeVisible();
+  await page.goto("/sign_in/?next=https://elsewhere.test/"); // someone else's link
+  await signInHere();
+  await expect(page).toHaveURL("/collection/");
+});

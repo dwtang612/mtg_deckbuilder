@@ -90,3 +90,70 @@ test("a server that is down is explained, and can be tried again", async ({ page
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeVisible();
 });
+
+test("a whole collection is deleted only after a typed confirmation", async ({ page, site }) => {
+  site.own(0, 0, { quantity: 2 });
+  site.own(1, 0);
+  await signIn(page);
+  await page.getByLabel("card name or set code").fill("bolt");
+  await expect(page.getByRole("button", { name: /^Test Ring/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Delete all" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete your collection?" });
+  await expect(dialog).toContainText("all 3 copies of 2 cards"); // all of it, not the search
+  const button = dialog.getByRole("button", { name: "Delete my collection" });
+  await expect(button).toBeDisabled();
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Export a copy" }).click();
+  await download;
+  expect(site.owned).toHaveLength(2);
+
+  await dialog.getByLabel(/^Type "delete"/).fill("delete");
+  await button.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Nothing here yet.")).toBeVisible();
+  expect(site.owned).toEqual([]);
+  await page.getByRole("button", { name: "Import a collection" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Choose a CSV");
+});
+
+test("several cards are chosen across searches and deleted together", async ({ page, site }) => {
+  site.own(0, 0, { quantity: 3 });
+  site.own(1, 0);
+  site.own(2, 0);
+  await signIn(page);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const bar = page.getByRole("group", { name: "Selection" });
+  const remove = bar.getByRole("button", { name: "Delete selected" });
+  await expect(remove).toBeDisabled();
+  await bar.getByRole("button", { name: "Select this page" }).click();
+  await expect(bar.getByRole("status")).toHaveText("3 selected");
+  await bar.getByRole("button", { name: "Unselect this page" }).click();
+
+  const ring = page.getByRole("button", { name: /^Test Ring/ });
+  await ring.click();
+  await expect(ring).toHaveAttribute("aria-pressed", "true"); // chosen, not opened
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByLabel("card name or set code").fill("bolt");
+  await expect(ring).toHaveCount(0);
+  await page.getByRole("button", { name: "Table" }).click();
+  const bolt = page.getByRole("button", { name: "Test Bolt" });
+  await page.getByRole("row", { name: /Test Bolt/ }).getByRole("cell").last().click();
+  await expect(bolt).toHaveAttribute("aria-pressed", "true"); // anywhere on the row will do
+  await bolt.click();
+  await expect(bar.getByRole("status")).toHaveText("1 selected"); // the name counts once, not twice
+  await bolt.press("Enter");
+  await expect(bar.getByRole("status")).toHaveText("2 selected");
+
+  await remove.click();
+  const dialog = page.getByRole("dialog", { name: "Delete 4 copies?" });
+  await expect(dialog.getByRole("listitem")).toHaveCount(2);
+  await dialog.getByRole("button", { name: "Keep them" }).click();
+  expect(site.owned).toHaveLength(3);
+  await remove.click();
+  await dialog.getByRole("button", { name: "Delete 4 copies" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+  await page.getByLabel("card name or set code").fill("");
+  await expect(page.getByRole("row")).toHaveCount(2); // the heading, and the card not chosen
+  expect(site.owned.map((e) => e.name)).toEqual(["Day Side // Night Side"]);
+});

@@ -34,7 +34,7 @@ if holder="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN 2>/dev/null | awk 'NR == 2 { pr
     fail "port $port is already in use by $holder; stop it, or set MTG_API_PORT"
 fi
 
-echo "dev_server: http://localhost:$port (card browser), http://localhost:$port/docs (API explorer)"
+echo "dev_server: http://localhost:$port/docs (API explorer); the website is separate: cd frontend && npm run dev"
 # The website's dev server (frontend/, npm run dev) may call this API.
 export ALLOWED_ORIGINS="${ALLOWED_ORIGINS:-http://localhost:3000}"
 exec uv run --project backend uvicorn app.main:app --app-dir backend --port "$port" \

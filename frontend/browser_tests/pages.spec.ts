@@ -11,7 +11,7 @@ test.describe("on a phone", () => {
       await expect(page.getByRole("heading").first()).toBeVisible();
       expect(await page.evaluate(spill), path).toBeLessThanOrEqual(0);
     }
-    await page.goto("/decks/?new=30000000-0000-4000-8000-000000000001");
+    await page.goto("/decks/?deck=new");
     await page.getByLabel("Decklist").fill("1 Test Ring\n12 Day Side // Night Side\n1 A name nobody knows");
     await page.getByRole("button", { name: "Check deck" }).click();
     const verdict = page.getByRole("region", { name: "Verdict" });
@@ -30,10 +30,13 @@ test.describe("on a phone", () => {
     }
   });
 
-  test("filters from a saved search start closed, so the cards are in view", async ({ page }) => {
-    await page.goto("/cards/?q=ring&format=vintage");
-    await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
-    await expect(page.getByLabel("Playable in")).toHaveCount(0);
+  test("cards stand one to a row, under filters that need no button", async ({ page }) => {
+    await page.goto("/cards/?format=vintage");
+    await expect(page.getByLabel("Playable in")).toHaveValue("vintage");
+    const cards = page.getByRole("main").getByRole("listitem");
+    const [first, second] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!];
+    expect(second.y).toBeGreaterThan(first.y + first.height);
+    expect(second.x).toBe(first.x);
   });
 });
 
@@ -87,4 +90,12 @@ test.describe("the security policy", () => {
     expect(result.title).not.toBe("broken into");
     expect(site.unexpected).toEqual([]); // refused by the browser before it was ever sent
   });
+});
+
+test("every page offers a way to report a bug or an idea", async ({ page }) => {
+  for (const path of ["/", "/cards/", "/sign_in/"]) {
+    await page.goto(path);
+    const report = page.getByRole("contentinfo").getByRole("link", { name: "Report a bug or idea" });
+    await expect(report).toHaveAttribute("href", /^https:\/\/github\.com\/dwtang612\/mtg_deckbuilder\/issues\/new\?/);
+  }
 });

@@ -1,4 +1,4 @@
-"""HTTP tests for the FastAPI app (health, dev page, card browsing) against the test DB."""
+"""HTTP tests for the FastAPI app (health, front page, card browsing) against the test DB."""
 
 from __future__ import annotations
 
@@ -101,14 +101,6 @@ def test_docs_pages_keep_working_without_a_policy(client):
     assert resp.headers["x-content-type-options"] == "nosniff"
 
 
-def test_card_browser_policy_allows_only_its_own_script(client):
-    csp = client.get("/").headers["content-security-policy"]
-    assert "default-src 'none'" in csp
-    assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
-    assert main._inline_script_hash(main.CARD_BROWSER.read_text()) in csp
-    assert "img-src https://cards.scryfall.io data:" in csp
-
-
 def test_bad_query_values_are_not_echoed(client):
     for query in ("sort=%3Cscript%3Ealert(1)%3C/script%3E", "format=%3Cimg%20src%3Dx%3E"):
         resp = client.get(f"/api/cards?{query}")
@@ -116,12 +108,10 @@ def test_bad_query_values_are_not_echoed(client):
         assert "<" not in resp.text and "script" not in resp.text and "img" not in resp.text
 
 
-def test_dev_card_browser_page(client):
-    resp = client.get("/")
-    assert resp.status_code == 200
-    assert resp.headers["content-type"].startswith("text/html")
-    assert "Card Browser" in resp.text
-    assert resp.headers["cache-control"] == "no-cache"  # edits show up without a hard reload
+def test_the_front_page_leads_to_the_website(client):
+    resp = client.get("/", follow_redirects=False)
+    assert resp.status_code == 307
+    assert resp.headers["location"] == "https://mtgdeckwright.com"
 
 
 def test_list_defaults_to_popularity_with_unranked_last(client):

@@ -14,6 +14,7 @@ import {
   saveDeck,
   type SavedDeck,
 } from "@/lib/decks";
+import { DECK_ADVICE } from "@/lib/config";
 import { DeckAdvice } from "./deck_advice";
 import { DeckResult } from "./deck_result";
 import { Dialog } from "./dialog";
@@ -150,7 +151,7 @@ export function DeckEditor({ id, saved }: { id: string; saved: SavedDeck | undef
           )}
           {found ? (
             <DeckResult report={found.report}>
-              {found.report.valid && !changed && (
+              {DECK_ADVICE && found.report.valid && !changed && (
                 <DeckAdvice
                   key={`${found.from.format} ${found.from.text}`}
                   id={id}

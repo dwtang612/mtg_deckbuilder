@@ -5,5 +5,13 @@ export const API_URL = clean(process.env.NEXT_PUBLIC_API_URL) || "http://localho
 export const SUPABASE_URL = clean(process.env.NEXT_PUBLIC_SUPABASE_URL);
 export const SUPABASE_KEY = (process.env.NEXT_PUBLIC_SUPABASE_KEY ?? "").trim();
 
+/** Claude's advice on decks: built, and off until the site takes it up again. */
+export const DECK_ADVICE = process.env.NEXT_PUBLIC_DECK_ADVICE === "on";
+
+/** A new issue on the project's public GitHub page, with a few questions filled in. */
+export const REPORT_URL = `https://github.com/dwtang612/mtg_deckbuilder/issues/new?${new URLSearchParams({
+  body: "What happened, or what would you like to see?\n\n\nWhich page were you on?\n\n\n(This is public: please leave out your email address and other private details.)",
+})}`;
+
 /** A full address on this site, for links in emails. */
 export const siteUrl = (path: string) => `${window.location.origin}${path}`;

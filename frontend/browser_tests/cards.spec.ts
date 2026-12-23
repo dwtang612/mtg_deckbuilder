@@ -8,7 +8,6 @@ test("a visitor searches, filters, reloads and clears", async ({ page, site }) =
 
   await page.getByLabel("Card name").fill("test");
   await expect(page.locator(status)).toHaveText("2 cards");
-  await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Playable in").selectOption("Vintage");
   await page.getByRole("button", { name: "Green" }).click();
   await expect(page.locator(status)).toHaveText("1 card");

@@ -310,6 +310,27 @@ def card_holdings(conn: psycopg.Connection, user_id: UUID, oracle_id: UUID) -> d
     return {"copies": sum(r["quantity"] for r in rows), "items": [_shape(r) for r in rows]}
 
 
+def delete_entries(conn: psycopg.Connection, user_id: UUID, keys: list[CopyKey]) -> int:
+    """Remove the user's entries among `keys`, every copy; returns how many were deleted."""
+    with conn.transaction():
+        return conn.execute(
+            """
+            DELETE FROM inventory_items i
+            USING unnest(%s::uuid[], %s::text[], %s::text[], %s::text[])
+                AS k(scryfall_id, finish, condition, language)
+            WHERE i.user_id = %s AND i.scryfall_id = k.scryfall_id AND i.finish = k.finish
+              AND i.condition = k.condition AND i.language = k.language
+            """,
+            (
+                [k.scryfall_id for k in keys],
+                [k.finish for k in keys],
+                [k.condition for k in keys],
+                [k.language for k in keys],
+                user_id,
+            ),
+        ).rowcount
+
+
 def delete_collection(conn: psycopg.Connection, user_id: UUID) -> int:
     """Remove every copy the user owns; returns how many entries were deleted."""
     with conn.transaction():

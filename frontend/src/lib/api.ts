@@ -345,6 +345,17 @@ export async function exportCollection(): Promise<{ blob: Blob; filename: string
   return { blob: await response.blob(), filename: name?.[1] ?? "mtg_collection.csv" };
 }
 
+/** Every copy of these entries. The API takes 1,000 at a time. */
+export async function deleteEntries(entries: Entry[]): Promise<void> {
+  for (let i = 0; i < entries.length; i += 1000)
+    await post("/api/inventory/delete", { entries: entries.slice(i, i + 1000).map(entryKey) });
+}
+
+/** Every card in the collection. The account stays. */
+export async function deleteCollection(): Promise<void> {
+  await send("/api/inventory?confirm=everything", { method: "DELETE" });
+}
+
 export async function deleteAccount(): Promise<void> {
   await send("/api/me?confirm=delete-my-account", { method: "DELETE" });
 }

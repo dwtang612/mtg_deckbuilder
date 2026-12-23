@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { SignInLink } from "./sign_in_link";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   addCopies,
@@ -327,9 +327,7 @@ function AddForm({
         </>
       ) : (
         <p className="text-muted">
-          <Link className="link" href="/sign_in/">
-            Sign in
-          </Link>{" "}
+          <SignInLink className="link">Sign in</SignInLink>{" "}
           to add it to your collection.
         </p>
       )}

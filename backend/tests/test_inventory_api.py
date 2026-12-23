@@ -77,6 +77,7 @@ def collection(client, headers=None, **params):
         ("DELETE", "/api/inventory?confirm=everything"),
         ("GET", "/api/inventory/export"),
         ("POST", "/api/inventory/price"),
+        ("POST", "/api/inventory/delete"),
     ],
 )
 def test_every_route_needs_sign_in(client, method, path):
@@ -285,6 +286,35 @@ def test_players_never_see_or_touch_each_others_copies(client, other):
     add(client, headers=other, set="c21", number="263")
     assert collection(client)["totals"]["copies"] == 4  # mine untouched by their add
     assert collection(client, headers=other)["totals"]["copies"] == 1
+
+
+def test_chosen_entries_are_deleted_together_and_only_mine(client, other):
+    add(client, set="c21", number="263", quantity=4)
+    add(client, set="c21", number="263", condition="LP")
+    add(client, set="cmm", number="400")
+    add(client, headers=other, set="c21", number="263")
+    fields = ("scryfall_id", "finish", "condition", "language")
+    keys = [{f: i[f] for f in fields} for i in collection(client)["items"]]
+    chosen = [
+        k for k in keys if k["condition"] == "LP" or k["scryfall_id"] != keys[0]["scryfall_id"]
+    ]
+    assert len(chosen) == 2
+
+    def delete(entries, **extra):
+        return client.post("/api/inventory/delete", json={"entries": entries} | extra)
+
+    assert delete([]).status_code == 422
+    assert delete(chosen * 501).status_code == 422
+    assert delete(chosen, user_id=OTHER_USER).status_code == 422
+    assert delete([{"scryfall_id": keys[0]["scryfall_id"]}]).status_code == 422  # which one?
+    assert collection(client)["totals"]["entries"] == 3
+
+    assert delete(chosen + chosen).json() == {"deleted_entries": 2}
+    left = collection(client)["items"]
+    assert [(i["code"], i["condition"], i["quantity"]) for i in left] == [("C21 263", "NM", 4)]
+    assert delete(chosen).json() == {"deleted_entries": 0}  # again: harmless
+    assert delete(keys).json() == {"deleted_entries": 1}
+    assert collection(client, headers=other)["totals"]["copies"] == 1  # the same card, theirs
 
 
 def test_deleting_everything_needs_confirmation_and_only_deletes_mine(client, other):

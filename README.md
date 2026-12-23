@@ -1,95 +1,62 @@
-# MTG AI Deckbuilder
+# Deckwright
 
-An AI deckbuilding assistant for Magic: The Gathering that **never invents cards**. Every card
-Claude suggests comes from a database built from Scryfall's bulk data, and every suggested change
-passes a deterministic rules validator before you see it.
+**[mtgdeckwright.com](https://mtgdeckwright.com)**: keep your Magic: The Gathering collection in one
+place, down to the printing, and know what it is worth today.
 
-> Status: **Phases 1 to 4 and 6 complete, Phase 5 under way**: data pipeline, search, decklist
-> parsing, validation, the AI audit and upgrade agent on your own Anthropic key (verified
-> against the live API), sign-in and collection tracking, and a daily sync into the hosted
-> database. The API is live; the web UI is being built. See [Roadmap](#roadmap).
+Free to use. Card search and deck checking need no account.
 
-## Why
+## What works today
 
-General-purpose chatbots are bad deckbuilders: they hallucinate cards, ignore format legality,
-break Commander color identity, and have no idea what a card costs today. This project grounds the
-models in real data and puts hard rules between the model and the user:
+- **Collections.** Every copy by printing, finish, condition and language, with what you paid,
+  today's value and the gain. Import a CSV from ManaBox, Moxfield, Deckbox or Archidekt (a preview
+  shows what would change before anything is saved), and export it all again.
+- **Card search** by name or set code (`MUL`, or `MUL 33` for one printing), with filters for rules
+  text, type, format, colors, rarity, mana value and price. About 35,000 cards and 101,000
+  printings, refreshed every day.
+- **Deck checking.** Paste a decklist to see it checked against its format's rules, priced, and laid
+  out by type with its mana curve.
 
-- **Retrieval, not recall.** The model finds cards through a `search_cards` tool: Postgres
-  full-text search tuned for Magic wording, with format, color identity, mana value, and budget
-  as hard filters.
-- **Deterministic validation.** Legality, singleton rules, color identity, and card existence are
-  checked in plain Python, not by asking the model to be careful.
-- **Bring your own key.** Audits and suggestions run on Claude with the user's own Anthropic API
-  key, used once per request and never stored. Everything else (search, validation, browsing)
-  needs no key, and the project pays for no AI at all.
+## Coming soon
+
+| Phase | What it adds |
+|---|---|
+| 8 | Value history: a dashboard of what your collection is worth over time |
+| 9 | Open registration, with database backups |
+| 10 | Friends: see each other's collections |
+| 11 | Trades: offer, compare both sides' prices, and update both collections after meeting |
+| Later | AI deck advice on the player's own API key (built, currently switched off on the site) |
+
+The full plan and its reasoning are in [docs/architecture.md](docs/architecture.md).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    SF[(Scryfall bulk data)] -->|daily delta sync| ING[ingest_scryfall.py]
-    ING --> DB[(Postgres 17, full-text search)]
-    UI[Web UI] --> API[FastAPI]
-    API -->|/deck/analyze| AUD[Deck audit: Claude, user's key]
-    API -->|/deck/suggest| AG[Upgrade agent: Claude, user's key]
-    AG -->|search_cards tool| DB
-    AG --> VAL[Deterministic validator]
-    VAL --> API
+    SF[(Scryfall bulk data)] -->|daily sync, GitHub Actions| DB[(Postgres 17 on Supabase)]
+    WEB[Website: Next.js on Vercel] --> API[FastAPI on Cloud Run]
+    WEB -->|sign-in| AUTH[Supabase Auth]
+    API -->|checks sign-in with public keys| AUTH
+    API --> DB
 ```
 
-## What works today
+## Worth a look in the code
 
-- **Delta ingestion** of ~35,000 Oracle cards in about 12 seconds, with no API keys. A content
-  hash over the rules text flags errata, and unchanged rows are never rewritten.
-- **Real budget prices.** Scryfall's per-card price comes from one "most recognizable" printing
-  (Dark Ritual: $11.47). The pipeline scans every printing and stores the cheapest real paper copy
-  ($0.44), so "under $5 per card" means what it says.
-- **Safe syncing.** Streaming parse of gzipped JSONL, per-batch commits, a run log, and pruning of
-  removed cards that refuses to run if a download looks truncated or would remove more than
-  100 cards at once. Whether a card is real is decided from all of its printings, not the one
-  Scryfall picks to represent it (that pick once made 243 real cards, Tundra among them,
-  look like memorabilia).
-- **Daily sync** (GitHub Actions) into the hosted Postgres, followed by 26 checks against the
-  real data; a failed run emails the owner. It logs in as a restricted database role that can
-  touch only the app's tables. `GET /health` reports whether the database answers.
-- **Dev card browser** at `localhost:8010` with filters for format, color identity, type, mana
-  value, and price, plus sorting.
-- **Card search** (`search_cards`): search-box syntax (`"destroy all creatures"`, `OR`, `-word`),
-  a custom text config that keeps words like *all*, *target*, *each* and *you* (Postgres's
-  default drops them, which turns "destroy all creatures" into "destroy target creature"),
-  and hard filters.
-- **Decklist parser and validator**: Moxfield, Archidekt and MTGA exports; legality, singleton,
-  color identity, commander pairing, meld results, and name collisions in Scryfall's real data.
-- **AI on your own key** (`POST /deck/analyze`, `POST /deck/suggest`): a Sonnet deck audit and an
-  Opus upgrade agent that searches the card database. Format, color identity, budget and
-  "not already in the deck" are enforced by the server, and every suggested card is
-  re-checked by the validator; bad suggestions are dropped and reported, never shown as
-  valid. Keys are sent per request, used once, and never stored or logged (tested).
-- **Free deck checking** (`POST /deck/validate`) and per-IP rate limits on every public route.
-- **Every printing** (~101,000 of them) with its own prices, so a collection is tracked per
-  set and collector number (`GET /api/printings?set=C21&number=263`).
-- **Accounts and collections** (free, no AI key): Supabase sign-in, verified on the server
-  against the project's public keys; add and remove copies by printing, finish, condition and
-  language; totals and value per finish. Every query is scoped to the user ID from the
-  verified token, and copies you own survive Scryfall removing or reissuing a printing.
-  Deleting your account removes your collection and your sign-in through one narrow database
-  function.
-- **384 tests** (pytest, 99% coverage), plus 26 opt-in checks against the real card database (`--live`).
-  Claude is faked at the HTTP layer in tests, so the suite needs no key and costs nothing.
-
-## Roadmap
-
-| Phase | Scope | Status |
-|---|---|---|
-| 1 | Schema, Scryfall delta ingestion, cheapest-printing prices | Done |
-| 2 | `search_cards` (full-text search + SQL filters), decklist parser, deck validator | Done |
-| 3 | `POST /deck/analyze` and `POST /deck/suggest` (tool calling) on the user's own Anthropic key | Done |
-| 4 | Accounts and inventory tracking (free, no AI key): hosted sign-in, per-printing counts, CSV/Excel import | Built except CSV/Excel import |
-| 5 | Web UI: decklist import, deck view, mana curve, accept/reject diff panel, collection dashboard | Planned |
-| 6 | GitHub Actions daily sync into the hosted database | Done |
-| Deploy | The API on Google Cloud Run: Docker, Terraform, keyless GitHub Actions deploys | Live |
-| 7 | Hosted MCP server: connect our card search and validator to your own Claude app with one URL (no download, no API key) | Planned |
+- **Private by construction.** The user ID comes only from the verified sign-in token, never from a
+  request. The API logs in to the database as a restricted role that cannot read accounts, and
+  deleting an account goes through one narrow database function.
+- **A sync that distrusts its input.** It streams about 100 MB of compressed data, writes only rows
+  that changed, and refuses to delete when a download looks cut short or would remove too much.
+  Cards somebody owns are never deleted. Checks against the real data follow every run.
+- **Honest prices.** Scryfall's price for a card is that of one well-known printing (Dark Ritual:
+  $11.47). We scan every printing for the cheapest real paper copy ($0.44).
+- **Rules in plain Python.** Legality, singleton rules, color identity, commander pairs and name
+  collisions are checked by a deterministic validator.
+- **Search that reads only what it shows.** Slim materialized views and trigram indexes keep the
+  free database quick.
+- **No stored cloud keys.** Google Cloud is defined in Terraform and deployed from GitHub Actions
+  with short-lived tokens.
+- **Over 700 tests**: Python unit and database tests, website unit tests, and browser tests that
+  drive the finished site with its security policy on. All must pass before a merge.
 
 ## Tech stack
 
@@ -98,14 +65,14 @@ flowchart LR
 | API | Python 3.13, FastAPI, psycopg 3 |
 | Database | PostgreSQL 17 (full-text search with a Magic-aware text config), hosted on Supabase |
 | Sign-in | Supabase Auth (tokens verified on our server; we store no passwords) |
-| Audits, deckbuilding agent | Anthropic Claude on the user's own key (tool calling, structured JSON output) |
-| Frontend | Next.js + TypeScript + Tailwind (Phase 5) |
-| Hosting | Google Cloud Run, defined in Terraform; deployed from GitHub Actions with no stored keys (Workload Identity Federation) |
-| Tooling | uv, ruff, pytest, Docker Compose, GitHub Actions |
+| Deck advice (switched off for now) | Anthropic Claude on the player's own key (tool calling, structured JSON output) |
+| Website | Next.js (static export), TypeScript, Tailwind, hosted on Vercel |
+| API hosting | Google Cloud Run, defined in Terraform; deployed from GitHub Actions with no stored keys (Workload Identity Federation) |
+| Tooling | uv, ruff, pytest, Vitest, Playwright, Docker Compose, GitHub Actions |
 
 ## Run it locally
 
-Requires Docker and [uv](https://docs.astral.sh/uv/).
+Requires Docker, [uv](https://docs.astral.sh/uv/) and Node.js.
 
 ```bash
 cp .env.example .env                 # no API keys needed
@@ -115,11 +82,18 @@ uv sync --project backend
 # Load cards: about a minute the first time (cards, cheapest prices, every printing)
 uv run --project backend python scripts/ingest_scryfall.py
 
-# Start the API (starts the database too if it is down), then browse http://localhost:8010
+# Start the API on http://localhost:8010 (starts the database too if it is down)
 scripts/dev_server.sh
 
+# In another terminal: the website on http://localhost:3000
+cp frontend/.env.example frontend/.env.local
+npm --prefix frontend ci
+npm --prefix frontend run dev
+
 # Tests
-cd backend && uv run pytest
+(cd backend && uv run pytest)
+npm --prefix frontend test
+npm --prefix frontend run test:browser
 ```
 
 **Keeping local cards current.** The hosted database is refreshed by a daily GitHub Actions
@@ -150,6 +124,8 @@ backend/app/services/          search_cards, deck validation, collections, Claud
 backend/app/auth.py            Sign-in token checks
 backend/app/api/               FastAPI routes
 backend/tests/                 pytest suite
+frontend/src/                  The website: pages, components, and lib (no server code)
+frontend/browser_tests/        The main journeys in Chrome, against stand-ins
 docs/architecture.md           Architecture, schema, and conventions
 ```
 

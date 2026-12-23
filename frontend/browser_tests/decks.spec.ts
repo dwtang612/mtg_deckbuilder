@@ -12,7 +12,9 @@ test("a visitor pastes a deck, fixes it, and finds it again later", async ({ pag
   await expect(page.getByRole("alert").filter({ hasText: "Paste a decklist first" })).toBeVisible();
   expect(site.decklists).toEqual([]);
 
+  await expect(page).toHaveURL("/decks/?deck=new");
   await list.fill(`${LIST}\n1 Tset Ring`);
+  await expect(page).toHaveURL(/\/decks\/\?deck=[0-9a-f-]{36}$/); // saved, so it has its own address
   await check.click();
   const verdict = page.getByRole("region", { name: "Verdict" });
   await expect(verdict).toContainText("1 thing to fix for Commander");
