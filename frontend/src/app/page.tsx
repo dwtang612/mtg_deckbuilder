@@ -31,6 +31,13 @@ const FEATURES = [
   },
 ];
 
+// Said to be coming until each one is live: docs/architecture.md, Phases 8, 10 and 11.
+const COMING = [
+  { title: "Value over time", text: "A dashboard of what your collection is worth, day by day." },
+  { title: "Friends", text: "See what your friends own, and show them yours." },
+  { title: "Trades", text: "Offer a trade, compare both sides' prices, and settle it in person." },
+];
+
 export default function Home() {
   const session = useSession();
   const signedIn = session.status === "signed_in";
@@ -42,8 +49,8 @@ export default function Home() {
             Know what is in your boxes, and what it is worth.
           </h1>
           <p className="mt-6 max-w-[42ch] text-lg leading-relaxed text-pretty text-muted">
-            Search cards, track every copy in your collection at today&apos;s prices, and check your
-            decks before you play them.
+            Keep your whole Magic collection in one place, down to the printing, with today&apos;s
+            prices beside what you paid.
           </p>
           <div className="mt-9 flex flex-col gap-3.5 sm:flex-row">
             <Link
@@ -87,6 +94,19 @@ export default function Home() {
             <p className="mt-2.5 text-[0.9375rem] leading-relaxed text-muted">{text}</p>
           </div>
         ))}
+      </section>
+      <section aria-labelledby="coming" className="border-t border-line pt-12 pb-6 lg:pt-16">
+        <h2 id="coming" className="text-3xl font-semibold tracking-tight">
+          Coming next
+        </h2>
+        <dl className="mt-8 grid gap-8 md:grid-cols-3 md:gap-12">
+          {COMING.map(({ title, text }) => (
+            <div key={title}>
+              <dt className="font-semibold">{title}</dt>
+              <dd className="mt-1.5 text-[0.9375rem] leading-relaxed text-muted">{text}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
     </>
   );

@@ -21,6 +21,7 @@ export default defineConfig({
       NEXT_PUBLIC_API_URL: API,
       NEXT_PUBLIC_SUPABASE_URL: AUTH,
       NEXT_PUBLIC_SUPABASE_KEY: "stand_in_key",
+      NEXT_PUBLIC_DECK_ADVICE: "on", // off on the published site, but kept working
     },
   },
 });

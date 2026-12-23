@@ -7,6 +7,7 @@ import { useSession } from "@/components/session";
 import { authMessage, MIN_PASSWORD } from "@/lib/auth_message";
 import { siteUrl } from "@/lib/config";
 import { fade } from "@/lib/fade";
+import { returnPath } from "@/lib/return_path";
 import { supabase } from "@/lib/supabase";
 
 type Mode = "sign_in" | "create" | "forgot";
@@ -26,7 +27,7 @@ export default function SignInPage() {
   const [notice, setNotice] = useState<{ tone: "error" | "info"; text: string } | null>(null);
 
   useEffect(() => {
-    if (session.status === "signed_in") router.replace("/collection/");
+    if (session.status === "signed_in") router.replace(returnPath(window.location.search));
   }, [session.status, router]);
 
   function change(next: Mode) {

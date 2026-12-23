@@ -1,4 +1,4 @@
--- MTG AI Deckbuilder schema
+-- Deckwright schema
 -- Loaded automatically by docker-compose on first boot (docker-entrypoint-initdb.d).
 -- Idempotent: safe to re-run against an existing database (Supabase/Neon).
 -- Postgres 17 plus pg_trgm, a standard extension (shipped with Postgres, offered by Supabase).

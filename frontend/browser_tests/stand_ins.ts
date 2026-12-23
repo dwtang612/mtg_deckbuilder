@@ -377,6 +377,18 @@ export class StandIns {
           "Content-Disposition": 'attachment; filename="mtg_collection_2026_01_02.csv"',
           "Access-Control-Expose-Headers": "Content-Disposition",
         });
+      case "POST /api/inventory/delete": {
+        const { entries } = request.postDataJSON();
+        const gone = entries.map((key: Parameters<StandIns["find"]>[0]) => this.find(key));
+        this.owned = this.owned.filter((e) => !gone.includes(e));
+        return reply(200, { deleted_entries: gone.length });
+      }
+      case "DELETE /api/inventory": {
+        if (query.get("confirm") !== "everything") return null;
+        const deleted_entries = this.owned.length;
+        this.owned = [];
+        return reply(200, { deleted_entries });
+      }
       case "DELETE /api/me":
         if (query.get("confirm") !== "delete-my-account") return null;
         this.accountDeleted = true;

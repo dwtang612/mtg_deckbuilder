@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { useSession, type Session } from "./session";
+import { SignInLink } from "./sign_in_link";
 
 type SignedIn = Extract<Session, { status: "signed_in" }>;
 
@@ -21,9 +21,7 @@ export function SignedInOnly({ children }: { children: (session: SignedIn) => Re
           : "Your collection is private, so this page needs to know who you are."}
       </p>
       {session.status === "signed_out" && (
-        <Link href="/sign_in/" className="button button_primary mt-6">
-          Sign in
-        </Link>
+        <SignInLink className="button button_primary mt-6">Sign in</SignInLink>
       )}
     </div>
   );

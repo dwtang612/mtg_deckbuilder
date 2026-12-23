@@ -65,6 +65,23 @@ class PriceRequest(EntryRequest):
     paid_each: Price | None  # required; null forgets the price
 
 
+class OwnedEntry(BaseModel):
+    """An entry as the collection lists it, so every part is required."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    scryfall_id: UUID
+    finish: inv.Finish
+    condition: inv.Condition
+    language: inv.Language
+
+
+class DeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entries: Annotated[list[OwnedEntry], Field(min_length=1, max_length=1000)]
+
+
 def _run(fn, *args) -> Any:
     try:
         with get_pool().connection() as conn:
@@ -119,6 +136,14 @@ def remove(user: CurrentUser, body: CopyRequest) -> dict[str, Any]:
         return {"scryfall_id": str(key.scryfall_id), "quantity": left}
 
     return _run(go)
+
+
+@router.post("/delete")
+def delete_entries(user: CurrentUser, body: DeleteRequest) -> dict[str, Any]:
+    """Delete up to 1,000 entries with all their copies, all at once or not at all. Entries you
+    do not own are passed over, so sending the same list twice is harmless."""
+    keys = [inv.CopyKey(e.scryfall_id, e.finish, e.condition, e.language) for e in body.entries]
+    return {"deleted_entries": _run(lambda c: inv.delete_entries(c, user.id, keys))}
 
 
 @router.post("/price")

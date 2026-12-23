@@ -1,7 +1,7 @@
 [project]
 name = "mtg_deckbuilder"
 version = "0.1.0"
-description = "AI-assisted MTG deckbuilder grounded in Scryfall data"
+description = "API for Deckwright, a Magic: The Gathering collection tracker"
 requires-python = ">=3.13"
 dependencies = [
     "anthropic>=2.21.0",

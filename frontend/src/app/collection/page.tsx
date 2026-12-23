@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CardTile, WALL } from "@/components/card_tile";
 import { Choice } from "@/components/choice";
+import { DeleteCollectionDialog } from "@/components/delete_collection_dialog";
+import { DeleteSelectedDialog } from "@/components/delete_selected_dialog";
 import { EntryDialog } from "@/components/entry_dialog";
 import { ImportDialog } from "@/components/import_dialog";
 import { Notice } from "@/components/notice";
@@ -47,6 +49,9 @@ function Collection() {
   const [open, setOpen] = useState<Entry | null>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState<"all" | "selected" | null>(null);
+  // Cards being chosen, kept across pages and searches; null when nothing is being chosen.
+  const [selected, setSelected] = useState<ReadonlyMap<string, Entry> | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -73,6 +78,21 @@ function Collection() {
   }, [query, version]);
 
   const refresh = () => setVersion((v) => v + 1);
+  /** After the whole collection changed: back to the first page of all of it. */
+  const startOver = () => {
+    setSearch("");
+    setQuery((old) => ({ ...old, q: "", offset: 0 }));
+    setSelected(null);
+    refresh();
+  };
+  /** Puts these entries in the selection, or takes them out. */
+  const choose = (entries: Entry[], on: boolean) =>
+    setSelected((old) => {
+      const next = new Map(old);
+      for (const e of entries) if (on) next.set(entryId(e), e); else next.delete(entryId(e));
+      return next;
+    });
+  const pick = (e: Entry) => (selected ? choose([e], !selected.has(entryId(e))) : setOpen(e));
   const turn = (offset: number) => {
     setQuery((old) => ({ ...old, offset }));
     window.scrollTo({ top: 0 });
@@ -90,7 +110,8 @@ function Collection() {
     setOpen((old) => (old && same(old) ? fresh : old));
   }
 
-  async function download() {
+  /** Whether the file was handed to the browser. */
+  async function download(): Promise<boolean> {
     setExporting(true);
     try {
       const { blob, filename } = await exportCollection();
@@ -101,8 +122,10 @@ function Collection() {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       setError(null);
+      return true;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "The export did not work.");
+      return false;
     } finally {
       setExporting(false);
     }
@@ -110,6 +133,7 @@ function Collection() {
 
   const items = page?.items ?? [];
   const empty = page?.totals.entries === 0;
+  const allChosen = items.every((e) => selected?.has(entryId(e)));
 
   return (
     <>
@@ -119,12 +143,15 @@ function Collection() {
           {page && !empty && <Summary totals={page.totals} />}
         </div>
         {page && !empty && (
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <button className="button" onClick={() => setImporting(true)}>
               Import
             </button>
             <button className="button" onClick={download} disabled={exporting}>
               {exporting ? "Exporting..." : "Export"}
+            </button>
+            <button className="button button_danger" onClick={() => setDeleting("all")}>
+              Delete all
             </button>
           </div>
         )}
@@ -177,17 +204,49 @@ function Collection() {
               value={view}
               onChange={setView}
             />
+            {!selected && (
+              <button className="button" onClick={() => setSelected(new Map())}>
+                Select
+              </button>
+            )}
           </div>
+          {selected && (
+            <div
+              role="group"
+              aria-label="Selection"
+              className="sticky top-15 z-10 mt-6 flex flex-wrap items-center gap-3 border-y border-line bg-bench py-3 sm:top-18"
+            >
+              <p role="status" className="mr-auto text-sm tabular-nums">
+                {selected.size === 0 ? "Choose cards to delete" : `${count(selected.size)} selected`}
+              </p>
+              {items.length > 0 && (
+                <button className="button" onClick={() => choose(items, !allChosen)}>
+                  {allChosen ? "Unselect this page" : "Select this page"}
+                </button>
+              )}
+              <button
+                className="button button_danger"
+                disabled={selected.size === 0}
+                onClick={() => setDeleting("selected")}
+              >
+                Delete selected
+              </button>
+              <button className="button" onClick={() => setSelected(null)}>
+                Cancel
+              </button>
+            </div>
+          )}
           {items.length === 0 ? (
             <p className="mt-8 text-muted">You own no card with that name or set code.</p>
           ) : view === "wall" ? (
-            <Wall items={items} onOpen={setOpen} />
+            <Wall items={items} selected={selected} onOpen={pick} />
           ) : (
             <Table
               items={items}
+              selected={selected}
               sort={query.sort}
               onSort={(sort) => setQuery((old) => ({ ...old, sort, offset: 0 }))}
-              onOpen={setOpen}
+              onOpen={pick}
             />
           )}
           <Pager
@@ -212,9 +271,29 @@ function Collection() {
         <ImportDialog
           hasCollection={!empty}
           onClose={() => setImporting(false)}
-          onImported={() => {
-            setSearch("");
-            setQuery((old) => ({ ...old, q: "", offset: 0 }));
+          onImported={startOver}
+        />
+      )}
+      {deleting === "all" && page && (
+        <DeleteCollectionDialog
+          totals={page.totals}
+          exporting={exporting}
+          onExport={download}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null);
+            startOver();
+          }}
+        />
+      )}
+      {deleting === "selected" && selected && (
+        <DeleteSelectedDialog
+          entries={[...selected.values()]}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null);
+            setSelected(null);
+            setQuery((old) => ({ ...old, offset: 0 })); // this page may be gone
             refresh();
           }}
         />
@@ -253,7 +332,17 @@ function Summary({ totals }: { totals: Totals }) {
 const describe = (e: Entry) =>
   `${e.name}, ${e.code}, ${finishName(e.finish)}, ${plural(e.quantity, "copy", "copies")}`;
 
-function Wall({ items, onOpen }: { items: Entry[]; onOpen: (entry: Entry) => void }) {
+type Selected = ReadonlyMap<string, Entry> | null;
+
+function Wall({
+  items,
+  selected,
+  onOpen,
+}: {
+  items: Entry[];
+  selected: Selected;
+  onOpen: (entry: Entry) => void;
+}) {
   return (
     <ul className={WALL}>
       {items.map((e) => (
@@ -265,6 +354,7 @@ function Wall({ items, onOpen }: { items: Entry[]; onOpen: (entry: Entry) => voi
             badge={e.quantity > 1 ? `×${count(e.quantity)}` : undefined}
             detail={e.finish === "nonfoil" ? e.code : `${e.code}, ${finishName(e.finish).toLowerCase()}`}
             price={usd(e.price_usd)}
+            selected={selected?.has(entryId(e))}
             onOpen={() => onOpen(e)}
           />
         </li>
@@ -275,11 +365,13 @@ function Wall({ items, onOpen }: { items: Entry[]; onOpen: (entry: Entry) => voi
 
 function Table({
   items,
+  selected,
   sort,
   onSort,
   onOpen,
 }: {
   items: Entry[];
+  selected: Selected;
   sort: string;
   onSort: (sort: string) => void;
   onOpen: (entry: Entry) => void;
@@ -312,9 +404,23 @@ function Table({
         </thead>
         <tbody>
           {items.map((e) => (
-            <tr key={entryId(e)} className="border-b border-line last:border-0 hover:bg-panel">
+            <tr
+              key={entryId(e)}
+              // While choosing, anywhere on the row counts; a click on the name arrives here too.
+              onClick={selected ? () => onOpen(e) : undefined}
+              className={`border-b border-line last:border-0 ${selected?.has(entryId(e)) ? "bg-raised" : "hover:bg-panel"} ${selected ? "cursor-pointer select-none" : ""}`}
+            >
               <td className="min-w-44 px-3 py-1.5">
-                <button className="min-h-8 text-left hover:text-brass" onClick={() => onOpen(e)}>
+                <button
+                  className="min-h-8 text-left hover:text-brass"
+                  aria-pressed={selected?.has(entryId(e))}
+                  onClick={selected ? undefined : () => onOpen(e)}
+                >
+                  {selected && (
+                    <span aria-hidden className="mr-2.5 inline-block w-3 text-brass">
+                      {selected.has(entryId(e)) ? "✓" : "○"}
+                    </span>
+                  )}
                   {e.name}
                 </button>
               </td>

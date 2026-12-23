@@ -5,6 +5,10 @@ import { usePathname } from "next/navigation";
 import { fade } from "@/lib/fade";
 import { switchTheme } from "@/lib/theme";
 import { useSession } from "./session";
+import { SignInLink } from "./sign_in_link";
+
+const ITEM =
+  "rounded px-1 py-2.5 text-[0.8125rem] font-medium text-muted transition-colors duration-350 hover:text-ink sm:px-2 sm:text-[0.9375rem] aria-[current=page]:text-ink";
 
 export function Header() {
   const session = useSession();
@@ -19,7 +23,7 @@ export function Header() {
         e.preventDefault();
         window.location.assign(e.currentTarget.href);
       }}
-      className="rounded px-1 py-2.5 text-[0.8125rem] font-medium text-muted transition-colors duration-350 hover:text-ink sm:px-2 sm:text-[0.9375rem] aria-[current=page]:text-ink"
+      className={ITEM}
     >
       {label}
     </Link>
@@ -35,7 +39,7 @@ export function Header() {
           {item("/decks/", "Decks")}
           {session.status === "signed_in" && item("/collection/", "Collection")}
           {session.status === "signed_in" && item("/account/", "Account")}
-          {session.status === "signed_out" && item("/sign_in/", "Sign in")}
+          {session.status === "signed_out" && <SignInLink className={ITEM}>Sign in</SignInLink>}
           <button
             aria-label="Switch between light and dark"
             title="Switch between light and dark"

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
-/** The grid a wall of cards sits in. */
+/** The grid a wall of cards sits in: one to a row on a phone, where two are too small to read. */
 export const WALL =
-  "mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]";
+  "mt-6 grid gap-x-6 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]";
 
 /** One card on a wall: the art, with its name, one detail and a price under it. */
 export function CardTile({
@@ -12,6 +12,7 @@ export function CardTile({
   badge,
   detail,
   price,
+  selected,
   onOpen,
 }: {
   name: string;
@@ -20,11 +21,18 @@ export function CardTile({
   badge?: string;
   detail: ReactNode;
   price: string;
+  /** Set only while cards are being chosen: whether this one is. */
+  selected?: boolean;
   onOpen: () => void;
 }) {
   return (
-    <button onClick={onOpen} aria-label={label} className="group block w-full text-left">
-      <span className="relative block aspect-[488/680] overflow-hidden rounded-[4.5%] bg-raised">
+    <button
+      onClick={onOpen}
+      aria-label={label}
+      aria-pressed={selected}
+      className="group block w-full text-left"
+    >
+      <span className="relative block aspect-[488/680] overflow-hidden rounded-[4.5%] bg-raised group-aria-pressed:outline-3 group-aria-pressed:outline-offset-3 group-aria-pressed:outline-brass">
         {image ? (
           <img
             src={image}

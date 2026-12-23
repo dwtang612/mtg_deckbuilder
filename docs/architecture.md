@@ -1,13 +1,18 @@
-# MTG AI Deckbuilder: architecture and conventions
+# Deckwright: architecture and conventions
 
 The source of truth for architecture, schema, and conventions.
 If code and this document disagree, fix one of them in the same change.
 
 ## What this is
 
-A Magic: The Gathering deckbuilding assistant grounded in Scryfall bulk data.
-Claude, on the user's own API key, is the only AI. It never invents cards: every card they mention must come back from our
-database, and every suggested change passes a deterministic validator.
+A place for Magic: The Gathering players to keep their collection, follow what it is worth, see
+their friends' collections and trade with them. Card data and prices come from Scryfall.
+
+Direction (Dennis, 2026-12-23): collections, friends and trading come first (Phases 8 to 11
+below). The AI deck advice (Phase 3) is built but switched off on the website until later, as is
+the MCP server (Phase 7). Where it is used, Claude on the player's own API key is the only AI,
+and it never invents cards: every card it names must come back from our database, and every
+suggested change passes a deterministic validator.
 
 History: the project began as a Next.js inventory tracker with photo card recognition, then
 was rebuilt as this Python AI service in Dec 2026. `docs/legacy_architecture_v1.svg` shows
@@ -76,7 +81,7 @@ that retired design; nothing in it reflects the current system.
   - [x] 4c-5: purchase prices (`paid_copies`, `paid_usd`; `POST /api/inventory/price`),
     2026-12-22: total paid, average and gain per entry and overall; imported from and
     exported to CSV. Awaiting review
-- [ ] Phase 5: `frontend/` web UI (replaces the dev card browser at `backend/app/static/`);
+- [ ] Phase 5: `frontend/` web UI;
   see "Website" below
   - [x] 5a: foundation, sign-in, account and collection pages, API access for the website
     (`ALLOWED_ORIGINS`), 2026-12-22. Tested in a browser at desktop and phone size against the
@@ -97,8 +102,7 @@ that retired design; nothing in it reflects the current system.
     - [x] Vercel settings (`frontend/vercel.json`), `ALLOWED_ORIGINS` in Terraform and the
       privacy note, 2026-12-22. Live 2026-12-22 at https://mtgdeckwright.com
     - [ ] Live tests of sign-in, import, export and account deletion
-    - [ ] The dev card browser goes (API `/` redirects to the site; its route, CSP case and
-      tests are deleted)
+    - [x] The dev card browser is gone, 2026-12-23: the API's `/` redirects to the site
     - [x] The domain, 2026-12-22: `mtgdeckwright.com` (Cloudflare DNS, unproxied, to Vercel);
       `www` redirects to it, and the API accepts it and `mtgdeckwright.vercel.app`
   - [ ] 5e: page redesign from mock-ups Dennis approves, one page at a time
@@ -106,6 +110,10 @@ that retired design; nothing in it reflects the current system.
     - [x] Every page to one brief from Dennis, 2026-12-23: light theme by default with a dark
       switch, slow fades, a larger card window, lines instead of boxes.
       101 website unit tests and 28 browser tests. Awaiting review
+    - [x] Filters always in view, one card to a row on a phone, deleting chosen cards or a whole collection,
+      sign-in that returns to the page before, and a home page for the new direction, 2026-12-23.
+      104 website unit tests and 32 browser tests. Awaiting review
+    - [ ] The phone layout in detail (Dennis: later)
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
     steps ran locally as the restricted `mtg_app` role, 2026-12-15: sync, 26 live checks,
@@ -139,7 +147,13 @@ that retired design; nothing in it reflects the current system.
     does append the real address last
   - [ ] Before the free trial ends (about 2027-03-19): move to a paid account, and add the
     automatic billing kill switch first
-- [ ] Phase 7: hosted MCP server at `/mcp`, so players connect our card data and validator to
+- [ ] **Next: Phases 8 to 11**, in that order; see "Collections, friends and trades" below
+  - [ ] Phase 8: value history and dashboard
+  - [ ] Phase 9: open registration
+  - [ ] Phase 10: friends
+  - [ ] Phase 11: trades
+- [ ] Later: AI deck advice back on the website (`NEXT_PUBLIC_DECK_ADVICE=on`)
+- [ ] Later, Phase 7: hosted MCP server at `/mcp`, so players connect our card data and validator to
   their own Claude app with one URL; see "Hosted MCP server" below. Public tools need only a
   deployed backend; the collection tools need Phase 4
 
@@ -175,6 +189,54 @@ that retired design; nothing in it reflects the current system.
   Claude Code). Their Claude does the thinking on their own plan; our server only answers
   database and validator queries, so it costs us no AI and the player no API key. Nobody
   downloads or runs our code. Phase 7.
+
+### Collections, friends and trades (Phases 8 to 11, planned 2026-12-23)
+
+One phase at a time, each reviewed and live before the next. Everything here is free and uses no
+AI. **Proposed** marks a choice Dennis has not confirmed yet.
+
+**Phase 8: value history and dashboard.** First, because Scryfall gives only today's prices:
+history cannot be filled in later, so each day without it is missing from every chart.
+- 8a, recording: the daily sync saves one row per player per day (value, paid, gain, copies,
+  distinct cards). Prices of owned printings are saved too, for gainers and losers: weekly and
+  for a year (**proposed**). At about 2,400 printings a collection that is roughly 12 MB a year
+  each, against Supabase's 500 MB; daily would be seven times that. Measure before building.
+- 8b, dashboard page: value against paid over time, biggest gainers and losers, and value by
+  set, color, rarity and type. Buying cards raises the value without being a gain, so the
+  chart always shows paid beside value. Days before the first record are said to be missing,
+  never guessed.
+- Done when: the hosted sync has recorded several days in a row, a second run on one day adds
+  nothing, and deleting an account deletes its history.
+
+**Phase 9: open registration.** Needed before anyone but Dennis can use the rest.
+- 9a: an email service (custom SMTP) in Supabase, so strangers can confirm and reset. By hand.
+- 9b: database backups, with one practice restore.
+- 9c: the account deletion test on the real project, and a limit on sign-up abuse.
+- Done when: someone outside the team registers, imports a collection and deletes the account.
+
+**Phase 10: friends.**
+- 10a, usernames: unique, chosen by the player, shown instead of the email address, which no
+  other player ever sees.
+- 10b, requests: by exact username (no public directory); accept, decline, remove, block.
+- 10c, a friend's collection: read only, friends only. What they paid, their gains and their
+  history are never sent, not merely hidden (**proposed**).
+- Done when: tests prove that strangers, former friends and blocked players get nothing.
+
+**Phase 11: trades.**
+- 11a, offers: cards from both collections, each side's total and the difference at today's
+  prices, kept with the offer. Cash to even it out is only noted: the site never moves money.
+- 11b, agreement: decline, change, cancel, expire. Agreeing sets the cards aside, so they
+  cannot be promised twice (**proposed**).
+- 11c, the swap: after meeting, both press "We traded" (**proposed**, over changing collections
+  when the offer is accepted, which would be wrong until they meet). Both collections change in
+  one transaction, or neither does, after checking again that both still own the cards.
+- 11d: past trades, kept for both players. Decide then: what a traded-in card counts as having
+  cost, and what a deleted account leaves in the other player's history.
+- Done when: tests show no copy is ever lost, doubled or traded twice, even with two trades
+  finishing at once.
+
+Every phase keeps the rules below: the user ID from the token only, and the privacy note updated
+in the same change as anything new we keep or show to others.
 
 ### Launch checklist (blocks going public)
 
@@ -243,8 +305,7 @@ like passwords.
   checks costs one database query every few seconds (`test_health_reuses_its_answer_...`).*
 - [x] **Security headers** on every response (`main.security_headers`): HSTS, `nosniff`,
   `no-referrer`, `X-Frame-Options: DENY`, and a content security policy that lets nothing
-  load or run on JSON responses. The dev card browser gets its own policy: only its inline
-  script by SHA-256 hash, images from `cards.scryfall.io`, requests to this API. FastAPI's
+  load or run on JSON responses. FastAPI's
   `/docs` and `/redoc` keep no policy because they load from a CDN. Error messages never
   repeat request input (`test_bad_query_values_are_not_echoed`).
 
@@ -323,7 +384,7 @@ Request flow for `/deck/suggest`:
 | `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; each card carries `legalities` (every format's status) |
 | `GET /api/cards/{oracle_id}/legality` | none | free | the card's status in every format, and its recorded changes newest first (at most 200) |
 | `GET /api/legality/changes?format=&days=30&limit=100` | none | free | recent bans, unbans, restrictions and rotations across all cards (days 1 to 366, limit up to 500) |
-| `GET /api/cards/printings` | none | free | dev card browser list view: every paper printing of the matching cards (same filters; price, `max_price` and `rarity` are the printing's own), with set, number and rarity. Sorts by any column, both ways: the card sorts plus `type_`, `rarity_`, `set_` (name) and `code_` with `asc` or `desc` |
+| `GET /api/cards/printings` | none | free | every paper printing of the matching cards (same filters; price, `max_price` and `rarity` are the printing's own), with set, number and rarity. Sorts by any column, both ways: the card sorts plus `type_`, `rarity_`, `set_` (name) and `code_` with `asc` or `desc` |
 | `GET /api/printings?set=C21&number=263` | none | free | one printing by its code (set case-insensitive); 404 if none |
 | `GET /api/cards/{oracle_id}/printings` | none | free | every paper printing of a card, newest first; 404 for an unknown card |
 | `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID and email; 401 without a valid token, 503 if sign-in is not configured |
@@ -332,6 +393,7 @@ Request flow for `/deck/suggest`:
 | `POST /api/inventory/remove` | sign-in | free | same body; removing more than you own is 409, reaching 0 deletes the entry |
 | `POST /api/inventory/price` | sign-in | free | set what every copy of one entry cost: the same body with `paid_each` (required; `null` forgets it) and no `quantity`; 404 if you do not own it |
 | `GET /api/inventory/cards/{oracle_id}` | sign-in | free | every copy you own of one card, across printings |
+| `POST /api/inventory/delete` | sign-in | free | delete chosen entries with all their copies, together or not at all: `{"entries": [{scryfall_id, finish, condition, language}, ...]}`, 1 to 1,000; entries you do not own are passed over |
 | `DELETE /api/inventory?confirm=everything` | sign-in | free | delete your whole collection |
 | `POST /api/inventory/import?mode=replace&dry_run=true` | sign-in | free | import a collection CSV sent as the body (`text/csv`, UTF-8, up to 8 MB and 40,000 rows); a preview unless `dry_run=false`; `mode=replace` (default) makes the collection match the file, `mode=add` adds to it; reports every skipped row with its line and reason |
 | `GET /api/inventory/export` | sign-in | free | download your whole collection as a CSV (name, set, number, finish, quantity, condition, language, purchase price, Scryfall ID); never cached |
@@ -826,6 +888,15 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   address is dropped, never sent on. Two views: a wall of cards, or a list of every printing with
   its set code, sorted by clicking a column's name (in the API, over the whole list, not just
   the page shown). Card data is asked for without the sign-in token, which it does not need.
+- **Filters** are always in view (Dennis, 2026-12-23): beside the results on a wide screen, above
+  them on a narrow one. Card walls show one card to a row on a phone; the rest of the phone layout
+  is for later.
+- **Addresses.** A deck is `/decks/?deck=<id>`, and `?deck=new` until there is something to save.
+  Signing in returns to the page it was asked from (`?next=`, `src/lib/return_path.ts`), which may
+  only be one of this site's own pages, so a link cannot lead a signed-in player elsewhere.
+- **Delete all** on the collection page empties the collection after a typed confirmation, and
+  offers an export first. It uses `DELETE /api/inventory`; the account and decks stay. **Select**
+  picks cards on the wall or table, kept across pages and searches, and deletes just those.
 - **Decks** (`src/app/decks/`, `src/lib/decks.ts`). The list as typed is saved at every change, in
   `localStorage` under `deckwright_decks` as `{"version": 1, "decks": [...]}`; nothing is sent
   until the player presses Check, or opens a saved deck (checked again then, since bans
@@ -833,7 +904,10 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   Stored data that cannot be read (damaged, or from a newer version) is moved to
   `deckwright_decks_unreadable` before anything is written, never overwritten. A deck belongs to
   the browser, not the account: signing out leaves it, and the page says where it is kept.
-- **Advice from Claude** (`src/components/deck_advice.tsx`, `src/lib/provider_key.ts`), offered for
+- **Advice from Claude** is off on the published site (2026-12-23) unless it is built with
+  `NEXT_PUBLIC_DECK_ADVICE=on`, as the browser tests do, so the code stays tested. While it is
+  off, the Decks page deletes any saved key, since the button that removes it is hidden too. The
+  API routes stay. When on (`src/components/deck_advice.tsx`, `src/lib/provider_key.ts`), offered for
   a deck that passes the check. The key is in `localStorage` (`deckwright_anthropic_key`) until
   removed or signed out, and only `sendWithKey` in `api.ts` sends it. Nothing is asked of
   Claude without a click, and nothing is retried. Answers are stored with the deck, marked
@@ -1070,7 +1144,6 @@ cd frontend && npm run test:browser         # the site's main journeys in Chrome
 scripts/dev_server.sh          # database up if needed, then the API on :8010 with --reload
                                # (MTG_API_PORT=8020 for another port; Ctrl+C stops the API)
 uv run --project backend uvicorn app.main:app --app-dir backend --port 8010 --reload  # same, by hand
-#   -> http://localhost:8010 is a throwaway card browser (dev tool, replaced by frontend/ in Phase 5)
 #   -> http://localhost:8010/docs is the auto-generated API explorer; to try the AI routes,
 #      put your own Anthropic key in the X-Provider-Key header (it is never stored)
 
@@ -1102,7 +1175,7 @@ Test suites (`backend/tests/`):
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
-| `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, per-card holdings, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |
+| `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |
 | `test_collection_csv.py` | the CSV translator: ManaBox mapping, header spellings and delimiters, finish, condition and language words, every row problem with its line, row and encoding limits; export and import keep every finish, condition and language, no cell can run as a formula; prices read safely and exact totals survive an export | nothing |
 | `test_ingest_cli.py` | the ingest script end to end with Scryfall faked over HTTP; real cards shown by a memorabilia printing kept; mass-removal refusal and override, any login but the required one refused before anything happens, database size logged every run, browsing views rebuilt | test DB |
 | `test_deck_validation_db.py` | name lookup SQL, parse -> resolve -> validate | test DB |

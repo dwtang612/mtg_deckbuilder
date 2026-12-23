@@ -51,10 +51,6 @@ function Cards() {
   const [found, setFound] = useState<Found | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settled, setSettled] = useState<string | null>(null);
-  // Closed at first on a phone, where the panel would push the results off the screen.
-  const [showFilters, setShowFilters] = useState(
-    () => activeFilters(search) > 0 && window.matchMedia("(min-width: 40rem)").matches,
-  );
   const [open, setOpen] = useState<Open | null>(null);
   const request = `${applied.view} ${apiQuery(applied)} ${retry}`;
   const loading = settled !== request;
@@ -101,14 +97,14 @@ function Cards() {
     return () => controller.abort();
   }, [applied, request]);
 
-  const filters = activeFilters(search);
   const shown = found ? (found.view === "cards" ? found.cards : found.printings).length : 0;
 
   return (
     <>
       <h1 className="title">Cards</h1>
-      <div className="mt-6 flex flex-wrap items-end gap-3">
-        <label className="min-w-48 flex-1 text-sm sm:max-w-md">
+      {/* The filters stand beside the results where there is room, else above them. */}
+      <div className="mt-6 grid gap-x-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+        <label className="block text-sm lg:col-start-2">
           Card name or set code
           <input
             type="search"
@@ -119,110 +115,101 @@ function Cards() {
             onChange={(e) => type({ q: e.target.value })}
           />
         </label>
-        <button
-          className="button"
-          aria-expanded={showFilters}
-          aria-controls="filters"
-          onClick={() => setShowFilters(!showFilters)}
-        >
-          Filters{filters > 0 && ` (${filters})`}
-        </button>
-        {(filters > 0 || search.q) && (
-          <button
-            className="link min-h-10 px-1 text-sm"
-            onClick={() => choose({ ...EMPTY, view: search.view, sort: search.sort })}
-          >
-            Clear all
-          </button>
-        )}
-      </div>
-
-      {showFilters && <Filters search={search} type={type} choose={choose} />}
-
-      <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <p role="status" className="text-sm text-muted tabular-nums">
-          {loading
-            ? "Searching..."
-            : found && plural(found.total, found.view === "cards" ? "card" : "printing")}
-        </p>
-        <label className="ml-auto flex items-center gap-2 text-sm text-muted">
-          Order
-          <select
-            className="field w-auto text-ink"
-            value={search.sort}
-            onChange={(e) => choose({ sort: e.target.value })}
-          >
-            {options(sortsFor(search.view))}
-          </select>
-        </label>
-        <div>
-          <Choice
-            label="Show"
-            options={{ cards: "Cards", printings: "Every printing" }}
-            value={search.view}
-            onChange={(view) =>
-              // A wall of cards has no set or rarity to sort by.
-              choose({ view, sort: search.sort in sortsFor(view) ? search.sort : EMPTY.sort })
-            }
-          />
-        </div>
-      </div>
-
-      {error && !loading && (
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Notice tone="error">{error}</Notice>
-          <button className="button" onClick={() => setRetry(retry + 1)}>
-            Try again
-          </button>
-        </div>
-      )}
-
-      {found && (
-        <div aria-busy={loading} key={found.view}
-          className={`animate-fade ${loading ? "*:opacity-60" : ""}`}>
-          {shown === 0 && !loading && (
-            <p className="mt-8 text-muted">
-              No card matches all of that. Try fewer filters, part of the name, or a set code such as MUL.
+        <Filters search={search} type={type} choose={choose} />
+        <div className="min-w-0 lg:col-start-2">
+          <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+            <p role="status" className="text-sm text-muted tabular-nums">
+              {loading
+                ? "Searching..."
+                : found && plural(found.total, found.view === "cards" ? "card" : "printing")}
             </p>
-          )}
-          {found.view === "cards" ? (
-            <ul className={WALL}>
-              {found.cards.map((card) => (
-                <li key={card.oracle_id}>
-                  <CardTile
-                    name={card.name}
-                    image={card.images[0]}
-                    label={`${card.name}, ${card.type_line}, ${usd(card.price_usd)}`}
-                    detail={card.type_line}
-                    price={usd(card.price_usd)}
-                    onOpen={() => setOpen({ card })}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            shown > 0 && (
-              <Printings
-                rows={found.printings}
-                sort={search.sort}
-                onSort={(sort) => choose({ sort })}
-                onOpen={setOpen}
+            {(activeFilters(search) > 0 || search.q) && (
+              <button
+                className="link min-h-10 text-sm"
+                onClick={() => choose({ ...EMPTY, view: search.view, sort: search.sort })}
+              >
+                Clear all
+              </button>
+            )}
+            <label className="ml-auto flex items-center gap-2 text-sm text-muted">
+              Order
+              <select
+                className="field w-auto text-ink"
+                value={search.sort}
+                onChange={(e) => choose({ sort: e.target.value })}
+              >
+                {options(sortsFor(search.view))}
+              </select>
+            </label>
+            <div>
+              <Choice
+                label="Show"
+                options={{ cards: "Cards", printings: "Every printing" }}
+                value={search.view}
+                onChange={(view) =>
+                  // A wall of cards has no set or rarity to sort by.
+                  choose({ view, sort: search.sort in sortsFor(view) ? search.sort : EMPTY.sort })
+                }
               />
-            )
-          )}
-          <Pager
-            offset={(applied.page - 1) * PAGE_SIZE}
-            shown={shown}
-            pageSize={PAGE_SIZE}
-            total={found.total}
-            onTurn={(offset) => {
-              choose({ page: offset / PAGE_SIZE + 1 });
-              window.scrollTo({ top: 0 });
-            }}
-          />
-        </div>
-      )}
+            </div>
+          </div>
 
+          {error && !loading && (
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <Notice tone="error">{error}</Notice>
+              <button className="button" onClick={() => setRetry(retry + 1)}>
+                Try again
+              </button>
+            </div>
+          )}
+
+          {found && (
+            <div aria-busy={loading} key={found.view}
+              className={`animate-fade ${loading ? "*:opacity-60" : ""}`}>
+              {shown === 0 && !loading && (
+                <p className="mt-8 text-muted">
+                  No card matches all of that. Try fewer filters, part of the name, or a set code such as MUL.
+                </p>
+              )}
+              {found.view === "cards" ? (
+                <ul className={WALL}>
+                  {found.cards.map((card) => (
+                    <li key={card.oracle_id}>
+                      <CardTile
+                        name={card.name}
+                        image={card.images[0]}
+                        label={`${card.name}, ${card.type_line}, ${usd(card.price_usd)}`}
+                        detail={card.type_line}
+                        price={usd(card.price_usd)}
+                        onOpen={() => setOpen({ card })}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                shown > 0 && (
+                  <Printings
+                    rows={found.printings}
+                    sort={search.sort}
+                    onSort={(sort) => choose({ sort })}
+                    onOpen={setOpen}
+                  />
+                )
+              )}
+              <Pager
+                offset={(applied.page - 1) * PAGE_SIZE}
+                shown={shown}
+                pageSize={PAGE_SIZE}
+                total={found.total}
+                onTurn={(offset) => {
+                  choose({ page: offset / PAGE_SIZE + 1 });
+                  window.scrollTo({ top: 0 });
+                }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
       {open && <CardDialog card={open.card} printingId={open.printingId} onClose={() => setOpen(null)} />}
     </>
   );
@@ -246,19 +233,27 @@ function Filters({
 }) {
   const badPrice = search.price.trim() !== "" && parsePrice(search.price) === null;
   return (
-    <div
-      id="filters"
-      className="mt-8 grid animate-fade gap-x-6 gap-y-5 border-y border-line py-6 sm:grid-cols-2 lg:grid-cols-4"
+    <section
+      aria-label="Filters"
+      className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 lg:sticky lg:top-24 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:-mx-1 lg:max-h-[calc(100dvh-7rem)] lg:grid-cols-1 lg:self-start lg:overflow-y-auto lg:px-1 lg:pb-1"
     >
-      <Field label="Rules text contains">
-        <input
-          className="field"
-          maxLength={100}
-          placeholder="draw a card"
-          value={search.text}
-          onChange={(e) => type({ text: e.target.value })}
-        />
-      </Field>
+      <fieldset className="col-span-full">
+        <legend className="text-sm">Fits a deck of these colors</legend>
+        <div className="mt-1.5 grid max-w-72 grid-cols-6 gap-1">
+          {Object.entries(COLORS).map(([letter, name]) => (
+            <button
+              key={letter}
+              aria-label={name}
+              title={name}
+              aria-pressed={search.colors.includes(letter)}
+              onClick={() => choose({ colors: toggleColor(search.colors, letter) })}
+              className="flex h-10 items-center justify-center rounded-md border border-line text-lg transition-colors duration-350 hover:border-muted aria-pressed:border-brass aria-pressed:bg-raised aria-pressed:ring-1 aria-pressed:ring-brass"
+            >
+              <Symbols text={`{${letter}}`} />
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <Field label="Type contains">
         <input
           className="field"
@@ -266,6 +261,15 @@ function Filters({
           placeholder="Legendary Creature"
           value={search.type}
           onChange={(e) => type({ type: e.target.value })}
+        />
+      </Field>
+      <Field label="Rules text contains">
+        <input
+          className="field"
+          maxLength={100}
+          placeholder="draw a card"
+          value={search.text}
+          onChange={(e) => type({ text: e.target.value })}
         />
       </Field>
       <Field label="Playable in">
@@ -290,23 +294,6 @@ function Filters({
           ))}
         </select>
       </Field>
-      <fieldset className="sm:col-span-2">
-        <legend className="text-sm">Fits a deck of these colors</legend>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {Object.entries(COLORS).map(([letter, name]) => (
-            <button
-              key={letter}
-              aria-label={name}
-              title={name}
-              aria-pressed={search.colors.includes(letter)}
-              onClick={() => choose({ colors: toggleColor(search.colors, letter) })}
-              className="flex size-10 items-center justify-center rounded-md border border-line text-lg transition-colors duration-350 hover:border-muted aria-pressed:border-brass aria-pressed:bg-raised aria-pressed:ring-1 aria-pressed:ring-brass"
-            >
-              <Symbols text={`{${letter}}`} />
-            </button>
-          ))}
-        </div>
-      </fieldset>
       <Field label="Mana value">
         <select
           className="field"
@@ -333,7 +320,7 @@ function Filters({
         />
         {badPrice && <span className="mt-1 block text-loss">Use dollars, such as 1.50.</span>}
       </Field>
-    </div>
+    </section>
   );
 }
 
@@ -373,9 +360,9 @@ function Printings({
             {heading("card", "Card")}
             {heading("type", "Type", "hidden md:table-cell")}
             {heading("rarity", "Rarity", "hidden sm:table-cell")}
-            <th className="hidden px-3 font-normal sm:table-cell">Mana cost</th>
+            <th className="hidden px-3 font-normal whitespace-nowrap sm:table-cell">Mana cost</th>
             {heading("price", "Price", "text-right")}
-            {heading("set", "Set", "hidden lg:table-cell")}
+            {heading("set", "Set", "hidden xl:table-cell")}
             {heading("code", "Set code")}
           </tr>
         </thead>
@@ -390,7 +377,7 @@ function Printings({
                   {row.name}
                 </button>
               </td>
-              <td className={`${cell} hidden max-w-64 truncate text-muted md:table-cell`}>
+              <td className={`${cell} hidden max-w-36 truncate text-muted md:table-cell`}>
                 {row.type_line}
               </td>
               <td className={`${cell} hidden text-muted capitalize sm:table-cell`}>{row.rarity}</td>
@@ -398,7 +385,7 @@ function Printings({
                 <Symbols text={row.mana_cost ?? ""} />
               </td>
               <td className={`${cell} text-right`}>{usd(row.price_usd)}</td>
-              <td className={`${cell} hidden max-w-56 truncate text-muted lg:table-cell`}>
+              <td className={`${cell} hidden max-w-36 truncate text-muted xl:table-cell`}>
                 {row.set_name}
               </td>
               <td className={cell}>
