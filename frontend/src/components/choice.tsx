@@ -1,3 +1,5 @@
+import { fade } from "@/lib/fade";
+
 /** A small switch between a few named options, such as two views. */
 export function Choice<T extends string>({
   label,
@@ -16,8 +18,8 @@ export function Choice<T extends string>({
         <button
           key={key}
           aria-pressed={value === key}
-          onClick={() => onChange(key)}
-          className="min-h-9 rounded px-3 text-sm whitespace-nowrap text-muted aria-pressed:bg-raised aria-pressed:text-ink"
+          onClick={() => fade(() => onChange(key))}
+          className="min-h-10 rounded px-3 text-sm font-medium whitespace-nowrap text-muted transition-colors duration-350 hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink"
         >
           {text}
         </button>

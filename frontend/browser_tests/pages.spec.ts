@@ -14,7 +14,10 @@ test.describe("on a phone", () => {
     await page.goto("/decks/?new=30000000-0000-4000-8000-000000000001");
     await page.getByLabel("Decklist").fill("1 Test Ring\n12 Day Side // Night Side\n1 A name nobody knows");
     await page.getByRole("button", { name: "Check deck" }).click();
-    await expect(page.getByRole("region", { name: "Verdict" })).toBeInViewport();
+    const verdict = page.getByRole("region", { name: "Verdict" });
+    await expect(verdict).toBeInViewport();
+    const header = (await page.getByRole("banner").boundingBox())!;
+    expect((await verdict.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height);
     for (const view of ["Wall", "List"]) {
       await page.getByRole("button", { name: view, exact: true }).click();
       expect(await page.evaluate(spill), `deck, ${view}`).toBeLessThanOrEqual(0);
@@ -32,6 +35,28 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
     await expect(page.getByLabel("Playable in")).toHaveCount(0);
   });
+});
+
+test("light at first; a choice of dark is kept, from the first paint", async ({ page }) => {
+  const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  await page.goto("/");
+  await expect.poll(background).toBe("rgb(246, 244, 239)");
+  await page.getByRole("button", { name: "Switch between light and dark" }).click();
+  await expect.poll(background).toBe("rgb(19, 21, 23)");
+
+  // With the site's own files made empty, only the page itself runs: what is painted first.
+  await page.route("**/*.js", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: "" }),
+  );
+  await page.goto("/decks/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.unroute("**/*.js");
+
+  await page.goto("/cards/");
+  await page.getByRole("button", { name: "Switch between light and dark" }).click();
+  await expect.poll(background).toBe("rgb(246, 244, 239)");
+  await page.reload();
+  await expect.poll(background).toBe("rgb(246, 244, 239)");
 });
 
 test.describe("the security policy", () => {

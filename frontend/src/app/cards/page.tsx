@@ -31,7 +31,7 @@ import { parsePrice, plural, usd } from "@/lib/format";
 export default function CardsRoute() {
   // The address is only known in the browser, so the built page starts with the title alone.
   return (
-    <Suspense fallback={<h1 className="text-3xl font-semibold">Cards</h1>}>
+    <Suspense fallback={<h1 className="title">Cards</h1>}>
       <Cards />
     </Suspense>
   );
@@ -106,17 +106,18 @@ function Cards() {
 
   return (
     <>
-      <h1 className="text-3xl font-semibold">Cards</h1>
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        <input
-          type="search"
-          aria-label="Card name"
-          placeholder="Card name"
-          className="field min-w-48 flex-1 sm:max-w-md"
-          maxLength={100}
-          value={search.q}
-          onChange={(e) => type({ q: e.target.value })}
-        />
+      <h1 className="title">Cards</h1>
+      <div className="mt-6 flex flex-wrap items-end gap-3">
+        <label className="min-w-48 flex-1 text-sm sm:max-w-md">
+          Card name
+          <input
+            type="search"
+            className="field mt-1.5"
+            maxLength={100}
+            value={search.q}
+            onChange={(e) => type({ q: e.target.value })}
+          />
+        </label>
         <button
           className="button"
           aria-expanded={showFilters}
@@ -143,14 +144,16 @@ function Cards() {
             ? "Searching..."
             : found && plural(found.total, found.view === "cards" ? "card" : "printing")}
         </p>
-        <select
-          aria-label="Order"
-          className="field ml-auto w-auto"
-          value={search.sort}
-          onChange={(e) => choose({ sort: e.target.value })}
-        >
-          {options(sortsFor(search.view))}
-        </select>
+        <label className="ml-auto flex items-center gap-2 text-sm text-muted">
+          Order
+          <select
+            className="field w-auto text-ink"
+            value={search.sort}
+            onChange={(e) => choose({ sort: e.target.value })}
+          >
+            {options(sortsFor(search.view))}
+          </select>
+        </label>
         <div>
           <Choice
             label="Show"
@@ -174,7 +177,8 @@ function Cards() {
       )}
 
       {found && (
-        <div aria-busy={loading} className={loading ? "opacity-60" : undefined}>
+        <div aria-busy={loading} key={found.view}
+          className={`animate-fade ${loading ? "*:opacity-60" : ""}`}>
           {shown === 0 && !loading && (
             <p className="mt-8 text-muted">
               No card matches all of that. Try fewer filters, or part of the name.
@@ -243,7 +247,7 @@ function Filters({
   return (
     <div
       id="filters"
-      className="mt-4 grid gap-x-5 gap-y-4 rounded-lg border border-line bg-panel p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4"
+      className="mt-8 grid animate-fade gap-x-6 gap-y-5 border-y border-line py-6 sm:grid-cols-2 lg:grid-cols-4"
     >
       <Field label="Rules text contains">
         <input
@@ -295,7 +299,7 @@ function Filters({
               title={name}
               aria-pressed={search.colors.includes(letter)}
               onClick={() => choose({ colors: toggleColor(search.colors, letter) })}
-              className="size-10 rounded-md border border-line bg-bench text-lg opacity-60 transition hover:border-muted hover:opacity-100 aria-pressed:border-brass aria-pressed:bg-raised aria-pressed:opacity-100"
+              className="flex size-10 items-center justify-center rounded-md border border-line text-lg transition-colors duration-350 hover:border-muted aria-pressed:border-brass aria-pressed:bg-raised aria-pressed:ring-1 aria-pressed:ring-brass"
             >
               <Symbols text={`{${letter}}`} />
             </button>
@@ -361,13 +365,14 @@ function Printings({
   );
   const cell = "px-3 py-1.5 whitespace-nowrap tabular-nums";
   return (
-    <div className="mt-6 overflow-x-auto rounded-md border border-line">
+    <div className="mt-6 overflow-x-auto border-y border-line">
       <table className="w-full text-sm">
         <thead className="border-b border-line text-left text-muted">
           <tr>
             {heading("card", "Card")}
             {heading("type", "Type", "hidden md:table-cell")}
             {heading("rarity", "Rarity", "hidden sm:table-cell")}
+            <th className="hidden px-3 font-normal sm:table-cell">Mana cost</th>
             {heading("price", "Price", "text-right")}
             {heading("set", "Set", "hidden lg:table-cell")}
             {heading("code", "Set code")}
@@ -388,6 +393,9 @@ function Printings({
                 {row.type_line}
               </td>
               <td className={`${cell} hidden text-muted capitalize sm:table-cell`}>{row.rarity}</td>
+              <td className={`${cell} hidden sm:table-cell`}>
+                <Symbols text={row.mana_cost ?? ""} />
+              </td>
               <td className={`${cell} text-right`}>{usd(row.price_usd)}</td>
               <td className={`${cell} hidden max-w-56 truncate text-muted lg:table-cell`}>
                 {row.set_name}

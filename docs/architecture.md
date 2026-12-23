@@ -95,11 +95,17 @@ that retired design; nothing in it reflects the current system.
       through the page
   - [ ] 5d: publish, in parts
     - [x] Vercel settings (`frontend/vercel.json`), `ALLOWED_ORIGINS` in Terraform and the
-      privacy note, 2026-12-22. Awaiting review and the one-time setup in "Publishing the site"
+      privacy note, 2026-12-22. Live 2026-12-22 at https://mtgdeckwright.com
     - [ ] Live tests of sign-in, import, export and account deletion
     - [ ] The dev card browser goes (API `/` redirects to the site; its route, CSP case and
       tests are deleted)
-    - [ ] The domain, last
+    - [x] The domain, 2026-12-22: `mtgdeckwright.com` (Cloudflare DNS, unproxied, to Vercel);
+      `www` redirects to it, and the API accepts it and `mtgdeckwright.vercel.app`
+  - [ ] 5e: page redesign from mock-ups Dennis approves, one page at a time
+    - [x] Home, 2026-12-22. Awaiting review
+    - [x] Every page to one brief from Dennis, 2026-12-23: light theme by default with a dark
+      switch, slow fades, a larger card window, lines instead of boxes.
+      101 website unit tests and 28 browser tests. Awaiting review
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
     steps ran locally as the restricted `mtg_app` role, 2026-12-15: sync, 26 live checks,
@@ -790,11 +796,21 @@ references `printings` with `ON DELETE RESTRICT`.
 
 ### Website (Phase 5, `frontend/`)
 
-Direction (Dennis, 2026-12-22): "a calm, dark workshop where the card art is the only loud
+Direction (Dennis, 2026-12-23): "a calm, editorial workshop where the card art is the only loud
 thing." References: Scryfall (search), Moxfield (deck page), Letterboxd (a wall of covers),
 Linear (overall calm), Robinhood (one big value, the gain under it). The theme is in
-`src/app/globals.css`: slate surfaces, one brass accent, green and red for gains and losses
-only; Zilla Slab headings, Hanken Grotesk text.
+`src/app/globals.css`: paper surfaces, or charcoal in the dark theme, one brass accent, green and
+red for gains, losses and trouble only; Zilla Slab headings, Hanken Grotesk text. Spacing and
+thin lines before boxes. Card art is never cropped, tinted or covered where the artist is named.
+
+- **Themes** (`src/lib/theme.ts`). Light unless the player chose dark with the button in the
+  header, kept in `localStorage` (`deckwright_theme`). A small script in `<head>` sets it before
+  anything is drawn. `tests/theme.test.ts` checks every text color on every surface in both
+  themes against WCAG AA (4.5 to 1); a few light colors are darker than the brief's to pass.
+- **Fades** (`src/lib/fade.ts`): the browser's own view transitions, 400 ms, for the theme, view
+  switches and closing a window. None for visitors who prefer reduced motion.
+- **Mana symbols** (`src/components/symbols.tsx`) are Scryfall's icons. Dennis chose them over our
+  own lettered badges (2026-12-23), knowing Wizards' fan content FAQ lists them as off-limits.
 
 - Next.js static export (TypeScript, Tailwind 4): `npm run build` writes plain files to `out/`.
   Every page is a client page; nothing runs on a server of ours except the API.
@@ -856,7 +872,9 @@ key); GitHub advises against Pages for sending passwords; and Pages cannot send 
   `NEXT_PUBLIC_*` variables of `frontend/.env.example`; put the address Vercel gives in
   `allowed_origins` in `infra/terraform.tfvars` and run `terraform apply`; in Supabase,
   Authentication, URL Configuration, set it as the Site URL and add `<address>/**` as a
-  redirect address. The domain later repeats those last two steps.
+  redirect address.
+- The domain repeated those last two steps. Its records in Cloudflare are CNAMEs to the target
+  Vercel shows, set to "DNS only": proxied, Cloudflare would sit in front of Vercel.
 
 ### Deployment (Google Cloud Run)
 

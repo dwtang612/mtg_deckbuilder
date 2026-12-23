@@ -1,19 +1,27 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { fade } from "@/lib/fade";
 
 /** The browser's own modal dialog: it traps focus, closes on Escape, and returns focus. */
 export function Dialog({
   title,
+  beside,
+  wide = false,
   onClose,
   children,
 }: {
   title: string;
+  /** Shown after the title, such as a mana cost. */
+  beside?: ReactNode;
+  wide?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  const close = () => fade(onClose);
+  // A layout effect, so it closes while still on the page: only then does focus go back.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
@@ -24,16 +32,23 @@ export function Dialog({
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        close();
       }}
-      onClick={(e) => e.target === ref.current && onClose()}
-      className="m-auto max-h-[92dvh] w-[min(42rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-line bg-panel p-0 text-ink"
+      onClick={(e) => e.target === ref.current && close()}
+      className={`m-auto max-h-[92dvh] overflow-y-auto rounded-md border border-line bg-bench p-0 text-ink ${wide ? "w-[min(60rem,calc(100vw-2rem))]" : "w-[min(36rem,calc(100vw-2rem))]"}`}
     >
-      <div className="p-5 sm:p-7">
+      <div className="p-5 sm:p-8">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="text-2xl font-semibold">{title}</h2>
-          <button className="button px-3" onClick={onClose}>
-            Close
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+            <h2 className="text-3xl font-semibold tracking-tight">{title}</h2>
+            {beside && <p>{beside}</p>}
+          </div>
+          <button
+            aria-label="Close"
+            className="-mt-1 -mr-2 size-10 shrink-0 rounded text-2xl leading-none text-muted transition-colors duration-350 hover:text-ink"
+            onClick={close}
+          >
+            ×
           </button>
         </div>
         {children}

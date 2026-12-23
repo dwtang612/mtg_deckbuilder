@@ -10,7 +10,7 @@ export function Symbols({ text }: { text: string }) {
         key={i}
         src={src}
         alt={part}
-        className="mx-px inline-block h-[1.05em] w-auto align-[-0.16em]"
+        className="mana mx-px inline-block h-[1.15em] w-auto align-[-0.2em]"
       />
     ) : (
       part
