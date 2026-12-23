@@ -122,6 +122,14 @@ function checkDeck(decklist: string, format: string): DeckReport {
   };
 }
 
+/** The API's rule: part of a name, or a set code with or without its number. */
+const matches = (name: string, code: string, search: string | null) => {
+  const q = (search ?? "").toLowerCase();
+  return (
+    name.toLowerCase().includes(q) || [code, code.split(" ")[0]!].some((c) => c.toLowerCase() === q)
+  );
+};
+
 export class StandIns {
   owned: Entry[] = [];
   /** Every search the API was asked for. */
@@ -299,14 +307,15 @@ export class StandIns {
       const identity = query.get("identity");
       const found = CARDS.filter(
         (c) =>
-          c.name.toLowerCase().includes((query.get("q") ?? "").toLowerCase()) &&
+          (matches(c.name, "", query.get("q")) ||
+            PRINTINGS[c.oracle_id]!.some((p) => matches("", p.code, query.get("q")))) &&
           c.type_line.toLowerCase().includes((query.get("type") ?? "").toLowerCase()) &&
           (identity === null || !c.mana_cost?.includes("{R}") || identity.includes("R")),
       );
       if (path === "GET /api/cards") return reply(200, { total: found.length, cards: found });
       if (path !== "GET /api/cards/printings") return null;
       const rows: PrintingRow[] = found.flatMap((c) =>
-        PRINTINGS[c.oracle_id]!.map((p) => {
+        PRINTINGS[c.oracle_id]!.filter((p) => matches(c.name, p.code, query.get("q"))).map((p) => {
           const [set_code = "", collector_number = ""] = p.code.split(" ");
           return { ...c, ...p, images: p.images, price_usd: p.prices.usd, set_code, collector_number };
         }),
@@ -327,8 +336,7 @@ export class StandIns {
     }
     switch (path) {
       case "GET /api/inventory": {
-        const q = (query.get("q") ?? "").toLowerCase();
-        const items = this.owned.filter((e) => e.name.toLowerCase().includes(q));
+        const items = this.owned.filter((e) => matches(e.name, e.code, query.get("q")));
         const [, column, way] = /^(\w+)_(asc|desc)$/.exec(query.get("sort") ?? "") ?? [];
         if (column === "paid") {
           const flip = way === "desc" ? -1 : 1; // an unknown price is last either way

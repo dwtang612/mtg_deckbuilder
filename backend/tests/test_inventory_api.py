@@ -208,6 +208,11 @@ def test_search_and_paging(client):
     add(client, set="isd", number="51", finish="foil")
     assert [i["code"] for i in collection(client, q="sol")["items"]] == ["C21 263", "CMM 400"]
     assert collection(client, q="%")["items"] == []  # LIKE wildcards are literal
+    for q, codes in {
+        "CMM": ["CMM 400"], "cmm 400": ["CMM 400"], "c21 #0263": ["C21 263"],
+        "cmm 263": [], "cm": [],
+    }.items():  # fmt: skip
+        assert [i["code"] for i in collection(client, q=q)["items"]] == codes, q
     page = collection(client, limit=1, offset=1)
     assert [i["code"] for i in page["items"]] == ["C21 263"]
     assert page["totals"]["entries"] == 3  # totals cover everything, not the page
@@ -272,7 +277,8 @@ def test_card_holdings_span_printings(client):
 
 def test_players_never_see_or_touch_each_others_copies(client, other):
     add(client, set="c21", number="263", quantity=4)
-    assert collection(client, headers=other)["items"] == []
+    for q in (None, "sol", "c21", "c21 263"):  # a search never widens past the player's own
+        assert collection(client, headers=other, q=q)["items"] == [], q
     held = client.get(f"/api/inventory/cards/{SOL_RING['oracle_id']}", headers=other).json()
     assert held["copies"] == 0
     assert remove(client, headers=other, set="c21", number="263").status_code == 404

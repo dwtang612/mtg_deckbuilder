@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db
-from app.api.cards import PRINTING_SORTS
+from app.api.cards import PRINTING_SORTS, listing_cache
 from app.ingest.repository import refresh_browse, sync_printings, upsert_cards
 from app.ingest.scryfall_mapping import map_card, map_printing
 from app.main import app
@@ -245,3 +245,47 @@ def test_column_sorts_page_without_gaps_and_respect_filters(client):
 
 def test_cards_cannot_be_sorted_by_a_printings_column(client):
     assert client.get("/api/cards", params={"sort": "code_asc"}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("q", "codes"),
+    [
+        ("cmm", ["CMM 400"]),
+        ("CMM 400", ["CMM 400"]),
+        (" c21  #0263 ", ["C21 263"]),
+        ("isd 51★", ["ISD 51★"]),
+        ("cmm 263", []),  # that number is in another set
+        ("cm", []),  # part of a code is not a code
+    ],
+)
+def test_a_set_code_finds_that_sets_printings_and_cards(client, q, codes):
+    body = client.get("/api/cards/printings", params={"q": q}).json()
+    assert [f"{p['set_code']} {p['collector_number']}" for p in body["printings"]] == codes
+    assert body["total"] == len(codes)
+    cards = client.get("/api/cards", params={"q": q}).json()
+    assert {c["name"] for c in cards["cards"]} == {p["name"] for p in body["printings"]}
+    assert cards["total"] == len(cards["cards"])
+
+
+def test_a_set_code_that_is_also_in_names_finds_both_and_keeps_the_filters(client, conn):
+    ice = map_printing(printing(SOL_RING, "ice", "1", prices={"usd": "9.00"}))
+    sync_printings(conn, [map_printing(p) for p in (C21, CMM, SLD, STAR)] + [ice])
+    refresh_browse(conn)
+    names = lambda **p: {  # noqa: E731
+        c["name"] for c in client.get("/api/cards", params={"q": "ice"} | p).json()["cards"]
+    }
+    assert names() == {"Fire // Ice", "Sol Ring"}
+    assert names(type="artifact") == {"Sol Ring"}
+    rows = client.get("/api/cards/printings", params={"q": "ice", "max_price": 1}).json()
+    assert rows == {"total": 0, "printings": []}  # the set's one card costs more
+    conn.execute("UPDATE cards SET edhrec_rank = CASE name WHEN 'Sol Ring' THEN 9 ELSE 1 END")
+    conn.commit()
+    refresh_browse(conn)
+    listing_cache.clear()
+    for path, key in (("/api/cards", "cards"), ("/api/cards/printings", "printings")):
+        order = lambda sort: [  # noqa: E731
+            c["name"]
+            for c in client.get(path, params={"q": "ice", "sort": sort}).json()[key]  # noqa: B023
+        ]
+        assert order("popular")[0] == "Sol Ring"  # the set's own card first, though less played
+        assert order("name")[0] == ("Fire // Ice" if key == "cards" else "Sol Ring")

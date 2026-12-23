@@ -15,6 +15,7 @@ from uuid import UUID
 import psycopg
 
 from app.core.collection_csv import total_paid
+from app.core.set_code import read_set_code
 from app.services.search import escape_like
 
 Finish = Literal["nonfoil", "foil", "etched"]
@@ -226,12 +227,20 @@ def list_collection(
     offset: int,
     sort: str = "name_asc",
 ) -> dict[str, Any]:
-    """One page of the collection in a `SORTS` order, plus totals over all of it."""
+    """One page of the collection in a `SORTS` order, plus totals over all of it. `q` is part
+    of a name, or a set code ("MUL", "MUL 33")."""
     params: dict[str, Any] = {"user_id": user_id, "limit": limit, "offset": offset}
     name_filter = ""
     if q:
-        name_filter = " AND c.name ILIKE %(pattern)s ESCAPE '\\'"
+        match = "c.name ILIKE %(pattern)s ESCAPE '\\'"
         params["pattern"] = f"%{escape_like(q)}%"
+        if (read := read_set_code(q)) is not None:
+            params["set_code"], params["numbers"] = read
+            match += (
+                " OR (p.set_code = %(set_code)s AND (%(numbers)s::text[] IS NULL"
+                " OR lower(p.collector_number) = ANY(%(numbers)s::text[])))"
+            )
+        name_filter = f" AND ({match})"
     rows = conn.execute(
         f"SELECT * FROM ({_ITEMS}{name_filter}) AS mine ORDER BY {SORTS[sort]}"
         " LIMIT %(limit)s OFFSET %(offset)s",

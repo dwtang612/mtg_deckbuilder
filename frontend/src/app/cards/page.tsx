@@ -109,10 +109,11 @@ function Cards() {
       <h1 className="title">Cards</h1>
       <div className="mt-6 flex flex-wrap items-end gap-3">
         <label className="min-w-48 flex-1 text-sm sm:max-w-md">
-          Card name
+          Card name or set code
           <input
             type="search"
             className="field mt-1.5"
+            placeholder="Sol Ring, MUL or MUL 33"
             maxLength={100}
             value={search.q}
             onChange={(e) => type({ q: e.target.value })}
@@ -181,7 +182,7 @@ function Cards() {
           className={`animate-fade ${loading ? "*:opacity-60" : ""}`}>
           {shown === 0 && !loading && (
             <p className="mt-8 text-muted">
-              No card matches all of that. Try fewer filters, or part of the name.
+              No card matches all of that. Try fewer filters, part of the name, or a set code such as MUL.
             </p>
           )}
           {found.view === "cards" ? (
