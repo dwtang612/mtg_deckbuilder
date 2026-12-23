@@ -27,7 +27,22 @@
 }
 
 @layer base {
+  /* The top of the home page: its background and the fan of cards on it. */
+  :root {
+    --fan-ground: var(--color-panel);
+    --fan-glow: #fffdf8;
+    --fan-card: #fffefa;
+    --fan-card-low: #ece6d9;
+    --fan-edge: #c4a985;
+    --fan-shadow: rgb(74 52 24 / 0.22);
+  }
   [data-theme="dark"] {
+    --fan-ground: var(--color-bench);
+    --fan-glow: #2a2720;
+    --fan-card: #2d3136;
+    --fan-card-low: #1b1e21;
+    --fan-edge: #5d5138;
+    --fan-shadow: rgb(0 0 0 / 0.5);
     --color-bench: #131517;
     --color-panel: #1a1d20;
     --color-raised: #24282c;
