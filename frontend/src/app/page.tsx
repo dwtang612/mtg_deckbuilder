@@ -33,9 +33,9 @@ const FEATURES = [
 
 // Said to be coming until each one is live: docs/architecture.md, Phases 8, 10 and 11.
 const COMING = [
-  { title: "Value over time", text: "A dashboard of what your collection is worth, day by day." },
-  { title: "Friends", text: "See what your friends own, and show them yours." },
-  { title: "Trades", text: "Offer a trade, compare both sides' prices, and settle it in person." },
+  { title: "Value over time", text: "a dashboard of what your collection is worth, day by day." },
+  { title: "Friends", text: "see what your friends own, and show them yours." },
+  { title: "Trades", text: "offer a trade, compare both sides' prices, and settle it in person." },
 ];
 
 export default function Home() {
@@ -95,18 +95,17 @@ export default function Home() {
           </div>
         ))}
       </section>
-      <section aria-labelledby="coming" className="border-t border-line pt-12 pb-6 lg:pt-16">
-        <h2 id="coming" className="text-3xl font-semibold tracking-tight">
+      <section aria-labelledby="coming" className="border-t border-line pt-10 pb-4">
+        <h2 id="coming" className="text-xl font-semibold">
           Coming soon
         </h2>
-        <dl className="mt-8 grid gap-8 md:grid-cols-3 md:gap-12">
+        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-muted marker:text-brass">
           {COMING.map(({ title, text }) => (
-            <div key={title}>
-              <dt className="font-semibold">{title}</dt>
-              <dd className="mt-1.5 text-[0.9375rem] leading-relaxed text-muted">{text}</dd>
-            </div>
+            <li key={title}>
+              <span className="font-medium text-ink">{title}:</span> {text}
+            </li>
           ))}
-        </dl>
+        </ul>
       </section>
     </>
   );
