@@ -220,9 +220,10 @@ in to an account that exists works for anyone (Dennis, 2026-12-23). Opening mean
 - 9a: an email service (custom SMTP) in Supabase, so strangers can confirm and reset. Resend
   (Dennis, 2026-12-23): free up to 3,000 emails a month and 100 a day, sent from
   `auth.mtgdeckwright.com`. The page its links open is built; the service is set up by hand.
-- 9b: database backups, with one practice restore. Built 2026-12-23 (see "Backups"); the setup, the
-  first run and the practice restore from Google are by hand.
-- 9c: the account deletion test on the real project, and a limit on sign-up abuse.
+- 9b: database backups, with one practice restore. Done 2026-12-23 (see "Backups"): the first
+  run stored 1,137 entries (356 KB), and Dennis restored that file from Google in a practice run.
+- 9c: the account deletion test on the real project, and a limit on sign-up abuse: Cloudflare
+  Turnstile, built 2026-12-23 (see "The check that you are a person"); switching it on is by hand.
 - 9d: our own copies of the pictures (**proposed**), so pages do not depend on Scryfall's servers.
   Mana symbols served with the site; card pictures in Cloudflare R2, new ones copied by the daily
   sync, Scryfall's as the fallback. About 10 GB at the one size we show (40 sampled, 100 KB each),
@@ -373,8 +374,8 @@ like passwords.
 - [ ] **Sign-up email**: Supabase's built-in email reaches only the project's own team, 2 an
   hour, and is not for production (checked 2026-12-22). Connect Resend (Phase 9a)
   before anyone else can create an account or reset a password.
-- [ ] **Backups** enabled on the hosted DB. *Built (see "Backups"); left: the one-time setup, and one
-  restore of a stored backup.*
+- [x] **Backups** enabled on the hosted DB. *Daily (see "Backups"); a stored one was downloaded and
+  restored in a practice run, 2026-12-23.*
 - [x] **Privacy note**: the create-account form says what is kept: email and collection with
   its daily value, the password with Supabase, Resend's delivery logs, backups kept 30 days, and the hosts' request logs, which include IP addresses.
 
@@ -1075,13 +1076,29 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
     version comes with Playwright's, which `package.json` names exactly.
 - Settings are `NEXT_PUBLIC_*` values fixed at build time (`frontend/.env.example`). All are
   public, the Supabase publishable key included; a secret never goes there.
-- **Security policy.** The browser holds the player's sign-in, so only our scripts may run. A
+- **Security policy.** The browser holds the player's sign-in, so only our scripts and Cloudflare's check may run. A
   static host sends no headers of ours, so `scripts/add_csp.mjs` writes the policy into every
   page after the build: scripts by hash, requests only to the API and Supabase, images only
   from Scryfall (`cards.scryfall.io`, and `svgs.scryfall.io` for mana symbols).
   `npm run dev` has no policy; test the built site.
 - **CORS.** The API answers browsers only from the exact origins in `ALLOWED_ORIGINS` (unset:
   none; `scripts/dev_server.sh` allows `http://localhost:3000`). No cookies.
+- **The check that you are a person** (2026-12-23, `components/human_check.tsx`): Cloudflare Turnstile,
+  free, on the three requests a robot could abuse: signing in, signing up and asking for a reset
+  link (each sends an email or tests a password; Resend's free plan stops at 100 emails a day).
+  - Supabase does the checking. In its source (`internal/api/api.go`) the check guards exactly those
+    three of the requests we make; staying signed in, email links, a new password and account
+    deletion do not need it. Our API is not involved.
+  - A token works once and for five minutes, so every try gets a new one. Nothing shows unless
+    Cloudflare wants a click. If the check cannot load, the form says so.
+  - Cloudflare's script must come from its own address, so the security policy allows
+    `challenges.cloudflare.com` for scripts and frames. It is on every page's policy, since moving
+    around the site keeps the first page's, but only the sign-in page loads it.
+  - The form says that Cloudflare uses the visitor's IP address and browser details. No cookies.
+  - Setup order matters: the site key in Vercel (`NEXT_PUBLIC_TURNSTILE_KEY`), then publish, then the
+    secret key in Supabase (Authentication, Bot and Abuse Protection). The other way round, nobody can
+    sign in. If sign-in ever breaks, switching it off in Supabase restores it at once.
+  - `localhost` is one of the widget's hostnames, since the local site uses the real Supabase.
 - **Email links** (2026-12-23) open `/confirm/` (`src/app/confirm/`), in any browser. The code follows
   a `#`, so it reaches no server log, and is used only when the player presses the button: mail
   scanners that open every link would otherwise use it up. The emails are `docs/email_templates/`,
@@ -1104,8 +1121,8 @@ key); GitHub advises against Pages for sending passwords; and Pages cannot send 
 - Pull requests get preview links. Card data and sign-in do not work there on purpose: the API
   and Supabase accept only the real site's address.
 - The free plan is for personal, non-commercial use.
-- One-time setup: import the repository in Vercel with root directory `frontend` and the three
-  `NEXT_PUBLIC_*` variables of `frontend/.env.example`; put the address Vercel gives in
+- One-time setup: import the repository in Vercel with root directory `frontend` and the four
+  required `NEXT_PUBLIC_*` variables of `frontend/.env.example`; put the address Vercel gives in
   `allowed_origins` in `infra/terraform.tfvars` and run `terraform apply`; in Supabase,
   Authentication, URL Configuration, set it as the Site URL and add `<address>/**` as a
   redirect address.

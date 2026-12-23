@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { CheckFailed, useHumanCheck } from "@/components/human_check";
 import { Notice } from "@/components/notice";
 import { useSession } from "@/components/session";
 import { authMessage, MIN_PASSWORD } from "@/lib/auth_message";
-import { ACCOUNTS, siteUrl } from "@/lib/config";
+import { ACCOUNTS, siteUrl, TURNSTILE_KEY } from "@/lib/config";
 import { fade } from "@/lib/fade";
 import { returnPath } from "@/lib/return_path";
 import { supabase } from "@/lib/supabase";
@@ -20,6 +21,7 @@ const COPY: Record<Mode, { title: string; submit: string }> = {
 export default function SignInPage() {
   const session = useSession();
   const router = useRouter();
+  const { box, pass, renew } = useHumanCheck();
   const [mode, setMode] = useState<Mode>("sign_in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -45,14 +47,19 @@ export default function SignInPage() {
     setNotice(null);
     const address = email.trim();
     try {
+      const captchaToken = await pass(); // Supabase refuses all three without it
       if (mode === "sign_in") {
-        const { error } = await supabase.auth.signInWithPassword({ email: address, password });
+        const { error } = await supabase.auth.signInWithPassword({
+          email: address,
+          password,
+          options: { captchaToken },
+        });
         if (error) setNotice({ tone: "error", text: authMessage(error) });
       } else if (mode === "create") {
         const { data, error } = await supabase.auth.signUp({
           email: address,
           password,
-          options: { emailRedirectTo: siteUrl("/") },
+          options: { emailRedirectTo: siteUrl("/"), captchaToken },
         });
         if (error) setNotice({ tone: "error", text: authMessage(error) });
         else if (!data.session)
@@ -63,6 +70,7 @@ export default function SignInPage() {
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(address, {
           redirectTo: siteUrl("/account/"),
+          captchaToken,
         });
         if (error) setNotice({ tone: "error", text: authMessage(error) });
         else
@@ -71,6 +79,13 @@ export default function SignInPage() {
             text: "If that email has an account, a reset link is on its way.",
           });
       }
+      renew();
+    } catch (e) {
+      if (!(e instanceof CheckFailed)) throw e;
+      setNotice({
+        tone: "error",
+        text: "Cloudflare could not check that you are a person. Allow challenges.cloudflare.com in your ad blocker if you use one, then try again.",
+      });
     } finally {
       setBusy(false);
     }
@@ -123,6 +138,7 @@ export default function SignInPage() {
             else at any time on the Account page; our backup copies of it are gone 30 days later.
           </p>
         )}
+        {box}
         <button className="button button_primary w-full" disabled={busy}>
           {busy ? "One moment..." : COPY[mode].submit}
         </button>
@@ -144,6 +160,15 @@ export default function SignInPage() {
           </button>
         )}
       </div>
+      {TURNSTILE_KEY && (
+        <p className="mt-8 text-xs leading-relaxed text-muted">
+          To keep robots out, Cloudflare checks this form using your IP address and details of your
+          browser.{" "}
+          <a className="link" href="https://www.cloudflare.com/turnstile-privacy-policy/">
+            How Cloudflare uses them
+          </a>
+        </p>
+      )}
       {!ACCOUNTS && (
         <p className="mt-8 border-t border-line pt-5 text-sm leading-relaxed text-muted">
           New accounts are not open yet. Card search and deck checking work without one.
