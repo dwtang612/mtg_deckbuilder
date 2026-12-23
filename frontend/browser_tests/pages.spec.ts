@@ -130,11 +130,13 @@ test("the logo is in the browser tab, and in the header without crowding it", as
   }
 });
 
-test("the home page opens with our own drawing, dark in both themes", async ({ page }) => {
+test("the home page opens with our own drawing, in both themes", async ({ page }) => {
   await page.goto("/");
   const opening = page.getByRole("region", { name: "Deckwright", exact: true });
   await expect(opening.getByRole("heading", { level: 1, name: "Deckwright" })).toBeVisible();
   await expect(opening.getByRole("link", { name: "Search cards" })).toBeVisible();
+  await expect(opening).toHaveCSS("background-color", "rgb(237, 234, 226)");
+  await page.getByRole("button", { name: "Switch between light and dark" }).click();
   await expect(opening).toHaveCSS("background-color", "rgb(19, 21, 23)");
   await expect(page.locator('img[src*="scryfall"]')).toHaveCount(0);
   for (const width of [360, 768, 1280]) {

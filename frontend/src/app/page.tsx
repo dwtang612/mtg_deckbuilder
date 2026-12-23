@@ -32,16 +32,15 @@ export default function Home() {
   const signedIn = session.status === "signed_in";
   return (
     <>
-      {/* Dark in both themes. The shadow carries the color to both edges of the window, and the
-          clip keeps it from reaching above or below. */}
+      {/* The shadow carries the color to both edges of the window, and the clip keeps it from
+          reaching above or below. */}
       <section
         aria-labelledby="name"
-        data-theme="dark"
-        className="relative -mt-8 grid items-center gap-10 bg-bench py-14 text-ink shadow-[0_0_0_100vmax_var(--color-bench)] [clip-path:inset(0_-100vmax)] sm:-mt-12 sm:py-20 lg:grid-cols-2 lg:gap-14 lg:py-28"
+        className="relative -mt-8 grid items-center gap-10 bg-(--fan-ground) py-14 shadow-[0_0_0_100vmax_var(--fan-ground)] [clip-path:inset(0_-100vmax)] sm:-mt-12 sm:py-20 lg:grid-cols-2 lg:gap-14 lg:py-28"
       >
         <div
           aria-hidden
-          className="absolute inset-x-0 bottom-0 h-1/2 bg-[radial-gradient(closest-side,#2a2720,transparent)] lg:inset-y-0 lg:left-auto lg:h-auto lg:w-3/5"
+          className="absolute inset-x-0 bottom-0 h-1/2 bg-[radial-gradient(closest-side,var(--fan-glow),transparent)] lg:inset-y-0 lg:left-auto lg:h-auto lg:w-3/5"
         />
         <div className="relative">
           <Wheel className="-ml-1 size-16 text-brass lg:size-24" />
