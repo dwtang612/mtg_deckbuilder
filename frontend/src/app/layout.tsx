@@ -12,8 +12,24 @@ const body = Hanken_Grotesk({ subsets: ["latin", "latin-ext"], variable: "--font
 const heading = Zilla_Slab({ subsets: ["latin"], weight: ["600"], variable: "--font-heading" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://mtgdeckwright.com"),
   title: { default: "Deckwright", template: "%s | Deckwright" },
   description: "Keep track of your Magic: The Gathering collection and what it is worth.",
+  // What chat apps show for a shared link. Without a picture named here they take the first
+  // one on the page, which is a Magic card.
+  openGraph: {
+    siteName: "Deckwright",
+    type: "website",
+    images: [
+      {
+        url: "/link_preview.png",
+        width: 1200,
+        height: 630,
+        alt: "Deckwright. Know what is in your boxes, and what it is worth.",
+      },
+    ],
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

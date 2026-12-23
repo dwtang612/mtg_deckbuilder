@@ -6,6 +6,7 @@ import { fade } from "@/lib/fade";
 import { switchTheme } from "@/lib/theme";
 import { useSession } from "./session";
 import { SignInLink } from "./sign_in_link";
+import { Wheel } from "./wheel";
 
 const ITEM =
   "rounded px-1 py-2.5 text-[0.8125rem] font-medium text-muted transition-colors duration-350 hover:text-ink sm:px-2 sm:text-[0.9375rem] aria-[current=page]:text-ink";
@@ -31,8 +32,12 @@ export function Header() {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-bench">
       <nav aria-label="Main" className="mx-auto flex h-15 max-w-6xl items-center px-3 sm:h-18 sm:gap-4 sm:px-6">
-        <Link href="/" className="font-sign text-lg font-semibold tracking-tight sm:text-[1.375rem]">
-          Deck<span className="text-brass">wright</span>
+        <Link href="/" className="flex items-center gap-1.5 font-sign text-lg font-semibold tracking-tight sm:gap-2 sm:text-[1.375rem]">
+          <Wheel className="size-7 shrink-0 text-brass min-[390px]:size-5 sm:size-7" />
+          {/* The narrowest phones have room for the wheel only; the name is still read aloud. */}
+          <span className="max-[389px]:sr-only">
+            Deck<span className="text-brass">wright</span>
+          </span>
         </Link>
         <div className="ml-auto flex items-center sm:gap-2">
           {item("/cards/", "Cards")}
