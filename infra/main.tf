@@ -13,6 +13,7 @@ locals {
     "sts.googleapis.com",
     "billingbudgets.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    "storage.googleapis.com",
   ]
 }
 

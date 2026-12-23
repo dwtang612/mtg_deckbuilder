@@ -119,8 +119,8 @@ export default function SignInPage() {
             We keep your email address and the collection you enter, with a daily record of what it
             is worth. Supabase runs our sign-in and holds your password, which we never see.
             Resend delivers our emails about your account. Resend and our hosting companies keep
-            logs, including email and IP addresses, for a limited time. You can delete all of it
-            but those logs at any time on the Account page.
+            logs, including email and IP addresses, for a limited time. You can delete everything
+            else at any time on the Account page; our backup copies of it are gone 30 days later.
           </p>
         )}
         <button className="button button_primary w-full" disabled={busy}>
