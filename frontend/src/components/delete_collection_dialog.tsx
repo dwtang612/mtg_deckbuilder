@@ -45,7 +45,7 @@ export function DeleteCollectionDialog({
       <p className="mt-4 leading-relaxed text-muted">
         This removes all {plural(totals.copies, "copy", "copies")} of{" "}
         {plural(totals.cards, "card")}, with what you paid for them. It cannot be undone. Your
-        account and your decks stay.
+        account, your decks and the daily record of what your collection was worth stay.
       </p>
       <p className="mt-3 leading-relaxed text-muted">
         Export first to keep a copy: importing that file brings everything back.

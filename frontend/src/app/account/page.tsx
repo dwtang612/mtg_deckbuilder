@@ -107,8 +107,8 @@ function DeleteAccount({ onDeleted }: { onDeleted: () => Promise<void> }) {
     <section>
       <h2 className="text-xl font-semibold">Delete your account</h2>
       <p className="mt-3 text-sm leading-relaxed text-muted">
-        This removes your sign-in and your whole collection for good. Export your collection first
-        if you want to keep a copy.
+        This removes your sign-in, your whole collection and the record of its value for good.
+        Export your collection first if you want to keep a copy.
       </p>
       <form onSubmit={submit} className="mt-4 space-y-4">
         <label className="block space-y-1.5 text-sm">

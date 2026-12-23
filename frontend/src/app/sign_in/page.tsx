@@ -116,10 +116,10 @@ export default function SignInPage() {
         {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
         {mode === "create" && (
           <p className="text-sm leading-relaxed text-muted">
-            We keep your email address and the collection you enter. Supabase runs our sign-in and
-            holds your password, which we never see. Our hosting companies keep logs of requests,
-            including IP addresses, for a limited time. You can delete your account and collection
-            at any time on the Account page.
+            We keep your email address and the collection you enter, with a daily record of what it
+            is worth. Supabase runs our sign-in and holds your password, which we never see. Our
+            hosting companies keep logs of requests, including IP addresses, for a limited time.
+            You can delete all of it but those logs at any time on the Account page.
           </p>
         )}
         <button className="button button_primary w-full" disabled={busy}>
