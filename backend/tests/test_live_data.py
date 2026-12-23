@@ -318,3 +318,18 @@ def test_browse_views_match_the_tables(live_conn):
         """
     ).fetchone()
     assert counts[0] == counts[1] and counts[2] == counts[3], counts
+
+
+@pytest.mark.skipif(not os.environ.get("LIVE_DB_REQUIRED"), reason="only right after a sync")
+def test_the_sync_recorded_every_collection(live_conn):
+    """A day not recorded can never be filled in, so the daily job fails if one is missing.
+    A collection started since the sync is left out."""
+    missing = live_conn.execute(
+        """
+        SELECT count(*) FROM (SELECT user_id FROM inventory_items GROUP BY user_id
+                              HAVING min(added_at) < now() - interval '1 hour') AS player
+        WHERE NOT EXISTS (SELECT 1 FROM collection_values v WHERE v.user_id = player.user_id
+                          AND v.day >= (now() AT TIME ZONE 'utc')::date - 1)
+        """
+    ).fetchone()
+    assert missing[0] == 0

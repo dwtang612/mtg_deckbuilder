@@ -265,6 +265,21 @@ def sync_printings(
             """
         )
         stats.moved = cur.rowcount
+        # Its price history goes along; the old rows go with the old printing below.
+        cur.execute(
+            """
+            INSERT INTO owned_prices (scryfall_id, day, usd, usd_foil, usd_etched)
+            SELECT new.scryfall_id, o.day, o.usd, o.usd_foil, o.usd_etched
+            FROM owned_prices o
+            JOIN printings old USING (scryfall_id)
+            JOIN incoming_printings new
+              ON new.set_code = old.set_code AND new.collector_number = old.collector_number
+            WHERE old.scryfall_id <> new.scryfall_id
+              AND NOT EXISTS (SELECT 1 FROM incoming_printings i
+                              WHERE i.scryfall_id = old.scryfall_id)
+            ON CONFLICT DO NOTHING
+            """
+        )
         cur.execute(
             """
             DELETE FROM printings p

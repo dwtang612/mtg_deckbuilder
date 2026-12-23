@@ -238,6 +238,35 @@ CREATE TRIGGER cards_legality_changes
     WHEN (OLD.legalities IS DISTINCT FROM NEW.legalities)
     EXECUTE FUNCTION log_legality_changes();
 
+-- ---------------------------------------------------------------- value history (Phase 8a)
+-- Written by the daily sync (backend/app/ingest/value_history.py). Starts empty: Scryfall
+-- publishes only today's prices, so nothing before the first run can be filled in.
+
+-- What each player's collection was worth, one row a day, kept for good. Goes with the account.
+CREATE TABLE IF NOT EXISTS collection_values (
+    user_id          UUID           NOT NULL,
+    day              DATE           NOT NULL,             -- UTC
+    value_usd        NUMERIC(16, 2) NOT NULL,
+    paid_usd         NUMERIC(16, 2) NOT NULL,             -- total of the known costs
+    gain_usd         NUMERIC(16, 2),                      -- NULL: no copy has a cost and a price
+    gain_copies      BIGINT         NOT NULL,             -- the copies the gain covers
+    copies           BIGINT         NOT NULL,
+    cards            INTEGER        NOT NULL,             -- distinct cards
+    unpriced_entries INTEGER        NOT NULL,
+    PRIMARY KEY (user_id, day)
+);
+
+-- Prices of printings somebody owns, to find gainers and losers. About the card, not the
+-- player: no user here. Weekly for two months, then the first record of each month.
+CREATE TABLE IF NOT EXISTS owned_prices (
+    scryfall_id UUID           NOT NULL REFERENCES printings (scryfall_id) ON DELETE CASCADE,
+    day         DATE           NOT NULL,
+    usd         NUMERIC(10, 2),
+    usd_foil    NUMERIC(10, 2),
+    usd_etched  NUMERIC(10, 2),
+    PRIMARY KEY (scryfall_id, day)
+);
+
 -- ---------------------------------------------------------------- least privilege (Phase 4c)
 -- The deployed backend logs in as mtg_app, never as the database owner. mtg_app can use our
 -- own tables and nothing else: on Supabase it cannot read or change Supabase's auth schema
@@ -255,6 +284,8 @@ $$;
 GRANT USAGE ON SCHEMA public TO mtg_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON cards, printings, inventory_items, sync_runs TO mtg_app;
 GRANT SELECT, INSERT ON legality_changes TO mtg_app;  -- history: written by the trigger, never edited
+GRANT SELECT, INSERT, UPDATE ON collection_values TO mtg_app;  -- deleted only with the account
+GRANT SELECT, INSERT, DELETE ON owned_prices TO mtg_app;       -- old records are thinned out
 GRANT USAGE, SELECT ON SEQUENCE sync_runs_id_seq TO mtg_app;
 
 -- Row-level security on, here and on Supabase alike (where this project also turns it on for
@@ -265,7 +296,8 @@ DO $$
 DECLARE
     t TEXT;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'sync_runs', 'legality_changes'] LOOP
+    FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'sync_runs', 'legality_changes',
+                             'collection_values', 'owned_prices'] LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('DROP POLICY IF EXISTS mtg_app_all ON %I', t);
         EXECUTE format(
@@ -305,6 +337,7 @@ BEGIN
     END IF;
     DELETE FROM public.inventory_items WHERE user_id = target;
     GET DIAGNOSTICS entries = ROW_COUNT;
+    DELETE FROM public.collection_values WHERE user_id = target;
     IF to_regclass('auth.users') IS NOT NULL THEN
         -- Supabase removes the user's sessions and identities with it (foreign keys)
         EXECUTE 'DELETE FROM auth.users WHERE id = $1' USING target;

@@ -151,6 +151,9 @@ that retired design; nothing in it reflects the current system.
     automatic billing kill switch first
 - [ ] **Next: Phases 8 to 11**, in that order; see "Collections, friends and trades" below
   - [ ] Phase 8: value history and dashboard
+    - [x] 8a, recording, 2026-12-23 (see "Value history" below). Awaiting review, then several
+      days in a row on the hosted sync
+    - [ ] 8b, the dashboard page
   - [ ] Phase 9: open registration
   - [ ] Phase 10: friends
   - [ ] Phase 11: trades
@@ -200,10 +203,8 @@ AI. **Proposed** marks a choice Dennis has not confirmed yet.
 
 **Phase 8: value history and dashboard.** First, because Scryfall gives only today's prices:
 history cannot be filled in later, so each day without it is missing from every chart.
-- 8a, recording: the daily sync saves one row per player per day (value, paid, gain, copies,
-  distinct cards). Prices of owned printings are saved too, for gainers and losers: weekly and
-  for a year (**proposed**). At about 2,400 printings a collection that is roughly 12 MB a year
-  each, against Supabase's 500 MB; daily would be seven times that. Measure before building.
+- 8a, recording: the daily sync saves one row per player per day, and prices of owned printings
+  for gainers and losers. Built 2026-12-23; see "Value history" below.
 - 8b, dashboard page: value against paid over time, biggest gainers and losers, and value by
   set, color, rarity and type. Buying cards raises the value without being a gain, so the
   chart always shows paid beside value. Days before the first record are said to be missing,
@@ -369,8 +370,8 @@ like passwords.
   hour, and is not for production (checked 2026-12-22). Connect an email service (custom SMTP)
   before anyone else can create an account or reset a password.
 - [ ] **Backups** enabled on the hosted DB.
-- [x] **Privacy note**: the create-account form says what is kept: email and collection, the
-  password with Supabase, and the hosts' request logs, which include IP addresses.
+- [x] **Privacy note**: the create-account form says what is kept: email and collection with
+  its daily value, the password with Supabase, and the hosts' request logs, which include IP addresses.
 
 ## AI architecture
 
@@ -540,6 +541,7 @@ Scryfall publishes only current status, so earlier bans cannot be backfilled. Go
 card when the card is pruned. `mtg_app` may insert and read it, never edit it.
 
 `sync_runs`: one row per ingestion run (card and printing counts, status, error). `printings`: one row per paper printing (Phase 4, below).
+`collection_values` and `owned_prices`: value history (Phase 8a, below).
 
 ### Ingestion rules (Phase 1)
 
@@ -632,6 +634,27 @@ Data quirks seen in the live file (relevant to Phase 2):
   as their second face ("Emeritus of Conflict // Lightning Bolt", "Harmonized Trio //
   Brainstorm", 20+ staples). Name resolution must prefer a full-name match over a face match,
   or every deck with Lightning Bolt comes back "ambiguous".
+
+### Value history (Phase 8a, `ingest/value_history.py`)
+
+- `collection_values`: one row per player per day (UTC): value, paid, gain and the copies it
+  covers, copies, distinct cards, entries without a price. The same sums as the collection page,
+  held together by a test. Kept for good, about 70 KB a player a year.
+- `owned_prices`: USD prices of every printing somebody owns, once per calendar week. No user in
+  it. Weekly for 63 days, then the first record of each month, up to 13 months. A full year of
+  weekly prices was the plan; it would not fit (below).
+- Every run of the sync records, also when Scryfall's file is unchanged (collections change
+  anyway) or the download failed (the stored prices are what the site showed that day). A
+  second run on one day updates that day and adds nothing. If recording fails the run exits 1, and
+  a live check fails if a collection is missing, so GitHub emails.
+- An emptied collection gets rows of zeros: not the same as a missing day, which stays missing.
+  Emptying a collection keeps its history (reimporting is the usual reason); deleting the
+  account deletes it. `mtg_app` cannot delete it any other way.
+- When Scryfall reissues a printing under a new id, its price history moves with the copies.
+- Size, measured on a scratch database with random collections of 2,400 printings, after 16
+  months: 7 MB for one player, 85 MB for 15 who share almost no cards (the worst case; about 120 MB
+  was free on 2026-12-23). The space alarm sounds long before that; keeping fewer weeks is the first
+  thing to cut.
 
 ### Search rules (Phase 2, `services/search.py`)
 
@@ -813,9 +836,10 @@ references `printings` with `ON DELETE RESTRICT`.
 **Least privilege and account deletion (4c-2, `db/schema.sql`).**
 
 - The deployed backend logs in as `mtg_app`, never as the database owner. `mtg_app` may
-  read and write our four tables, add to `legality_changes` (never edit it), make the
+  read and write our four tables, add to `legality_changes` (never edit it), record value
+  history (never delete a player's), make the
   temporary tables the sync uses, read the two browsing views, and nothing else, so on Supabase it cannot read emails or touch accounts in the `auth` schema.
-- Row-level security is on for our five tables, locally and on Supabase (which this project
+- Row-level security is on for our seven tables, locally and on Supabase (which this project
   set to enable it on every new table; without a policy `mtg_app` would see empty tables).
   `mtg_app` has one allow-all policy, since the backend filters by user in SQL; the owner
   bypasses RLS; Supabase's `anon` and `authenticated` roles have no policy and see nothing.
@@ -857,7 +881,7 @@ references `printings` with `ON DELETE RESTRICT`.
   checkout keeps no token; one run at a time, never cancelled mid-transaction. Third-party
   actions are pinned to full commit SHAs with the version in a comment, so a moved tag
   cannot run new code in a job that holds the secret; upgrade by looking up the new SHA.
-- Unchanged Scryfall files mean a ~5 second run that does nothing. A full sync is about a
+- Unchanged Scryfall files mean a ~5 second run that only records the day's values. A full sync is about a
   minute. Scryfall is free; GitHub Actions is free on public repos and well inside the free
   minutes on private ones.
 - GitHub disables scheduled workflows in a repo with no activity for 60 days; re-enable on
@@ -1227,11 +1251,12 @@ Test suites (`backend/tests/`):
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
 | `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |
 | `test_collection_csv.py` | the CSV translator: ManaBox mapping, header spellings and delimiters, finish, condition and language words, every row problem with its line, row and encoding limits; export and import keep every finish, condition and language, no cell can run as a formula; prices read safely and exact totals survive an export | nothing |
+| `test_value_history.py` | saved totals equal the collection page's, one row a day, latest totals kept, zeros after emptying, weekly prices, thinning over 70 weeks, reissued printings, account deletion, `mtg_app` permissions, recorded on new, unchanged and failed syncs, a recording failure fails the run | test DB |
 | `test_ingest_cli.py` | the ingest script end to end with Scryfall faked over HTTP; real cards shown by a memorabilia printing kept; mass-removal refusal and override, any login but the required one refused before anything happens, database size logged every run, browsing views rebuilt | test DB |
 | `test_deck_validation_db.py` | name lookup SQL, parse -> resolve -> validate | test DB |
 | `test_search.py` | query syntax, all vs target, name weighting, every filter, bad input | test DB |
 | `test_api.py` | every `/api/cards` filter, sort, page, 422, injection, `/health` (database up and down), `/` | test DB |
-| `test_live_data.py` | real Scryfall data: meld, basics, names, search finds the staples, printings (count, unique codes, cheapest price), cards shown by memorabilia printings present, memorabilia-only objects absent, database under the size alarm; `LIVE_DB_REQUIRED=1` turns an unreachable DB into a failure | `--live` |
+| `test_live_data.py` | real Scryfall data: meld, basics, names, search finds the staples, printings (count, unique codes, cheapest price), cards shown by memorabilia printings present, memorabilia-only objects absent, database under the size alarm, every collection recorded (daily job only); `LIVE_DB_REQUIRED=1` turns an unreachable DB into a failure | `--live` |
 | `test_repo_hygiene.py` | no `"name 2.py"` duplicates (sync-service leftovers) in `app/`, `tests/` or `scripts/` | nothing |
 
 A `--live` failure after an ingest usually means Scryfall's data changed shape (as the
