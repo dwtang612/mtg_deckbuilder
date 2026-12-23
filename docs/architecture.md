@@ -112,7 +112,7 @@ that retired design; nothing in it reflects the current system.
       101 website unit tests and 28 browser tests. Awaiting review
     - [x] Filters always in view, one card to a row on a phone, deleting chosen cards or a whole collection,
       sign-in that returns to the page before, and a home page for the new direction, 2026-12-23.
-      104 website unit tests and 32 browser tests. Awaiting review
+      104 website unit tests and 33 browser tests. Awaiting review
     - [ ] The phone layout in detail (Dennis: later)
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
@@ -897,6 +897,8 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
 - **Delete all** on the collection page empties the collection after a typed confirmation, and
   offers an export first. It uses `DELETE /api/inventory`; the account and decks stay. **Select**
   picks cards on the wall or table, kept across pages and searches, and deletes just those.
+- **Reports.** A small link at the bottom of every page opens a new issue on the public GitHub
+  repository (2026-12-23). It needs a GitHub account; reports without one are for later.
 - **Decks** (`src/app/decks/`, `src/lib/decks.ts`). The list as typed is saved at every change, in
   `localStorage` under `deckwright_decks` as `{"version": 1, "decks": [...]}`; nothing is sent
   until the player presses Check, or opens a saved deck (checked again then, since bans

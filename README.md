@@ -16,7 +16,7 @@ Free to use. Card search and deck checking need no account.
 - **Deck checking.** Paste a decklist to see it checked against its format's rules, priced, and laid
   out by type with its mana curve.
 
-## Coming next
+## Coming soon
 
 | Phase | What it adds |
 |---|---|

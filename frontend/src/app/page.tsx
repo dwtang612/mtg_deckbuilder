@@ -97,7 +97,7 @@ export default function Home() {
       </section>
       <section aria-labelledby="coming" className="border-t border-line pt-12 pb-6 lg:pt-16">
         <h2 id="coming" className="text-3xl font-semibold tracking-tight">
-          Coming next
+          Coming soon
         </h2>
         <dl className="mt-8 grid gap-8 md:grid-cols-3 md:gap-12">
           {COMING.map(({ title, text }) => (

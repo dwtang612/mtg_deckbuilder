@@ -3,6 +3,7 @@ import { Hanken_Grotesk, Zilla_Slab } from "next/font/google";
 import type { ReactNode } from "react";
 import { Header } from "@/components/header";
 import { SessionProvider } from "@/components/session";
+import { REPORT_URL } from "@/lib/config";
 import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -28,11 +29,22 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12">{children}</main>
         </SessionProvider>
         <footer className="border-t border-line">
-          <p className="mx-auto max-w-6xl px-4 py-6 text-xs leading-relaxed text-muted sm:px-6">
-            Card data and images from Scryfall. Deckwright is unofficial Fan Content permitted under
-            the Fan Content Policy. Not approved or endorsed by Wizards. Portions of the materials
-            used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
-          </p>
+          <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 px-4 py-6 text-xs leading-relaxed text-muted sm:flex-row sm:justify-between sm:gap-10 sm:px-6">
+            <p>
+              Card data and images from Scryfall. Deckwright is unofficial Fan Content permitted under
+              the Fan Content Policy. Not approved or endorsed by Wizards. Portions of the materials
+              used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
+            </p>
+            <a
+              href={REPORT_URL}
+              target="_blank"
+              rel="noreferrer"
+              title="Opens a public report on GitHub"
+              className="shrink-0 rounded border border-line px-2.5 py-1.5 whitespace-nowrap transition-colors duration-350 hover:border-muted hover:text-ink"
+            >
+              Report a bug or idea
+            </a>
+          </div>
         </footer>
       </body>
     </html>

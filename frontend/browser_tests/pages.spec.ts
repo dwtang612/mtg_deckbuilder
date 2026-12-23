@@ -91,3 +91,11 @@ test.describe("the security policy", () => {
     expect(site.unexpected).toEqual([]); // refused by the browser before it was ever sent
   });
 });
+
+test("every page offers a way to report a bug or an idea", async ({ page }) => {
+  for (const path of ["/", "/cards/", "/sign_in/"]) {
+    await page.goto(path);
+    const report = page.getByRole("contentinfo").getByRole("link", { name: "Report a bug or idea" });
+    await expect(report).toHaveAttribute("href", /^https:\/\/github\.com\/dwtang612\/mtg_deckbuilder\/issues\/new\?/);
+  }
+});
