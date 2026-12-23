@@ -99,3 +99,46 @@ test("every page offers a way to report a bug or an idea", async ({ page }) => {
     await expect(report).toHaveAttribute("href", /^https:\/\/github\.com\/dwtang612\/mtg_deckbuilder\/issues\/new\?/);
   }
 });
+
+test("a shared link shows our own picture, not a card", async ({ page }) => {
+  for (const [path, title] of [["/", "Deckwright"], ["/cards/", "Cards | Deckwright"]] as const) {
+    await page.goto(path);
+    const tag = (name: string) => page.locator(`meta[property="${name}"], meta[name="${name}"]`);
+    await expect(tag("og:title")).toHaveAttribute("content", title);
+    await expect(tag("og:image")).toHaveAttribute("content", "https://mtgdeckwright.com/link_preview.png");
+    await expect(tag("twitter:image")).toHaveAttribute("content", "https://mtgdeckwright.com/link_preview.png");
+    await expect(tag("twitter:card")).toHaveAttribute("content", "summary_large_image");
+  }
+  const picture = await page.request.get("/link_preview.png");
+  expect(picture.headers()["content-type"]).toBe("image/png");
+  const bytes = await picture.body();
+  expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1200, 630]);
+});
+
+test("the logo is in the browser tab, and in the header without crowding it", async ({ page }) => {
+  await signIn(page);
+  const icon = await page.locator('link[rel="icon"]').getAttribute("href");
+  const picture = await page.request.get(icon ?? "missing");
+  expect(picture.headers()["content-type"]).toBe("image/svg+xml");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const logo = nav.getByRole("link", { name: "Deckwright" });
+  for (const width of [360, 389, 390, 639, 640, 1280]) {
+    await page.setViewportSize({ width, height: 740 });
+    const [left, right] = [await logo.boundingBox(), await nav.getByRole("link", { name: "Cards" }).boundingBox()];
+    expect(left && right && left.x + left.width <= right.x, `room at ${width}`).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  }
+});
+
+test("the home page opens with our own drawing, dark in both themes", async ({ page }) => {
+  await page.goto("/");
+  const opening = page.getByRole("region", { name: "Deckwright", exact: true });
+  await expect(opening.getByRole("heading", { level: 1, name: "Deckwright" })).toBeVisible();
+  await expect(opening.getByRole("link", { name: "Search cards" })).toBeVisible();
+  await expect(opening).toHaveCSS("background-color", "rgb(19, 21, 23)");
+  await expect(page.locator('img[src*="scryfall"]')).toHaveCount(0);
+  for (const width of [360, 768, 1280]) {
+    await page.setViewportSize({ width, height: 740 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  }
+});

@@ -112,7 +112,9 @@ that retired design; nothing in it reflects the current system.
       101 website unit tests and 28 browser tests. Awaiting review
     - [x] Filters always in view, one card to a row on a phone, deleting chosen cards or a whole collection,
       sign-in that returns to the page before, and a home page for the new direction, 2026-12-23.
-      104 website unit tests and 33 browser tests. Awaiting review
+      104 website unit tests and 36 browser tests. Awaiting review
+    - [ ] A more flavorful home page (Dennis: later); first step 2026-12-23, the link preview's
+      design (`components/card_fan.tsx`) at the top, in place of four Magic cards
     - [ ] The phone layout in detail (Dennis: later)
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
@@ -897,6 +899,11 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
 - **Delete all** on the collection page empties the collection after a typed confirmation, and
   offers an export first. It uses `DELETE /api/inventory`; the account and decks stay. **Select**
   picks cards on the wall or table, kept across pages and searches, and deletes just those.
+- **Logo**: a ship's wheel (Dennis, 2026-12-23), drawn in `components/wheel.tsx`, `app/icon.svg`
+  (browser tab) and the link preview; change all three together.
+- **Link preview.** `public/link_preview.png` is the picture chat apps show for a shared link; the
+  root layout names it for every page, so no app picks a card instead. Its source is
+  `scripts/link_preview.html`.
 - **Reports.** A small link at the bottom of every page opens a new issue on the public GitHub
   repository (2026-12-23). It needs a GitHub account; reports without one are for later.
 - **Decks** (`src/app/decks/`, `src/lib/decks.ts`). The list as typed is saved at every change, in
