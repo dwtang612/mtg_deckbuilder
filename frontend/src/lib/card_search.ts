@@ -50,9 +50,8 @@ export const COLORS: Record<string, string> = {
 export const MANA_VALUES = Array.from({ length: 11 }, (_, n) => String(n));
 export const PAGE_SIZE = 60;
 
-/** A search as typed. Every value is text and "" means "any", so it fits form fields. */
-export interface Search {
-  q: string;
+/** What describes a card, as typed. Every value is text and "" means "any", so it fits form fields. */
+export interface Filters {
   text: string;
   type: string;
   format: string;
@@ -60,14 +59,20 @@ export interface Search {
   mana: string;
   price: string;
   rarity: string;
+}
+export const NO_FILTERS: Filters = {
+  text: "", type: "", format: "", colors: "", mana: "", price: "", rarity: "",
+};
+
+export interface Search extends Filters {
+  q: string;
   sort: string;
   view: "cards" | "printings";
   page: number; // from 1
 }
 
 export const EMPTY: Search = {
-  q: "", text: "", type: "", format: "", colors: "", mana: "", price: "", rarity: "",
-  sort: "popular", view: "cards", page: 1,
+  q: "", ...NO_FILTERS, sort: "popular", view: "cards", page: 1,
 };
 
 export const toggleColor = (colors: string, color: string): string => {
@@ -118,21 +123,26 @@ export function apiQuery(search: Search): string {
     limit: String(PAGE_SIZE),
     offset: String((search.page - 1) * PAGE_SIZE),
   });
-  const set = (key: string, value: string | null) => value && params.set(key, value);
-  set("q", search.q.trim());
-  set("text", search.text.trim());
-  set("type", search.type.trim());
-  set("format", search.format);
-  set("max_cmc", search.mana);
-  set("max_price", parsePrice(search.price));
-  set("rarity", search.rarity);
-  // An empty identity is a real filter: only cards with no color fit it.
-  if (search.colors) params.set("identity", search.colors === "C" ? "" : search.colors);
+  if (search.q.trim()) params.set("q", search.q.trim());
+  addFilters(params, search);
   return params.toString();
 }
 
-/** How many filters are on, not counting the name, the order or the view. */
-export const activeFilters = (s: Search) =>
+/** Adds the filters that are on, in the API's terms. */
+export function addFilters(params: URLSearchParams, filters: Filters): void {
+  const set = (key: string, value: string | null) => value && params.set(key, value);
+  set("text", filters.text.trim());
+  set("type", filters.type.trim());
+  set("format", filters.format);
+  set("max_cmc", filters.mana);
+  set("max_price", parsePrice(filters.price));
+  set("rarity", filters.rarity);
+  // An empty identity is a real filter: only cards with no color fit it.
+  if (filters.colors) params.set("identity", filters.colors === "C" ? "" : filters.colors);
+}
+
+/** How many of these filters are on. */
+export const activeFilters = (s: Filters) =>
   [s.text, s.type, s.format, s.colors, s.mana, s.price, s.rarity].filter((v) => v.trim()).length;
 
 const FINISH_ORDER = ["nonfoil", "foil", "etched"] as const;

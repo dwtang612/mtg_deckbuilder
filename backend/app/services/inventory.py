@@ -7,7 +7,8 @@ filters on it. Callers get it only from the verified sign-in token (`api/account
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
@@ -183,12 +184,12 @@ def remove_copies(conn: psycopg.Connection, user_id: UUID, key: CopyKey, quantit
         ).fetchone()["quantity"]
 
 
-_ITEMS = """
+# Today's price of an entry `i` of printing `p`, by its finish.
+_PRICE = "CASE i.finish WHEN 'foil' THEN p.usd_foil WHEN 'etched' THEN p.usd_etched ELSE p.usd END"
+_ITEMS = f"""
     SELECT i.scryfall_id::text, p.oracle_id::text, c.name, p.set_code, p.set_name,
            p.collector_number, p.image_uris, i.finish, i.condition, i.language, i.quantity,
-           i.paid_copies, i.paid_usd,
-           CASE i.finish WHEN 'foil' THEN p.usd_foil WHEN 'etched' THEN p.usd_etched
-                ELSE p.usd END AS price
+           i.paid_copies, i.paid_usd, {_PRICE} AS price
     FROM inventory_items i
     JOIN printings p USING (scryfall_id)
     JOIN cards c ON c.oracle_id = p.oracle_id
@@ -218,19 +219,56 @@ SORTS = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class Filters:
+    """What a listed entry must match besides the search; None means any."""
+
+    card: Sequence[str] = ()  # conditions on browse_cards `c`, fixed text only
+    card_values: Mapping[str, Any] = field(default_factory=dict)  # and their bound values
+    rarity: str | None = None
+    finish: str | None = None
+    condition: str | None = None
+    max_price: float | None = None  # today's price of this finish, for one copy
+
+
+def _matching(filters: Filters, params: dict[str, Any]) -> str:
+    """The filters as SQL to add to `_ITEMS`; their values are added to `params`."""
+    where = []
+    if filters.card:
+        params |= filters.card_values
+        # browse_cards, the slim view, stays in memory on the small hosted database
+        where.append(
+            "p.oracle_id IN (SELECT c.oracle_id FROM browse_cards c"
+            f" WHERE {' AND '.join(filters.card)})"
+        )
+    for column, value in (
+        ("p.rarity = %(rarity)s", filters.rarity),
+        ("i.finish = %(finish)s", filters.finish),
+        ("i.condition = %(condition)s", filters.condition),
+    ):
+        if value is not None:
+            where.append(column)
+            params[column.split("%(")[1].removesuffix(")s")] = value
+    if filters.max_price is not None:
+        where.append(f"{_PRICE} <= %(max_price)s")
+        params["max_price"] = Decimal(str(filters.max_price))
+    return "".join(f" AND {w}" for w in where)
+
+
 def list_collection(
     conn: psycopg.Connection,
     user_id: UUID,
     *,
     q: str | None,
+    filters: Filters = Filters(),
     limit: int,
     offset: int,
     sort: str = "name_asc",
 ) -> dict[str, Any]:
-    """One page of the collection in a `SORTS` order, plus totals over all of it. `q` is part
-    of a name, or a set code ("MUL", "MUL 33")."""
+    """One page of the collection in a `SORTS` order, how much of it matches (`found`), and totals
+    over all of it. `q` is part of a name, or a set code ("MUL", "MUL 33")."""
     params: dict[str, Any] = {"user_id": user_id, "limit": limit, "offset": offset}
-    name_filter = ""
+    matching = _matching(filters, params)
     if q:
         match = "c.name ILIKE %(pattern)s ESCAPE '\\'"
         params["pattern"] = f"%{escape_like(q)}%"
@@ -240,16 +278,22 @@ def list_collection(
                 " OR (p.set_code = %(set_code)s AND (%(numbers)s::text[] IS NULL"
                 " OR lower(p.collector_number) = ANY(%(numbers)s::text[])))"
             )
-        name_filter = f" AND ({match})"
+        matching += f" AND ({match})"
     rows = conn.execute(
-        f"SELECT * FROM ({_ITEMS}{name_filter}) AS mine ORDER BY {SORTS[sort]}"
+        f"SELECT * FROM ({_ITEMS}{matching}) AS mine ORDER BY {SORTS[sort]}"
         " LIMIT %(limit)s OFFSET %(offset)s",
         params,
     ).fetchall()
-    return {
-        "items": [_shape(r) for r in rows],
-        "totals": collection_totals(conn, user_id),
-    }
+    totals = collection_totals(conn, user_id)
+    found = {name: totals[name] for name in ("entries", "copies", "value_usd")}
+    if matching:
+        found = conn.execute(
+            "SELECT count(*) AS entries, coalesce(sum(quantity), 0) AS copies,"
+            f" coalesce(sum(quantity * price), 0) AS value_usd FROM ({_ITEMS}{matching}) AS mine",
+            params,
+        ).fetchone()
+        found["value_usd"] = float(found["value_usd"])
+    return {"items": [_shape(r) for r in rows], "found": found, "totals": totals}
 
 
 def collection_totals(conn: psycopg.Connection, user_id: UUID) -> dict[str, Any]:

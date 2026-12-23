@@ -153,7 +153,7 @@ listing_cache = ListingCache()
 _NAME = r"c.name ILIKE %(q)s ESCAPE '\'"
 
 
-def _filters(
+def card_filters(
     q: str | None,
     text: str | None,
     fmt: str | None,
@@ -165,7 +165,8 @@ def _filters(
     *,
     printings: bool,
 ) -> tuple[list[str], dict[str, Any]]:
-    """WHERE fragments (fixed text only) and their bound values, shared by both listings.
+    """WHERE fragments (fixed text only) and their bound values, shared by both listings and, for
+    what describes a card, the collection.
     Card filters apply to the card (c); price and rarity to the printing (p) in the
     printings listing."""
     where: list[str] = []
@@ -261,7 +262,7 @@ def list_cards(
 ) -> dict[str, Any]:
     if sort not in SORTS:
         raise HTTPException(422, f"Unknown sort; use one of: {', '.join(SORTS)}.")
-    where, params = _filters(
+    where, params = card_filters(
         q, text, fmt, identity, type_line, max_cmc, max_price, rarity, printings=False
     )
     key = ("cards", _cache_key(params), sort, limit, offset)
@@ -302,7 +303,7 @@ def list_printings(
     the card; `max_price` and `rarity` apply to the printing."""
     if sort not in PRINTING_SORTS:
         raise HTTPException(422, f"Unknown sort; use one of: {', '.join(PRINTING_SORTS)}.")
-    where, params = _filters(
+    where, params = card_filters(
         q, text, fmt, identity, type_line, max_cmc, max_price, rarity, printings=True
     )
     key = ("printings", _cache_key(params), sort, limit, offset)

@@ -1,0 +1,100 @@
+# Daily backup of what cannot be fetched again: collections, their history, and which email each
+# player ID belongs to. Every backup is restored into a throwaway database before it is stored.
+# It holds private data and this repository is public: never upload it as an artifact, and never
+# print its contents. Setup: docs/architecture.md, "Backups".
+name: backup_database
+
+on:
+  schedule:
+    - cron: "43 14 * * *" # daily, 14:43 UTC; GitHub often starts it later
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup_database
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # lets the job ask GitHub for the OIDC token Google checks
+    services:
+      postgres: # the throwaway database for the practice restore
+        image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+        env:
+          POSTGRES_USER: mtg
+          POSTGRES_PASSWORD: mtg
+          POSTGRES_DB: mtg_deckbuilder
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mtg -d mtg_deckbuilder"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      BUCKET: ${{ vars.GCP_BACKUP_BUCKET }}
+    steps:
+      - name: Check the settings are there
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          ACCOUNT: ${{ vars.GCP_BACKUP_ACCOUNT }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BUCKET" ] || [ -z "$PROVIDER" ] || [ -z "$ACCOUNT" ]; then
+            echo "::error::Set the BACKUP_DATABASE_URL secret and the GCP_* variables (see docs/architecture.md, Backups)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --project backend --frozen
+
+      - name: Take the backup
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }} # the read-only mtg_backup login
+        run: uv run --project backend python scripts/backup_database.py "$RUNNER_TEMP/backup.tar.gz" --require-login mtg_backup
+
+      - name: Restore it into a throwaway database
+        env:
+          DATABASE_URL: postgresql://mtg:mtg@localhost:5432/mtg_deckbuilder
+        run: uv run --project backend python scripts/restore_backup.py "$RUNNER_TEMP/backup.tar.gz" --practice
+
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77  # v3.1.0
+        id: google
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_BACKUP_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+
+      # Straight to Google's upload address: the account may only add files, and gcloud's copy
+      # command first asks to read. Google's checksum of what arrived must match ours.
+      - name: Store it
+        env:
+          TOKEN: ${{ steps.google.outputs.access_token }}
+        run: |
+          file="$RUNNER_TEMP/backup.tar.gz"
+          name="deckwright_backup_$(date -u +%Y_%m_%d_%H%M%S).tar.gz"
+          stored=$(curl --fail-with-body --silent --show-error --max-time 120 --retry 3 \
+            -X POST --data-binary "@$file" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/gzip" \
+            "https://storage.googleapis.com/upload/storage/v1/b/$BUCKET/o?uploadType=media&ifGenerationMatch=0&name=$name" \
+            | jq -r .md5Hash)
+          if [ "$stored" != "$(openssl md5 -binary "$file" | base64)" ]; then
+            echo "::error::The stored backup does not match the one that was sent."
+            exit 1
+          fi
+          echo "Stored $name"

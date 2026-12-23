@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CardFilters, Field, options } from "@/components/card_filters";
 import { CardTile, WALL } from "@/components/card_tile";
 import { Choice } from "@/components/choice";
 import { DeleteCollectionDialog } from "@/components/delete_collection_dialog";
@@ -21,7 +22,23 @@ import {
   type Entry,
   type Totals,
 } from "@/lib/api";
-import { conditionName, count, finishName, gain, gainColor, plural, usd } from "@/lib/format";
+import {
+  collectionQuery,
+  EVERYTHING,
+  isFiltered,
+  type CollectionSearch,
+} from "@/lib/collection_search";
+import {
+  conditionName,
+  CONDITIONS,
+  count,
+  finishName,
+  FINISHES,
+  gain,
+  gainColor,
+  plural,
+  usd,
+} from "@/lib/format";
 import { COLLECTION_SORTS, type CollectionSort } from "@/lib/sorting";
 
 const PAGE_SIZE = 60;
@@ -35,9 +52,9 @@ export default function CollectionRoute() {
 }
 
 function Collection() {
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState<{ q: string; sort: string; offset: number }>({
-    q: "",
+  const [search, setSearch] = useState(EVERYTHING); // as typed
+  const [query, setQuery] = useState<{ search: CollectionSearch; sort: string; offset: number }>({
+    search: EVERYTHING, // as searched for
     sort: "name_asc" satisfies CollectionSort,
     offset: 0,
   });
@@ -54,16 +71,16 @@ function Collection() {
   const [selected, setSelected] = useState<ReadonlyMap<string, Entry> | null>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const q = search.trim();
-      setQuery((old) => (old.q === q ? old : { ...old, q, offset: 0 }));
-    }, 300);
+    const timer = setTimeout(
+      () => setQuery((old) => (old.search === search ? old : { ...old, search, offset: 0 })),
+      300,
+    );
     return () => clearTimeout(timer);
   }, [search]);
 
   useEffect(() => {
     const controller = new AbortController();
-    getCollection({ ...query, limit: PAGE_SIZE }, controller.signal)
+    getCollection(collectionQuery(query.search, { ...query, limit: PAGE_SIZE }), controller.signal)
       .then((next) => {
         setPage(next);
         setError(null);
@@ -78,21 +95,27 @@ function Collection() {
   }, [query, version]);
 
   const refresh = () => setVersion((v) => v + 1);
+  /** Typing waits for a pause; a choice applies at once. Either goes back to the first page. */
+  const type = (change: Partial<CollectionSearch>) => setSearch({ ...search, ...change });
+  const choose = (change: Partial<CollectionSearch>) => {
+    const next = { ...search, ...change };
+    setSearch(next);
+    setQuery((old) => ({ ...old, search: next, offset: 0 }));
+  };
   /** After the whole collection changed: back to the first page of all of it. */
   const startOver = () => {
-    setSearch("");
-    setQuery((old) => ({ ...old, q: "", offset: 0 }));
+    choose(EVERYTHING);
     setSelected(null);
     refresh();
   };
   /** Puts these entries in the selection, or takes them out. */
-  const choose = (entries: Entry[], on: boolean) =>
+  const mark = (entries: Entry[], on: boolean) =>
     setSelected((old) => {
       const next = new Map(old);
       for (const e of entries) if (on) next.set(entryId(e), e); else next.delete(entryId(e));
       return next;
     });
-  const pick = (e: Entry) => (selected ? choose([e], !selected.has(entryId(e))) : setOpen(e));
+  const pick = (e: Entry) => (selected ? mark([e], !selected.has(entryId(e))) : setOpen(e));
   const turn = (offset: number) => {
     setQuery((old) => ({ ...old, offset }));
     window.scrollTo({ top: 0 });
@@ -186,76 +209,116 @@ function Collection() {
 
       {page && !empty && (
         <>
-          <div className="mt-10 flex flex-wrap items-end gap-3 border-t border-line pt-8">
-            <label className="w-full text-sm sm:max-w-xs">
+          {/* As on the Cards page: filters beside the results where there is room, else above. */}
+          <div className="mt-10 grid gap-x-10 border-t border-line pt-8 lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+            <label className="block text-sm lg:col-start-2">
               Search your collection by card name or set code
               <input
                 type="search"
                 className="field mt-1.5"
                 placeholder="Sol Ring, MUL or MUL 33"
                 maxLength={100}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                value={search.q}
+                onChange={(e) => type({ q: e.target.value })}
               />
             </label>
-            <Choice
-              label="View"
-              options={{ wall: "Wall", table: "Table" }}
-              value={view}
-              onChange={setView}
-            />
-            {!selected && (
-              <button className="button" onClick={() => setSelected(new Map())}>
-                Select
-              </button>
-            )}
-          </div>
-          {selected && (
-            <div
-              role="group"
-              aria-label="Selection"
-              className="sticky top-15 z-10 mt-6 flex flex-wrap items-center gap-3 border-y border-line bg-bench py-3 sm:top-18"
-            >
-              <p role="status" className="mr-auto text-sm tabular-nums">
-                {selected.size === 0 ? "Choose cards to delete" : `${count(selected.size)} selected`}
-              </p>
-              {items.length > 0 && (
-                <button className="button" onClick={() => choose(items, !allChosen)}>
-                  {allChosen ? "Unselect this page" : "Select this page"}
-                </button>
+            <CardFilters filters={search} type={type} choose={choose}>
+              <Field label="Finish">
+                <select
+                  className="field"
+                  value={search.finish}
+                  onChange={(e) => choose({ finish: e.target.value })}
+                >
+                  <option value="">Any</option>
+                  {options(FINISHES)}
+                </select>
+              </Field>
+              <Field label="Condition">
+                <select
+                  className="field"
+                  value={search.condition}
+                  onChange={(e) => choose({ condition: e.target.value })}
+                >
+                  <option value="">Any</option>
+                  {options(CONDITIONS)}
+                </select>
+              </Field>
+            </CardFilters>
+            <div className="min-w-0 lg:col-start-2">
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <p className="mr-auto text-sm text-muted tabular-nums" aria-live="polite">
+                  {isFiltered(query.search) && page.found && (
+                    <>
+                      {plural(page.found.copies, "copy", "copies")} found, worth{" "}
+                      {usd(page.found.value_usd)}
+                    </>
+                  )}
+                  {isFiltered(search) && (
+                    <button className="link ml-4 min-h-10" onClick={() => choose(EVERYTHING)}>
+                      Clear all
+                    </button>
+                  )}
+                </p>
+                <Choice
+                  label="View"
+                  options={{ wall: "Wall", table: "Table" }}
+                  value={view}
+                  onChange={setView}
+                />
+                {!selected && (
+                  <button className="button" onClick={() => setSelected(new Map())}>
+                    Select
+                  </button>
+                )}
+              </div>
+              {selected && (
+                <div
+                  role="group"
+                  aria-label="Selection"
+                  className="sticky top-15 z-10 mt-6 flex flex-wrap items-center gap-3 border-y border-line bg-bench py-3 sm:top-18"
+                >
+                  <p role="status" className="mr-auto text-sm tabular-nums">
+                    {selected.size === 0 ? "Choose cards to delete" : `${count(selected.size)} selected`}
+                  </p>
+                  {items.length > 0 && (
+                    <button className="button" onClick={() => mark(items, !allChosen)}>
+                      {allChosen ? "Unselect this page" : "Select this page"}
+                    </button>
+                  )}
+                  <button
+                    className="button button_danger"
+                    disabled={selected.size === 0}
+                    onClick={() => setDeleting("selected")}
+                  >
+                    Delete selected
+                  </button>
+                  <button className="button" onClick={() => setSelected(null)}>
+                    Cancel
+                  </button>
+                </div>
               )}
-              <button
-                className="button button_danger"
-                disabled={selected.size === 0}
-                onClick={() => setDeleting("selected")}
-              >
-                Delete selected
-              </button>
-              <button className="button" onClick={() => setSelected(null)}>
-                Cancel
-              </button>
+              {items.length === 0 ? (
+                <p className="mt-8 text-muted">You own no card that matches all of that.</p>
+              ) : view === "wall" ? (
+                <Wall items={items} selected={selected} onOpen={pick} />
+              ) : (
+                <Table
+                  items={items}
+                  selected={selected}
+                  sort={query.sort}
+                  onSort={(sort) => setQuery((old) => ({ ...old, sort, offset: 0 }))}
+                  onOpen={pick}
+                />
+              )}
+              <Pager
+                offset={query.offset}
+                shown={items.length}
+                pageSize={PAGE_SIZE}
+                total={page.found?.entries}
+                onTurn={turn}
+              />
             </div>
-          )}
-          {items.length === 0 ? (
-            <p className="mt-8 text-muted">You own no card with that name or set code.</p>
-          ) : view === "wall" ? (
-            <Wall items={items} selected={selected} onOpen={pick} />
-          ) : (
-            <Table
-              items={items}
-              selected={selected}
-              sort={query.sort}
-              onSort={(sort) => setQuery((old) => ({ ...old, sort, offset: 0 }))}
-              onOpen={pick}
-            />
-          )}
-          <Pager
-            offset={query.offset}
-            shown={items.length}
-            pageSize={PAGE_SIZE}
-            total={query.q ? undefined : page.totals.entries}
-            onTurn={turn}
-          />
+          </div>
         </>
       )}
 
@@ -388,7 +451,7 @@ function Table({
   const cell = "px-3 py-1.5 whitespace-nowrap tabular-nums";
   return (
     <div className="mt-6 overflow-x-auto border-y border-line">
-      <table className="w-full text-sm">
+      <table className="w-full text-sm [&_td]:px-2 [&_th]:px-2">
         <thead className="border-b border-line text-left text-muted">
           <tr>
             {heading("name", "Card")}
@@ -410,7 +473,7 @@ function Table({
               onClick={selected ? () => onOpen(e) : undefined}
               className={`border-b border-line last:border-0 ${selected?.has(entryId(e)) ? "bg-raised" : "hover:bg-panel"} ${selected ? "cursor-pointer select-none" : ""}`}
             >
-              <td className="min-w-44 px-3 py-1.5">
+              <td className="min-w-36 px-3 py-1.5">
                 <button
                   className="min-h-8 text-left hover:text-brass"
                   aria-pressed={selected?.has(entryId(e))}

@@ -81,8 +81,10 @@ describe("colors", () => {
   });
 });
 
-it("counts filters, not the name, order or view", () =>
-  expect(activeFilters({ ...EMPTY, q: "x", sort: "name", format: "modern", mana: "0" })).toBe(2));
+it("counts filters, not the name, order or view", () => {
+  const search: Search = { ...EMPTY, q: "x", sort: "name", format: "modern", mana: "0" };
+  expect(activeFilters(search)).toBe(2);
+});
 
 it("offers only finishes the printing has, each at its own price", () => {
   const printing = {

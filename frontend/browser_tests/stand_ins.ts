@@ -385,7 +385,26 @@ export class StandIns {
     }
     switch (path) {
       case "GET /api/inventory": {
-        const items = this.owned.filter((e) => matches(e.name, e.code, query.get("q")));
+        const identity = query.get("identity");
+        const items = this.owned.filter((e) => {
+          const card = CARDS.find((c) => c.oracle_id === e.oracle_id)!;
+          const holds = (key: string, value: string) =>
+            value.toLowerCase().includes((query.get(key) ?? "").toLowerCase());
+          return (
+            matches(e.name, e.code, query.get("q")) &&
+            holds("text", card.oracle_text ?? "") &&
+            holds("type", card.type_line) &&
+            (identity === null || !card.mana_cost?.includes("{R}") || identity.includes("R")) &&
+            (query.get("finish") ?? e.finish) === e.finish &&
+            (query.get("condition") ?? e.condition) === e.condition
+          );
+        });
+        const sum = (of: (e: Entry) => number) => items.reduce((n, e) => n + of(e), 0);
+        const found = {
+          entries: items.length,
+          copies: sum((e) => e.quantity),
+          value_usd: sum((e) => e.value_usd ?? 0),
+        };
         const [, column, way] = /^(\w+)_(asc|desc)$/.exec(query.get("sort") ?? "") ?? [];
         if (column === "paid") {
           const flip = way === "desc" ? -1 : 1; // an unknown price is last either way
@@ -394,7 +413,7 @@ export class StandIns {
         } else if (column !== "name") return null;
         const from = Number(query.get("offset"));
         const page = items.slice(from, from + (this.pageSize ?? Number(query.get("limit"))));
-        return reply(200, { items: page, totals: this.totals() });
+        return reply(200, { items: page, found, totals: this.totals() });
       }
       case "GET /api/inventory/dashboard": {
         const totals = this.totals();

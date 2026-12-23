@@ -1,8 +1,9 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { CardDialog } from "@/components/card_dialog";
+import { CardFilters, options } from "@/components/card_filters";
 import { CardTile, WALL } from "@/components/card_tile";
 import { Choice } from "@/components/choice";
 import { Notice } from "@/components/notice";
@@ -13,20 +14,15 @@ import { ApiError, searchCards, searchPrintings, type Card, type PrintingRow } f
 import {
   activeFilters,
   apiQuery,
-  COLORS,
   COLUMN_SORTS,
   EMPTY,
-  FORMATS,
-  MANA_VALUES,
   PAGE_SIZE,
-  RARITIES,
   readSearch,
   sortsFor,
-  toggleColor,
   writeSearch,
   type Search,
 } from "@/lib/card_search";
-import { parsePrice, plural, usd } from "@/lib/format";
+import { plural, usd } from "@/lib/format";
 
 export default function CardsRoute() {
   // The address is only known in the browser, so the built page starts with the title alone.
@@ -115,7 +111,7 @@ function Cards() {
             onChange={(e) => type({ q: e.target.value })}
           />
         </label>
-        <Filters search={search} type={type} choose={choose} />
+        <CardFilters filters={search} type={type} choose={choose} />
         <div className="min-w-0 lg:col-start-2">
           <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
             <p role="status" className="text-sm text-muted tabular-nums">
@@ -214,122 +210,6 @@ function Cards() {
     </>
   );
 }
-
-const options = (names: Record<string, string>) =>
-  Object.entries(names).map(([value, name]) => (
-    <option key={value} value={value}>
-      {name}
-    </option>
-  ));
-
-function Filters({
-  search,
-  type,
-  choose,
-}: {
-  search: Search;
-  type: (change: Partial<Search>) => void;
-  choose: (change: Partial<Search>) => void;
-}) {
-  const badPrice = search.price.trim() !== "" && parsePrice(search.price) === null;
-  return (
-    <section
-      aria-label="Filters"
-      className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 lg:sticky lg:top-24 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:-mx-1 lg:max-h-[calc(100dvh-7rem)] lg:grid-cols-1 lg:self-start lg:overflow-y-auto lg:px-1 lg:pb-1"
-    >
-      <fieldset className="col-span-full">
-        <legend className="text-sm">Fits a deck of these colors</legend>
-        <div className="mt-1.5 grid max-w-72 grid-cols-6 gap-1">
-          {Object.entries(COLORS).map(([letter, name]) => (
-            <button
-              key={letter}
-              aria-label={name}
-              title={name}
-              aria-pressed={search.colors.includes(letter)}
-              onClick={() => choose({ colors: toggleColor(search.colors, letter) })}
-              className="flex h-10 items-center justify-center rounded-md border border-line text-lg transition-colors duration-350 hover:border-muted aria-pressed:border-brass aria-pressed:bg-raised aria-pressed:ring-1 aria-pressed:ring-brass"
-            >
-              <Symbols text={`{${letter}}`} />
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <Field label="Type contains">
-        <input
-          className="field"
-          maxLength={50}
-          placeholder="Legendary Creature"
-          value={search.type}
-          onChange={(e) => type({ type: e.target.value })}
-        />
-      </Field>
-      <Field label="Rules text contains">
-        <input
-          className="field"
-          maxLength={100}
-          placeholder="draw a card"
-          value={search.text}
-          onChange={(e) => type({ text: e.target.value })}
-        />
-      </Field>
-      <Field label="Playable in">
-        <select
-          className="field"
-          value={search.format}
-          onChange={(e) => choose({ format: e.target.value })}
-        >
-          <option value="">Any format</option>
-          {options(FORMATS)}
-        </select>
-      </Field>
-      <Field label="Rarity">
-        <select
-          className="field capitalize"
-          value={search.rarity}
-          onChange={(e) => choose({ rarity: e.target.value })}
-        >
-          <option value="">Any</option>
-          {RARITIES.map((r) => (
-            <option key={r}>{r}</option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Mana value">
-        <select
-          className="field"
-          value={search.mana}
-          onChange={(e) => choose({ mana: e.target.value })}
-        >
-          <option value="">Any</option>
-          {MANA_VALUES.map((n) => (
-            <option key={n} value={n}>
-              {n === "0" ? "0" : `${n} or less`}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Price up to">
-        <input
-          className="field aria-invalid:border-loss"
-          inputMode="decimal"
-          placeholder="$"
-          maxLength={12}
-          aria-invalid={badPrice}
-          value={search.price}
-          onChange={(e) => type({ price: e.target.value })}
-        />
-        {badPrice && <span className="mt-1 block text-loss">Use dollars, such as 1.50.</span>}
-      </Field>
-    </section>
-  );
-}
-
-const Field = ({ label, children }: { label: string; children: ReactNode }) => (
-  <label className="block text-sm">
-    <span className="mb-1.5 block">{label}</span>
-    {children}
-  </label>
-);
 
 function Printings({
   rows,

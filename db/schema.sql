@@ -462,3 +462,53 @@ BEGIN
 END
 $$;
 GRANT EXECUTE ON FUNCTION app_private.refresh_browse() TO mtg_app;
+
+-- ---------------------------------------------------------------- backups (Phase 9b)
+-- The daily backup logs in as mtg_backup, which can read what a backup needs and change nothing.
+-- Like mtg_app it is created without a login and gets its password once, by hand.
+DO $$
+DECLARE
+    t TEXT;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mtg_backup') THEN
+        CREATE ROLE mtg_backup NOLOGIN;
+    END IF;
+    FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'legality_changes',
+                             'collection_values', 'owned_prices'] LOOP
+        EXECUTE format('GRANT SELECT ON %I TO mtg_backup', t);
+        EXECUTE format('DROP POLICY IF EXISTS mtg_backup_read ON %I', t);
+        EXECUTE format('CREATE POLICY mtg_backup_read ON %I FOR SELECT TO mtg_backup USING (true)', t);
+    END LOOP;
+END
+$$;
+GRANT USAGE ON SCHEMA public, app_private TO mtg_backup;
+
+-- Which email address each player ID belongs to: without it a collection could not be given back
+-- after losing Supabase's own tables. Nothing else of Supabase's is readable, passwords least of
+-- all. A definer function, like delete_account; only mtg_backup may call it, not the website's login.
+CREATE OR REPLACE FUNCTION app_private.backup_accounts()
+RETURNS TABLE (id UUID, email TEXT)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF to_regclass('auth.users') IS NOT NULL THEN
+        RETURN QUERY EXECUTE 'SELECT u.id, u.email::text FROM auth.users u WHERE u.email IS NOT NULL';
+    END IF;
+END
+$$;
+
+REVOKE ALL ON FUNCTION app_private.backup_accounts() FROM PUBLIC;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON FUNCTION app_private.backup_accounts() FROM anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON FUNCTION app_private.backup_accounts() FROM authenticated;
+    END IF;
+END
+$$;
+GRANT EXECUTE ON FUNCTION app_private.backup_accounts() TO mtg_backup;

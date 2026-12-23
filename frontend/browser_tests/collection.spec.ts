@@ -81,6 +81,34 @@ test("the collection can be searched and exported", async ({ page, site }) => {
   expect((await download).suggestedFilename()).toBe("mtg_collection_2026_01_02.csv");
 });
 
+test("the collection is filtered by what describes a card or a copy", async ({ page, site }) => {
+  site.own(0, 0, { quantity: 2 });
+  site.own(0, 1, { finish: "foil", condition: "LP" });
+  site.own(1, 0);
+  await signIn(page);
+  const main = page.getByRole("main");
+  const cards = main.getByRole("listitem");
+  await expect(cards).toHaveCount(3);
+  await page.getByLabel("Type contains").fill("artifact");
+  await expect(cards).toHaveCount(2);
+  await expect(main).toContainText("3 copies found, worth $12.50");
+  await page.getByLabel("Finish").selectOption("Foil");
+  await expect(cards).toHaveCount(1);
+  await page.getByLabel("Condition").selectOption("Near mint");
+  await expect(main).toContainText("You own no card that matches all of that.");
+  await expect(main).toContainText("$13.20"); // the whole collection's value stays
+
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await expect(cards).toHaveCount(3);
+  await expect(page.getByLabel("Type contains")).toHaveValue("");
+  await page.getByRole("button", { name: "Blue" }).click();
+  await expect(cards).toHaveCount(2); // the red card does not fit a blue deck
+  await page.getByRole("button", { name: "Blue" }).click();
+  await page.getByLabel("Rules text contains").fill("3 damage");
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("Test Bolt");
+});
+
 test("a server that is down is explained, and can be tried again", async ({ page, site }) => {
   site.own(0, 0);
   site.apiIsDown = true;
