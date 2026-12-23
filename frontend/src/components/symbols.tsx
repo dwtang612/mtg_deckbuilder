@@ -1,20 +1,19 @@
-import { splitSymbols, symbolParts } from "@/lib/symbols";
+import { splitSymbols, symbolUrl } from "@/lib/symbols";
 
-/** Rules text or a mana cost with its symbols drawn as our own round badges: the official
- *  symbols are Wizards' trademarks. A screen reader hears the code, such as "{T}". */
+/** Rules text or a mana cost with its symbols drawn. The code stays as the picture's text, so
+ *  it is what a screen reader says, what copying gives, and what shows if a picture fails. */
 export function Symbols({ text }: { text: string }) {
-  return splitSymbols(text).map((symbol, i) => {
-    const parts = symbolParts(symbol);
-    return parts ? (
-      <span key={i} role="img" aria-label={symbol} className="mana">
-        {parts.map((part, side) => (
-          <span key={side} data-mana={part}>
-            {part}
-          </span>
-        ))}
-      </span>
+  return splitSymbols(text).map((part, i) => {
+    const src = symbolUrl(part);
+    return src ? (
+      <img
+        key={i}
+        src={src}
+        alt={part}
+        className="mana mx-px inline-block h-[1.15em] w-auto align-[-0.2em]"
+      />
     ) : (
-      symbol
+      part
     );
   });
 }

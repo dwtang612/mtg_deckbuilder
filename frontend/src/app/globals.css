@@ -92,38 +92,9 @@
   .link {
     @apply text-brass underline-offset-4 hover:underline;
   }
-
-  /* A mana badge. A symbol of two halves, such as white or blue, is one badge in two parts. */
-  .mana {
-    @apply mx-px inline-flex h-5 overflow-hidden rounded-full align-[-0.12em] text-[0.6875rem] leading-none font-bold tabular-nums;
-  }
-  .mana > * {
-    @apply flex min-w-5 items-center justify-center border border-line bg-panel px-1 text-ink first:rounded-l-full last:rounded-r-full;
-  }
-  .mana > [data-mana="W"] {
-    background: #f4efe0;
-    color: #2b271f;
-    border-color: #cfc7b2;
-  }
-  .mana > [data-mana="U"] {
-    background: #245a8a;
-    color: #fff;
-    border-color: #1d4a72;
-  }
-  .mana > [data-mana="B"] {
-    background: #232024;
-    color: #e6e3df;
-    border-color: #49454b;
-  }
-  .mana > [data-mana="R"] {
-    background: #a63d2f;
-    color: #fff;
-    border-color: #8a3125;
-  }
-  .mana > [data-mana="G"] {
-    background: #2c6642;
-    color: #fff;
-    border-color: #225134;
+  /* The white symbol is nearly the color of the paper; a hairline keeps its edge in view. */
+  html:not([data-theme]) .mana {
+    filter: drop-shadow(0 0 0.6px var(--color-ink));
   }
 }
 

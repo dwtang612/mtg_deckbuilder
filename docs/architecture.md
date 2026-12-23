@@ -83,7 +83,7 @@ that retired design; nothing in it reflects the current system.
     local API and a stand-in for Supabase, then with a real Supabase sign-in and a real
     ManaBox import (2,411 entries, 3,289 copies). Awaiting review
   - [x] 5b: card search (`/cards/`), open to everyone, with "add to collection" for signed-in
-    players, 2026-12-22. Mana symbols drawn as badges; the printings list sorts by any column.
+    players, 2026-12-22. Mana symbols drawn as icons; the printings list sorts by any column.
     54 website unit tests and 17 browser tests, which caught 8 of 8 deliberate breakages.
     Awaiting review. The collection table sorts by any column too (`sortable_heading.tsx`)
   - [ ] 5c: decks, in two parts
@@ -104,7 +104,7 @@ that retired design; nothing in it reflects the current system.
   - [ ] 5e: page redesign from mock-ups Dennis approves, one page at a time
     - [x] Home, 2026-12-22. Awaiting review
     - [x] Every page to one brief from Dennis, 2026-12-23: light theme by default with a dark
-      switch, our own mana badges, slow fades, a larger card window, lines instead of boxes.
+      switch, slow fades, a larger card window, lines instead of boxes.
       101 website unit tests and 28 browser tests. Awaiting review
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
@@ -809,8 +809,8 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   themes against WCAG AA (4.5 to 1); a few light colors are darker than the brief's to pass.
 - **Fades** (`src/lib/fade.ts`): the browser's own view transitions, 400 ms, for the theme, view
   switches and closing a window. None for visitors who prefer reduced motion.
-- **Mana symbols** (`src/components/symbols.tsx`) are our own round badges with a letter or
-  number; the official symbols are Wizards' trademarks.
+- **Mana symbols** (`src/components/symbols.tsx`) are Scryfall's icons. Dennis chose them over our
+  own lettered badges (2026-12-23), knowing Wizards' fan content FAQ lists them as off-limits.
 
 - Next.js static export (TypeScript, Tailwind 4): `npm run build` writes plain files to `out/`.
   Every page is a client page; nothing runs on a server of ours except the API.
@@ -846,7 +846,7 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
 - **Security policy.** The browser holds the player's sign-in, so only our scripts may run. A
   static host sends no headers of ours, so `scripts/add_csp.mjs` writes the policy into every
   page after the build: scripts by hash, requests only to the API and Supabase, images only
-  from Scryfall (`cards.scryfall.io`).
+  from Scryfall (`cards.scryfall.io`, and `svgs.scryfall.io` for mana symbols).
   `npm run dev` has no policy; test the built site.
 - **CORS.** The API answers browsers only from the exact origins in `ALLOWED_ORIGINS` (unset:
   none; `scripts/dev_server.sh` allows `http://localhost:3000`). No cookies.

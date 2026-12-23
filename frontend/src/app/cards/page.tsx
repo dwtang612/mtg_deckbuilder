@@ -299,7 +299,7 @@ function Filters({
               title={name}
               aria-pressed={search.colors.includes(letter)}
               onClick={() => choose({ colors: toggleColor(search.colors, letter) })}
-              className="flex size-10 items-center justify-center rounded-md border border-line transition-colors duration-350 hover:border-muted aria-pressed:border-brass aria-pressed:bg-raised aria-pressed:ring-1 aria-pressed:ring-brass"
+              className="flex size-10 items-center justify-center rounded-md border border-line text-lg transition-colors duration-350 hover:border-muted aria-pressed:border-brass aria-pressed:bg-raised aria-pressed:ring-1 aria-pressed:ring-brass"
             >
               <Symbols text={`{${letter}}`} />
             </button>

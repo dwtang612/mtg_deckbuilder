@@ -80,7 +80,13 @@ export function CardDialog({
     <Dialog
       wide
       title={card.name}
-      beside={card.mana_cost && <Symbols text={card.mana_cost} />}
+      beside={
+        card.mana_cost && (
+          <span className="text-xl">
+            <Symbols text={card.mana_cost} />
+          </span>
+        )
+      }
       onClose={onClose}
     >
       <div className="mt-6 grid gap-8 sm:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] sm:gap-10">
