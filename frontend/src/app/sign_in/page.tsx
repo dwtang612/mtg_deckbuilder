@@ -52,13 +52,13 @@ export default function SignInPage() {
         const { data, error } = await supabase.auth.signUp({
           email: address,
           password,
-          options: { emailRedirectTo: siteUrl("/collection/") },
+          options: { emailRedirectTo: siteUrl("/") },
         });
         if (error) setNotice({ tone: "error", text: authMessage(error) });
         else if (!data.session)
           setNotice({
             tone: "info",
-            text: "Check your email and open the link in this browser. If you already have an account, sign in instead.",
+            text: "Check your email and open the link we sent. If you already have an account, sign in instead.",
           });
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(address, {
@@ -68,7 +68,7 @@ export default function SignInPage() {
         else
           setNotice({
             tone: "info",
-            text: "If that email has an account, a reset link is on its way. Open it in this browser.",
+            text: "If that email has an account, a reset link is on its way.",
           });
       }
     } finally {
@@ -117,9 +117,10 @@ export default function SignInPage() {
         {mode === "create" && (
           <p className="text-sm leading-relaxed text-muted">
             We keep your email address and the collection you enter, with a daily record of what it
-            is worth. Supabase runs our sign-in and holds your password, which we never see. Our
-            hosting companies keep logs of requests, including IP addresses, for a limited time.
-            You can delete all of it but those logs at any time on the Account page.
+            is worth. Supabase runs our sign-in and holds your password, which we never see.
+            Resend delivers our emails about your account. Resend and our hosting companies keep
+            logs, including email and IP addresses, for a limited time. You can delete all of it
+            but those logs at any time on the Account page.
           </p>
         )}
         <button className="button button_primary w-full" disabled={busy}>
