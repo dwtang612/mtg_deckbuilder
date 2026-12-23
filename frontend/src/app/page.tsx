@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CardFan } from "@/components/card_fan";
 import { useSession } from "@/components/session";
 import { Wheel } from "@/components/wheel";
+import { ACCOUNTS } from "@/lib/config";
 
 const FEATURES = [
   {
@@ -56,18 +57,29 @@ export default function Home() {
             prices beside what you paid.
           </p>
           <div className="mt-9 flex flex-col gap-3.5 sm:flex-row">
-            <Link
-              href={signedIn ? "/collection/" : "/sign_in/"}
-              className="button button_primary min-h-11 px-6 text-base"
-            >
-              {signedIn ? "Open your collection" : "Sign in to start"}
-            </Link>
-            <Link
-              href="/cards/"
-              className="button min-h-11 px-6 text-base font-semibold"
-            >
-              Search cards
-            </Link>
+            {/* While new accounts are closed, searching is what a visitor can do. */}
+            {signedIn || ACCOUNTS ? (
+              <>
+                <Link
+                  href={signedIn ? "/collection/" : "/sign_in/"}
+                  className="button button_primary min-h-11 px-6 text-base"
+                >
+                  {signedIn ? "Open your collection" : "Sign in to start"}
+                </Link>
+                <Link href="/cards/" className="button min-h-11 px-6 text-base">
+                  Search cards
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link href="/cards/" className="button button_primary min-h-11 px-6 text-base">
+                  Search cards
+                </Link>
+                <Link href="/decks/" className="button min-h-11 px-6 text-base">
+                  Check a deck
+                </Link>
+              </>
+            )}
           </div>
         </div>
         <CardFan className="relative mx-auto h-auto w-full max-w-md lg:max-w-none" />

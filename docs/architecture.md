@@ -211,7 +211,10 @@ history cannot be filled in later, so each day without it is missing from every 
 - Done when: the hosted sync has recorded several days in a row, a second run on one day adds
   nothing, and deleting an account deletes its history.
 
-**Phase 9: open registration.** Needed before anyone but Dennis can use the rest.
+**Phase 9: open registration.** Needed before anyone but Dennis can use the rest. Closed until then
+(2026-12-23): the lock is Supabase's "Allow new users to sign up" setting, off. The site grays
+out Sign in and hides the new account form unless built with `NEXT_PUBLIC_ACCOUNTS=on`, as the
+browser tests are; Dennis signs in at `/sign_in/` directly. Opening means both.
 - 9a: an email service (custom SMTP) in Supabase, so strangers can confirm and reset. By hand.
 - 9b: database backups, with one practice restore.
 - 9c: the account deletion test on the real project, and a limit on sign-up abuse.

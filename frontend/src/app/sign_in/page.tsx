@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Notice } from "@/components/notice";
 import { useSession } from "@/components/session";
 import { authMessage, MIN_PASSWORD } from "@/lib/auth_message";
-import { siteUrl } from "@/lib/config";
+import { ACCOUNTS, siteUrl } from "@/lib/config";
 import { fade } from "@/lib/fade";
 import { returnPath } from "@/lib/return_path";
 import { supabase } from "@/lib/supabase";
@@ -132,7 +132,7 @@ export default function SignInPage() {
             Sign in instead
           </button>
         )}
-        {mode !== "create" && (
+        {ACCOUNTS && mode !== "create" && (
           <button className="link" onClick={() => change("create")}>
             Create an account
           </button>
@@ -143,6 +143,11 @@ export default function SignInPage() {
           </button>
         )}
       </div>
+      {!ACCOUNTS && (
+        <p className="mt-8 border-t border-line pt-5 text-sm leading-relaxed text-muted">
+          New accounts are not open yet. Card search and deck checking work without one.
+        </p>
+      )}
     </div>
   );
 }
