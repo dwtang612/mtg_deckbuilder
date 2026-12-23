@@ -154,7 +154,8 @@ that retired design; nothing in it reflects the current system.
   - [ ] Phase 9: open registration
   - [ ] Phase 10: friends
   - [ ] Phase 11: trades
-- [ ] Later: AI deck advice back on the website (`NEXT_PUBLIC_DECK_ADVICE=on`)
+- [ ] After those, Phase 12: AI deck upgrades as a paid service, and the advice back on the website
+  (`NEXT_PUBLIC_DECK_ADVICE=on`); see "Paid AI upgrades" below
 - [ ] Later, Phase 7: hosted MCP server at `/mcp`, so players connect our card data and validator to
   their own Claude app with one URL; see "Hosted MCP server" below. Public tools need only a
   deployed backend; the collection tools need Phase 4
@@ -169,7 +170,7 @@ that retired design; nothing in it reflects the current system.
   `X-Provider-Key` header. The backend uses it for that one request and discards it.
   Strangers can only spend their own money. Everything that is not AI (search, validation,
   browsing) needs no key at all.
-- **We pay for no AI.** There is no key of ours anywhere: Gemini embeddings were removed and
+- **We pay for no AI** (until Phase 12). There is no key of ours anywhere: Gemini embeddings were removed and
   card search is Postgres full-text search. Our only running costs are hosting and the DB.
   Backend CORS allows the site's origin.
 - **Backend on Google Cloud Run (decided 2026-12-18).** Over Fly.io (about $3 a month,
@@ -214,6 +215,10 @@ history cannot be filled in later, so each day without it is missing from every 
 - 9a: an email service (custom SMTP) in Supabase, so strangers can confirm and reset. By hand.
 - 9b: database backups, with one practice restore.
 - 9c: the account deletion test on the real project, and a limit on sign-up abuse.
+- 9d: our own copies of the pictures (**proposed**), so pages do not depend on Scryfall's servers.
+  Mana symbols served with the site; card pictures in Cloudflare R2, new ones copied by the daily
+  sync, Scryfall's as the fallback. About 10 GB at the one size we show (40 sampled, 100 KB each),
+  which is R2's free allowance. First confirm Scryfall's rules allow it; the art stays Wizards'.
 - Done when: someone outside the team registers, imports a collection and deletes the account.
 
 **Phase 10: friends.**
@@ -236,6 +241,32 @@ history cannot be filled in later, so each day without it is missing from every 
   cost, and what a deleted account leaves in the other player's history.
 - Done when: tests show no copy is ever lost, doubled or traded twice, even with two trades
   finishing at once.
+
+### Paid AI upgrades (Phase 12, planned 2026-12-23)
+
+Dennis's direction: collections, friends and trades stay free, and the AI deck building is what
+people pay for. Built after trades, because the player's collection is what makes the advice better
+than a chatbot's.
+
+- 12a, permission and costs, before any code: ask Anthropic whether the monthly API credits of
+  Dennis's Claude plan may run a paid service (their credit terms say credits are for the account
+  holder's use; if not, ordinary API billing); ask Wizards and Scryfall about charging; check
+  Vercel's plan for commercial use; measure what real runs cost (a guess: $0.30 to $0.60 for
+  upgrades, under $0.10 for a review).
+- 12b, better advice: upgrades from cards the player owns first, then ones friends could trade.
+- 12c, our own key: on the server only (Secret Manager), in its own Anthropic workspace with a
+  monthly spend limit and auto-reload off, so the worst case is a pause, not a bill. A limit per
+  player. This replaces "We pay for no AI" and the no-server-key rule of the launch checklist, for
+  signed-in players with credits only. A player's own key stays free to use and is never mixed
+  with ours.
+- 12d, credits: sold in packs, not as unlimited use (**proposed**), with one free review. A payment
+  company takes the cards; we never see card numbers. A run that fails costs no credit. Terms of
+  service, refunds and sales tax are settled first.
+- Done when: tests show nobody can run the AI on our key without a credit, no credit is spent twice
+  or lost, and the spend limit stops everything.
+
+Other income, only once people use the site: links to buy a card that pay us a share, donations, or
+a sponsor banner we host ourselves. Seeing cards, pictures and prices is never behind a payment.
 
 Every phase keeps the rules below: the user ID from the token only, and the privacy note updated
 in the same change as anything new we keep or show to others.

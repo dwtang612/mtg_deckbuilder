@@ -24,7 +24,7 @@ Free to use. Card search and deck checking need no account.
 | 9 | Open registration, with database backups |
 | 10 | Friends: see each other's collections |
 | 11 | Trades: offer, compare both sides' prices, and update both collections after meeting |
-| Later | AI deck advice on the player's own API key (built, currently switched off on the site) |
+| 12 | AI deck upgrades that start from the cards you own (the advice itself is built, currently switched off on the site) |
 
 The full plan and its reasoning are in [docs/architecture.md](docs/architecture.md).
 
