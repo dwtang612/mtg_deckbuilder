@@ -246,6 +246,14 @@ def list_collection(
         " LIMIT %(limit)s OFFSET %(offset)s",
         params,
     ).fetchall()
+    return {
+        "items": [_shape(r) for r in rows],
+        "totals": collection_totals(conn, user_id),
+    }
+
+
+def collection_totals(conn: psycopg.Connection, user_id: UUID) -> dict[str, Any]:
+    """What the whole collection holds, cost and is worth at today's prices."""
     totals = conn.execute(
         """
         SELECT count(*) AS entries, coalesce(sum(quantity), 0) AS copies,
@@ -267,19 +275,16 @@ def list_collection(
         (user_id,),
     ).fetchone()
     return {
-        "items": [_shape(r) for r in rows],
-        "totals": {
-            "entries": totals["entries"],
-            "copies": totals["copies"],
-            "cards": totals["cards"],
-            "value_usd": float(totals["value_usd"]),
-            "unpriced_entries": totals["unpriced_entries"],
-            "paid_usd": float(totals["paid_usd"]),
-            "paid_copies": totals["paid_copies"],
-            # Only copies with both a known cost and a price today can be compared.
-            "gain_usd": _money(totals["gain_usd"]),
-            "gain_copies": totals["gain_copies"],
-        },
+        "entries": totals["entries"],
+        "copies": totals["copies"],
+        "cards": totals["cards"],
+        "value_usd": float(totals["value_usd"]),
+        "unpriced_entries": totals["unpriced_entries"],
+        "paid_usd": float(totals["paid_usd"]),
+        "paid_copies": totals["paid_copies"],
+        # Only copies with both a known cost and a price today can be compared.
+        "gain_usd": _money(totals["gain_usd"]),
+        "gain_copies": totals["gain_copies"],
     }
 
 

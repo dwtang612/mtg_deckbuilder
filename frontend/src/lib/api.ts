@@ -1,3 +1,4 @@
+import type { Period } from "./chart";
 import { API_URL } from "./config";
 import { supabase } from "./supabase";
 
@@ -85,6 +86,77 @@ export interface Totals {
 export interface CollectionPage {
   items: Entry[];
   totals: Totals;
+}
+
+/** One recorded day. A day that was not recorded is absent. */
+export interface DayValue {
+  day: string;
+  value_usd: number;
+  paid_usd: number;
+  copies: number;
+}
+
+export interface Share {
+  /** Several parts added together by lib/chart.ts. */
+  rest?: true;
+  name: string;
+  code: string | null;
+  copies: number;
+  value_usd: number;
+}
+
+export interface Holding {
+  scryfall_id: string;
+  name: string;
+  code: string;
+  finish: Finish;
+  condition: string;
+  language: string;
+  copies: number;
+  price_usd: number;
+  value_usd: number;
+  paid_each_usd: number | null;
+  gain_usd: number | null;
+}
+
+export interface DashboardData {
+  totals: Totals;
+  history: DayValue[];
+  /** About copies with a price today; null when there are none. */
+  stats: {
+    average_usd: number | null;
+    median_usd: number | null;
+    top_share: number | null;
+    gain_percent: number | null;
+  };
+  breakdown: Record<
+    "set" | "color" | "rarity" | "type" | "finish" | "condition" | "price" | "year",
+    Share[]
+  >;
+  /** Item k is the share of the value held by the dearest k in every 50 copies. */
+  concentration: number[];
+  top_cards: Holding[];
+  best_buys: Holding[];
+  worst_buys: Holding[];
+}
+
+export interface Mover {
+  scryfall_id: string;
+  name: string;
+  code: string;
+  finish: Finish;
+  copies: number;
+  since: string;
+  before_usd: number;
+  price_usd: number;
+  change_usd: number;
+}
+
+export interface Movers {
+  days: number;
+  first_day: string | null;
+  gainers: Mover[];
+  losers: Mover[];
 }
 
 interface RowReport {
@@ -239,6 +311,14 @@ export async function getCollection(
   });
   if (options.q) params.set("q", options.q);
   return (await send(`/api/inventory?${params}`, { signal })).json();
+}
+
+export async function getDashboard(signal: AbortSignal): Promise<DashboardData> {
+  return (await send("/api/inventory/dashboard", { signal })).json();
+}
+
+export async function getMovers(days: Period, signal: AbortSignal): Promise<Movers> {
+  return (await send(`/api/inventory/movers?days=${days}`, { signal })).json();
 }
 
 export async function searchCards(

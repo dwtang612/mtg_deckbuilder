@@ -5,6 +5,7 @@ import { Header } from "@/components/header";
 import { SessionProvider } from "@/components/session";
 import { VisitCounter } from "@/components/visit_counter";
 import { ANALYTICS, REPORT_URL } from "@/lib/config";
+import { SAVED_SIGN_IN_SCRIPT } from "@/lib/saved_sign_in";
 import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -35,18 +36,19 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    // The script below may have set the theme before React starts.
+    // The scripts below may have changed this element before React starts.
     <html lang="en" className={`${body.variable} ${heading.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: SAVED_SIGN_IN_SCRIPT }} />
       </head>
       <body className="flex min-h-dvh flex-col antialiased">
         <SessionProvider>
           <Header />
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12">{children}</main>
+          <main className="page_width flex-1 px-4 py-8 sm:px-6 sm:py-12">{children}</main>
         </SessionProvider>
         <footer className="border-t border-line">
-          <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 px-4 py-6 text-xs leading-relaxed text-muted sm:flex-row sm:justify-between sm:gap-10 sm:px-6">
+          <div className="page_width flex flex-col items-start gap-4 px-4 py-6 text-xs leading-relaxed text-muted sm:flex-row sm:justify-between sm:gap-10 sm:px-6">
             <div className="space-y-2">
               <p>
                 Card data and images from Scryfall. Deckwright is unofficial Fan Content permitted under

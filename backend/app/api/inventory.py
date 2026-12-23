@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -19,6 +19,7 @@ from app.api.account import CurrentUser
 from app.api.limits import free_rate_limit, require_https
 from app.core import collection_csv
 from app.db import get_pool
+from app.services import dashboard as dash
 from app.services import inventory as inv
 from app.services.collection_import import Mode, import_collection
 
@@ -156,6 +157,20 @@ def price(user: CurrentUser, body: PriceRequest) -> dict[str, Any]:
         return {"scryfall_id": str(key.scryfall_id), "quantity": copies}
 
     return _run(go)
+
+
+@router.get("/dashboard")
+def dashboard(user: CurrentUser) -> dict[str, Any]:
+    """Everything about your collection's value at once: every recorded day (one that was not is
+    absent, never guessed), today's totals and averages, the value divided eight ways, how
+    concentrated it is, the most valuable cards, and the best and worst buys."""
+    return _run(lambda c: dash.dashboard(c, user.id))
+
+
+@router.get("/movers")
+def movers(user: CurrentUser, days: Literal["7", "30", "90", "365"] = "7") -> dict[str, Any]:
+    """Your cards whose price rose and fell the most over about a week, a month or a year."""
+    return _run(lambda c: dash.movers(c, user.id, int(days)))
 
 
 @router.get("/cards/{oracle_id}")

@@ -31,7 +31,7 @@ export function Header() {
   );
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-bench">
-      <nav aria-label="Main" className="mx-auto flex h-15 max-w-6xl items-center px-3 sm:h-18 sm:gap-4 sm:px-6">
+      <nav aria-label="Main" className="page_width flex h-15 items-center px-3 sm:h-18 sm:gap-4 sm:px-6">
         <Link href="/" className="flex items-center gap-1.5 font-sign text-lg font-semibold tracking-tight sm:gap-2 sm:text-[1.375rem]">
           <Wheel className="size-7 shrink-0 text-brass min-[390px]:size-5 sm:size-7" />
           {/* The narrowest phones have room for the wheel only; the name is still read aloud. */}

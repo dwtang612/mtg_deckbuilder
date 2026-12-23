@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { CardFan } from "@/components/card_fan";
+import { Dashboard } from "@/components/dashboard";
 import { useSession } from "@/components/session";
 import { Wheel } from "@/components/wheel";
 import { ACCOUNTS } from "@/lib/config";
@@ -9,7 +10,7 @@ import { ACCOUNTS } from "@/lib/config";
 const FEATURES = [
   {
     title: "Collection",
-    text: "Record printings, finishes, conditions and what you paid. See your total value and gain at a glance.",
+    text: "Record printings, finishes, conditions and what you paid. Follow what it is worth, day by day.",
   },
   {
     title: "Card search",
@@ -21,16 +22,31 @@ const FEATURES = [
   },
 ];
 
-// Said to be coming until each one is live: docs/architecture.md, Phases 8, 10 and 11.
+// Said to be coming until each one is live: docs/architecture.md, Phases 10 and 11.
 const COMING = [
-  { title: "Value over time", text: "a dashboard of what your collection is worth, day by day." },
   { title: "Friends", text: "see what your friends own, and show them yours." },
   { title: "Trades", text: "offer a trade, compare both sides' prices, and settle it in person." },
 ];
 
+/** Signed in, the main page is the player's dashboard; for everyone else it is the welcome. */
 export default function Home() {
   const session = useSession();
-  const signedIn = session.status === "signed_in";
+  // Keyed by player, so nothing of one account is ever left on screen for the next.
+  if (session.status === "signed_in") return <Dashboard key={session.userId} />;
+  if (session.status !== "loading") return <Welcome />;
+  // The built page holds the welcome, so visitors see it at once. A browser with a saved
+  // sign-in hides it (lib/saved_sign_in.ts) instead of flashing it before the dashboard.
+  return (
+    <>
+      <div className="visitors_only">
+        <Welcome />
+      </div>
+      <p className="players_only text-muted">Opening your dashboard...</p>
+    </>
+  );
+}
+
+function Welcome() {
   return (
     <>
       {/* The shadow carries the color to both edges of the window, and the clip keeps it from
@@ -58,13 +74,10 @@ export default function Home() {
           </p>
           <div className="mt-9 flex flex-col gap-3.5 sm:flex-row">
             {/* While new accounts are closed, searching is what a visitor can do. */}
-            {signedIn || ACCOUNTS ? (
+            {ACCOUNTS ? (
               <>
-                <Link
-                  href={signedIn ? "/collection/" : "/sign_in/"}
-                  className="button button_primary min-h-11 px-6 text-base"
-                >
-                  {signedIn ? "Open your collection" : "Sign in to start"}
+                <Link href="/sign_in/" className="button button_primary min-h-11 px-6 text-base">
+                  Sign in to start
                 </Link>
                 <Link href="/cards/" className="button min-h-11 px-6 text-base">
                   Search cards
