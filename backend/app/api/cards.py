@@ -6,8 +6,9 @@ printing of the matching cards, with the same filters, so reprints show as separ
 Speed (2026-12-20): filters, sorts and counts run on the slim `browse_cards` and
 `browse_printings` views (db/schema.sql), a few MB that stay in the database's memory, with
 indexes for the default sort and trigram indexes for "contains" searches. Only the rows on
-the page are then read from `cards` and `printings`, by primary key. Answers are kept for an
-hour in memory: card data changes once a day.
+the page are then read from `cards` and `printings`, by primary key. A search that is also a
+set code (one index lookup tells) finds that set's cards as well as matching names. Answers
+are kept for an hour in memory: card data changes once a day.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.limits import free_rate_limit
+from app.core.set_code import read_set_code
 from app.db import get_pool
 from app.services.search import escape_like
 
@@ -94,7 +96,9 @@ FORMATS = {
 }  # fmt: skip
 RARITIES = ("common", "uncommon", "rare", "mythic", "special")
 
-Q = Annotated[str | None, Query(max_length=100, description="name contains")]
+Q = Annotated[
+    str | None, Query(max_length=100, description="name contains, or set code: MUL, MUL 33")
+]
 TEXT = Annotated[str | None, Query(max_length=100, description="oracle text contains")]
 FMT = Annotated[str | None, Query(alias="format")]
 IDENTITY = Annotated[
@@ -146,6 +150,9 @@ class ListingCache:
 listing_cache = ListingCache()
 
 
+_NAME = r"c.name ILIKE %(q)s ESCAPE '\'"
+
+
 def _filters(
     q: str | None,
     text: str | None,
@@ -165,7 +172,7 @@ def _filters(
     params: dict[str, Any] = {}
     if q:
         # a card's full name holds every face name ("Fire // Ice"), checked on the data
-        where.append(r"c.name ILIKE %(q)s ESCAPE '\'")
+        where.append(_NAME)
         params["q"] = f"%{escape_like(q)}%"
     if text:
         where.append(r"c.oracle_text ILIKE %(text)s ESCAPE '\'")
@@ -201,6 +208,43 @@ def _filters(
     return where, params
 
 
+def _with_set(
+    conn: psycopg.Connection, q: str | None, where: list[str], params: dict[str, Any], own: str
+) -> list[str]:
+    """The filters, with the name filter widened when `q` is a real set code. Any other search
+    keeps the plain name filter, which the trigram index answers. `own` says which rows are in
+    the set, given its `%(in_set)s` ids: fixed text, as everywhere here."""
+    read = read_set_code(q or "")
+    if read is None:
+        return where
+    code, numbers = read
+    if not conn.execute("SELECT 1 FROM printings WHERE set_code = %s LIMIT 1", (code,)).fetchone():
+        return where
+    found = conn.execute(
+        """
+        SELECT oracle_id, scryfall_id FROM browse_printings
+        WHERE set_code = %(code)s
+          AND (%(numbers)s::text[] IS NULL OR lower(collector_number) = ANY(%(numbers)s::text[]))
+        """,
+        {"code": code, "numbers": numbers},
+    ).fetchall()
+    column = "oracle_id" if own == _CARD_IN_SET else "scryfall_id"
+    params["in_set"] = list({r[column] for r in found})
+    return [f"({_NAME} OR {own})" if w == _NAME else w for w in where]
+
+
+# Which rows are in the searched set.
+_CARD_IN_SET = "c.oracle_id = ANY(%(in_set)s::uuid[])"
+_PRINTING_IN_SET = "p.scryfall_id = ANY(%(in_set)s::uuid[])"
+
+
+def _order(sorts: dict[str, str], sort: str, params: dict[str, Any], own: str) -> str:
+    """In the default order a searched set's own cards come first: "mul" means the set MUL
+    before Solemn Simulacrum. An order the player chose is kept exactly."""
+    first = f"({own}) DESC, " if sort == "popular" and "in_set" in params else ""
+    return first + sorts[sort]
+
+
 @router.get("")
 def list_cards(
     q: Q = None,
@@ -224,11 +268,13 @@ def list_cards(
     if (hit := listing_cache.get(key)) is not None:
         return hit
 
-    frm = "FROM browse_cards c " + (("WHERE " + " AND ".join(where)) if where else "")
     params |= {"limit": limit, "offset": offset}
-    # frm and the sort are built only from fixed fragments; values are bound parameters
-    ids_sql = f"SELECT c.oracle_id {frm} ORDER BY {SORTS[sort]} LIMIT %(limit)s OFFSET %(offset)s"
     with get_pool().connection() as conn:
+        where = _with_set(conn, q, where, params, _CARD_IN_SET)
+        frm = "FROM browse_cards c " + (("WHERE " + " AND ".join(where)) if where else "")
+        # frm and the sort are built only from fixed fragments; values are bound parameters
+        order = _order(SORTS, sort, params, _CARD_IN_SET)
+        ids_sql = f"SELECT c.oracle_id {frm} ORDER BY {order} LIMIT %(limit)s OFFSET %(offset)s"
         ids = [r["oracle_id"] for r in conn.execute(ids_sql, params).fetchall()]
         by_id = cards_by_id(conn, ids)
         total = _total(conn, f"SELECT count(*) AS total {frm}", params, offset, len(ids), limit)
@@ -264,14 +310,16 @@ def list_printings(
         return hit
 
     frm = "FROM browse_printings p JOIN browse_cards c USING (oracle_id) "
-    matching = ("WHERE " + " AND ".join(where)) if where else ""
     set_names = _SET_NAMES if sort in ("set_asc", "set_desc") else ""
     params |= {"limit": limit, "offset": offset}
-    ids_sql = (
-        f"SELECT p.scryfall_id {frm} {set_names} {matching} ORDER BY {PRINTING_SORTS[sort]} "
-        "LIMIT %(limit)s OFFSET %(offset)s"
-    )
     with get_pool().connection() as conn:
+        where = _with_set(conn, q, where, params, _PRINTING_IN_SET)
+        matching = ("WHERE " + " AND ".join(where)) if where else ""
+        order = _order(PRINTING_SORTS, sort, params, _PRINTING_IN_SET)
+        ids_sql = (
+            f"SELECT p.scryfall_id {frm} {set_names} {matching} ORDER BY {order} "
+            "LIMIT %(limit)s OFFSET %(offset)s"
+        )
         ids = [r["scryfall_id"] for r in conn.execute(ids_sql, params).fetchall()]
         rows = conn.execute(
             """

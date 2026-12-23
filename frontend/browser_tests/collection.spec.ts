@@ -73,6 +73,9 @@ test("the collection can be searched and exported", async ({ page, site }) => {
   await page.getByLabel("Search your collection by card name").fill("bolt");
   await expect(page.getByRole("button", { name: /^Test Ring/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Test Bolt/ })).toBeVisible();
+  await page.getByLabel("card name or set code").fill("new 12");
+  await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Test Bolt/ })).toHaveCount(0);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export" }).click();
   expect((await download).suggestedFilename()).toBe("mtg_collection_2026_01_02.csv");

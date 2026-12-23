@@ -27,6 +27,15 @@ test("a visitor searches, filters, reloads and clears", async ({ page, site }) =
   await expect(page).toHaveURL("/cards/");
 });
 
+test("a set code finds that set's cards", async ({ page }) => {
+  await page.goto("/cards/?view=printings");
+  await page.getByLabel("Card name or set code").fill("old 7");
+  await expect(page.locator(status)).toHaveText("1 printing");
+  await expect(page.getByRole("row").nth(1)).toContainText("OLD 7");
+  await page.getByRole("button", { name: "Cards", exact: true }).click();
+  await expect(page.locator(status)).toHaveText("1 card");
+});
+
 test("every printing is listed with its set code, and opens on that printing", async ({ page }) => {
   await page.goto("/cards/");
   await page.getByRole("button", { name: "Every printing" }).click();

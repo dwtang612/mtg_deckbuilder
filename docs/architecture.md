@@ -320,14 +320,14 @@ Request flow for `/deck/suggest`:
 | `POST /deck/validate` | none | free | parse, resolve, validate; returns cards (each with its `card`, the same fields as `/api/cards`), issues, parse errors, stats |
 | `POST /deck/analyze` | `X-Provider-Key` | ai | the above, then a Claude audit (simple tier), cached |
 | `POST /deck/suggest` | `X-Provider-Key` | ai | audit (cached or fresh), then the upgrade agent (deckbuilding tier), then validator re-checks; each add carries its `card` |
-| `GET /api/cards` | none | free | dev card browser listing (replaced in Phase 5); `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; each card carries `legalities` (every format's status) |
+| `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; each card carries `legalities` (every format's status) |
 | `GET /api/cards/{oracle_id}/legality` | none | free | the card's status in every format, and its recorded changes newest first (at most 200) |
 | `GET /api/legality/changes?format=&days=30&limit=100` | none | free | recent bans, unbans, restrictions and rotations across all cards (days 1 to 366, limit up to 500) |
 | `GET /api/cards/printings` | none | free | dev card browser list view: every paper printing of the matching cards (same filters; price, `max_price` and `rarity` are the printing's own), with set, number and rarity. Sorts by any column, both ways: the card sorts plus `type_`, `rarity_`, `set_` (name) and `code_` with `asc` or `desc` |
 | `GET /api/printings?set=C21&number=263` | none | free | one printing by its code (set case-insensitive); 404 if none |
 | `GET /api/cards/{oracle_id}/printings` | none | free | every paper printing of a card, newest first; 404 for an unknown card |
 | `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID and email; 401 without a valid token, 503 if sign-in is not configured |
-| `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), by card name or by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
+| `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `POST /api/inventory/add` | sign-in | free | add copies: `{scryfall_id}` or `{set, number}`, plus `finish`, `condition`, `language`, `quantity` (1 to 1,000) and `paid_each` (USD per copy, optional); returns the entry's new count |
 | `POST /api/inventory/remove` | sign-in | free | same body; removing more than you own is 409, reaching 0 deletes the entry |
 | `POST /api/inventory/price` | sign-in | free | set what every copy of one entry cost: the same body with `paid_each` (required; `null` forgets it) and no `quantity`; 404 if you do not own it |
@@ -346,6 +346,10 @@ anything that reads the full `cards` (~95 MB) or `printings` (~65 MB) table wait
   count runs separately (skipped when a short page already gives the total).
 - Indexes on the views: the default sort and A to Z read only the rows shown; trigram
   indexes (`pg_trgm`) answer "contains" searches on name, rules text and type.
+- A search that is also a set code (2026-12-23, `core/set_code.py`) finds names containing it and
+  that set's cards. One index lookup first asks whether such a set exists, so any other search
+  keeps the fast name filter. About 50 codes are also words in names ("war", "ice"): both show, the set's own
+  cards first in the default order.
 - Answers are kept in memory for an hour (`listing_cache`, 256 entries, per instance):
   card data changes once a day.
 - Responses over 1 KB are gzipped (`GZipMiddleware`); no response carries a secret, so
@@ -1085,6 +1089,7 @@ Test suites (`backend/tests/`):
 | `test_cors.py` | only the configured website origins may call the API from a browser | nothing |
 | `test_config.py` | Claude model tiers: defaults and per-tier env overrides | nothing |
 | `test_audit.py` | audit stats, deck hash, card-name cleaning, cache LRU and expiry | nothing |
+| `test_set_code.py` | reading a search as a set code, with or without a number | nothing |
 | `test_limits.py` | rate-limit windows, buckets, memory sweep | nothing |
 | `test_suggestion_check.py` | every rule for suggested adds and cuts, budget, validator re-check loop | nothing |
 | `test_suggest_api.py` | `/deck/suggest` end to end: real searches with server filters, loop cap and forced final round, bad tool calls, audit reuse, failures, sentinel key | test DB |

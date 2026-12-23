@@ -161,10 +161,11 @@ function Collection() {
         <>
           <div className="mt-10 flex flex-wrap items-end gap-3 border-t border-line pt-8">
             <label className="w-full text-sm sm:max-w-xs">
-              Search your collection by card name
+              Search your collection by card name or set code
               <input
                 type="search"
                 className="field mt-1.5"
+                placeholder="Sol Ring, MUL or MUL 33"
                 maxLength={100}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -178,7 +179,7 @@ function Collection() {
             />
           </div>
           {items.length === 0 ? (
-            <p className="mt-8 text-muted">You do not own a card with that name.</p>
+            <p className="mt-8 text-muted">You own no card with that name or set code.</p>
           ) : view === "wall" ? (
             <Wall items={items} onOpen={setOpen} />
           ) : (
