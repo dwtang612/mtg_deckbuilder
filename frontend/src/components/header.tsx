@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { fade } from "@/lib/fade";
+import { switchTheme } from "@/lib/theme";
 import { useSession } from "./session";
 
 export function Header() {
@@ -17,15 +19,15 @@ export function Header() {
         e.preventDefault();
         window.location.assign(e.currentTarget.href);
       }}
-      className="rounded px-1.5 py-2 text-sm sm:px-2 text-muted transition-colors hover:text-ink aria-[current=page]:text-ink"
+      className="rounded px-1 py-2.5 text-[0.8125rem] font-medium text-muted transition-colors duration-350 hover:text-ink sm:px-2 sm:text-[0.9375rem] aria-[current=page]:text-ink"
     >
       {label}
     </Link>
   );
   return (
-    <header className="border-b border-line">
-      <nav aria-label="Main" className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-3 sm:gap-4 sm:px-6">
-        <Link href="/" className="font-sign text-xl font-semibold tracking-tight">
+    <header className="sticky top-0 z-20 border-b border-line bg-bench">
+      <nav aria-label="Main" className="mx-auto flex h-15 max-w-6xl items-center px-3 sm:h-18 sm:gap-4 sm:px-6">
+        <Link href="/" className="font-sign text-lg font-semibold tracking-tight sm:text-[1.375rem]">
           Deck<span className="text-brass">wright</span>
         </Link>
         <div className="ml-auto flex items-center sm:gap-2">
@@ -34,6 +36,17 @@ export function Header() {
           {session.status === "signed_in" && item("/collection/", "Collection")}
           {session.status === "signed_in" && item("/account/", "Account")}
           {session.status === "signed_out" && item("/sign_in/", "Sign in")}
+          <button
+            aria-label="Switch between light and dark"
+            title="Switch between light and dark"
+            onClick={() => fade(switchTheme)}
+            className="-mr-1.5 flex h-10 w-7 items-center justify-center rounded text-muted transition-colors duration-350 hover:text-ink sm:-mr-3 sm:w-10"
+          >
+            <svg aria-hidden viewBox="0 0 16 16" className="size-4">
+              <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor" />
+            </svg>
+          </button>
         </div>
       </nav>
     </header>

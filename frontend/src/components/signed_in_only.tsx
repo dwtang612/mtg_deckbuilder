@@ -14,7 +14,7 @@ export function SignedInOnly({ children }: { children: (session: SignedIn) => Re
   if (session.status === "loading") return <p className="text-muted">Checking your sign-in...</p>;
   return (
     <div className="max-w-md">
-      <h1 className="text-3xl font-semibold">Sign in first</h1>
+      <h1 className="title">Sign in first</h1>
       <p className="mt-3 text-muted">
         {session.status === "unavailable"
           ? "Sign-in is not set up on this copy of the site."

@@ -6,6 +6,7 @@ import { Notice } from "@/components/notice";
 import { useSession } from "@/components/session";
 import { authMessage, MIN_PASSWORD } from "@/lib/auth_message";
 import { siteUrl } from "@/lib/config";
+import { fade } from "@/lib/fade";
 import { supabase } from "@/lib/supabase";
 
 type Mode = "sign_in" | "create" | "forgot";
@@ -29,9 +30,11 @@ export default function SignInPage() {
   }, [session.status, router]);
 
   function change(next: Mode) {
-    setMode(next);
-    setPassword("");
-    setNotice(null);
+    fade(() => {
+      setMode(next);
+      setPassword("");
+      setNotice(null);
+    });
   }
 
   async function submit(event: FormEvent) {
@@ -77,7 +80,7 @@ export default function SignInPage() {
 
   return (
     <div className="mx-auto max-w-sm">
-      <h1 className="text-3xl font-semibold">{COPY[mode].title}</h1>
+      <h1 className="title">{COPY[mode].title}</h1>
       <form onSubmit={submit} className="mt-8 space-y-5">
         <label className="block space-y-1.5 text-sm">
           <span>Email</span>

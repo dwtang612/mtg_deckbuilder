@@ -47,7 +47,9 @@ export function DeckResult({ report, children }: { report: DeckReport; children?
                           flags.has(c.name) ? (
                             <span className="text-loss">{flags.get(c.name)}</span>
                           ) : (
-                            <Symbols text={c.card.mana_cost ?? ""} />
+                            <span className="whitespace-normal">
+                              <Symbols text={c.card.mana_cost ?? ""} />
+                            </span>
                           )
                         }
                         price={usd(c.card.price_usd)}
@@ -101,9 +103,12 @@ function Verdict({ report }: { report: DeckReport }) {
   return (
     <section
       aria-label="Verdict"
-      className={`rounded-md border p-4 sm:p-5 ${report.valid ? "border-line bg-panel" : "border-loss"}`}
+      className="border-b border-line pb-6"
     >
-      <p role="status" className="font-sign text-xl font-semibold">
+      <p
+        role="status"
+        className={`font-sign text-2xl font-semibold ${report.valid ? "" : "text-loss"}`}
+      >
         {report.valid ? `Ready to play in ${format}` : `${plural(total, "thing")} to fix for ${format}`}
       </p>
       {total > 0 && (

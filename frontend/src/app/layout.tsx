@@ -1,8 +1,9 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import { Hanken_Grotesk, Zilla_Slab } from "next/font/google";
 import type { ReactNode } from "react";
 import { Header } from "@/components/header";
 import { SessionProvider } from "@/components/session";
+import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 // Downloaded when the site is built and served with it: visitors never contact Google.
@@ -13,11 +14,14 @@ export const metadata: Metadata = {
   title: { default: "Deckwright", template: "%s | Deckwright" },
   description: "Keep track of your Magic: The Gathering collection and what it is worth.",
 };
-export const viewport: Viewport = { themeColor: "#131517" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${body.variable} ${heading.variable}`}>
+    // The script below may have set the theme before React starts.
+    <html lang="en" className={`${body.variable} ${heading.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="flex min-h-dvh flex-col antialiased">
         <SessionProvider>
           <Header />

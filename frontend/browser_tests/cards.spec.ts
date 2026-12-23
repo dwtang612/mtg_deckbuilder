@@ -73,6 +73,12 @@ test("a visitor sees rules, symbols and legality, but cannot add", async ({ page
   await expect(dialog.getByRole("button", { name: "Add to collection" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  const card = page.getByRole("button", { name: /^Test Ring/ });
+  await expect(card).toBeFocused(); // back where the visitor was
+  await card.click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(5, 5); // the backdrop
+  await expect(dialog).toHaveCount(0);
 });
 
 test("copies of other printings are not mistaken for the one shown", async ({ page, site }) => {

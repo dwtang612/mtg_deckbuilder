@@ -77,8 +77,13 @@ export function CardDialog({
   const images = printing?.images.some(Boolean) ? printing.images : card.images;
 
   return (
-    <Dialog title={card.name} onClose={onClose}>
-      <div className="mt-5 grid gap-6 sm:grid-cols-[13rem_1fr]">
+    <Dialog
+      wide
+      title={card.name}
+      beside={card.mana_cost && <Symbols text={card.mana_cost} />}
+      onClose={onClose}
+    >
+      <div className="mt-6 grid gap-8 sm:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] sm:gap-10">
         <div className="flex justify-center gap-3 self-start sm:block sm:space-y-3">
           {images.filter(Boolean).map((src, side) => (
             <img
@@ -87,17 +92,12 @@ export function CardDialog({
               alt={side === 0 ? card.name : `${card.name}, other side`}
               width={488}
               height={680}
-              className="w-44 min-w-0 shrink rounded-[4.5%] sm:w-full"
+              className={`min-w-0 shrink rounded-[4.5%] sm:w-full ${images.length > 1 ? "w-44" : "w-64"}`}
             />
           ))}
         </div>
         <div className="min-w-0 space-y-6 text-sm">
           <div>
-            {card.mana_cost && (
-              <p className="mb-2 text-lg">
-                <Symbols text={card.mana_cost} />
-              </p>
-            )}
             <p className="text-muted">{card.type_line}</p>
             {card.oracle_text && (
               <p className="mt-2 leading-relaxed whitespace-pre-line">

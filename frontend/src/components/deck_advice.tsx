@@ -80,8 +80,8 @@ export function DeckAdvice({
   }
 
   return (
-    <section aria-label="Advice from Claude" className="rounded-md border border-line p-4 sm:p-6">
-      <h2 className="text-xl font-semibold">Advice from Claude</h2>
+    <section aria-label="Advice from Claude" className="border-y border-line py-8">
+      <h2 className="text-2xl font-semibold">Advice from Claude</h2>
       {!key ? (
         <KeyForm />
       ) : (
@@ -382,7 +382,7 @@ function Change({
   price?: string;
 }) {
   return (
-    <li className="flex gap-3 text-sm">
+    <li className="flex gap-4 text-sm">
       {image && (
         <img
           src={image}
@@ -390,7 +390,7 @@ function Change({
           loading="lazy"
           width={488}
           height={680}
-          className="w-20 shrink-0 self-start rounded-[4.5%]"
+          className="w-28 shrink-0 self-start rounded-[4.5%]"
         />
       )}
       <div className="min-w-0">

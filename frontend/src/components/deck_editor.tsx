@@ -84,7 +84,7 @@ export function DeckEditor({ id, saved }: { id: string; saved: SavedDeck | undef
       <Link href="/decks/" className="link text-sm">
         All decks
       </Link>
-      <h1 className="mt-2 text-3xl font-semibold break-words">
+      <h1 className="mt-2 title break-words">
         {title}
       </h1>
       <div className="mt-6 grid gap-10 lg:grid-cols-[18rem_minmax(0,1fr)]">
@@ -143,7 +143,7 @@ export function DeckEditor({ id, saved }: { id: string; saved: SavedDeck | undef
             </button>
           )}
         </form>
-        <div ref={result} className="min-h-screen min-w-0 scroll-mt-4 space-y-6 lg:min-h-0">
+        <div ref={result} className="min-h-screen min-w-0 space-y-8 lg:min-h-0">
           {error && <Notice tone="error">{error}</Notice>}
           {changed && !checking && (
             <Notice tone="info">The list has changed since this check. Check it again.</Notice>

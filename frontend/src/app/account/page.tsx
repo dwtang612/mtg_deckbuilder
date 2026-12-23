@@ -25,7 +25,7 @@ function Account({ email }: { email: string }) {
   return (
     <div className="max-w-md space-y-12">
       <section>
-        <h1 className="text-3xl font-semibold">Account</h1>
+        <h1 className="title">Account</h1>
         <p className="mt-3 text-muted">
           Signed in as <span className="break-all text-ink">{email}</span>
         </p>

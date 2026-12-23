@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ApiError, importCollection, type ImportMode, type ImportReport } from "@/lib/api";
 import { count, plural } from "@/lib/format";
+import { fade } from "@/lib/fade";
 import { Dialog } from "./dialog";
 import { Notice } from "./notice";
 
@@ -70,7 +71,7 @@ export function ImportDialog({
               accept=".csv,text/csv"
               disabled={busy}
               onChange={(e) => choose(e.target.files?.[0])}
-              className="block w-full text-sm text-muted file:mr-4 file:min-h-10 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-line file:bg-raised file:px-4 file:text-sm file:font-medium file:text-ink"
+              className="block w-full text-sm text-muted file:mr-4 file:min-h-10 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-line file:bg-transparent file:px-4 file:text-sm file:font-medium file:text-ink"
             />
           </label>
           {hasCollection && (
@@ -108,7 +109,7 @@ export function ImportDialog({
       {report && (
         <div className="mt-6 flex flex-wrap gap-3">
           {done ? (
-            <button className="button button_primary" onClick={onClose}>
+            <button className="button button_primary" onClick={() => fade(onClose)}>
               See your collection
             </button>
           ) : (
@@ -136,7 +137,7 @@ function Report({ report, done }: { report: ImportReport; done: boolean }) {
   ];
   return (
     <>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-md border border-line p-4 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-line py-5 sm:grid-cols-4">
         {lines.map(([label, n]) => (
           <div key={label}>
             <dt className="text-sm text-muted">{label}</dt>

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /** The grid a wall of cards sits in. */
 export const WALL =
-  "mt-6 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]";
+  "mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]";
 
 /** One card on a wall: the art, with its name, one detail and a price under it. */
 export function CardTile({
@@ -30,20 +30,21 @@ export function CardTile({
             src={image}
             alt=""
             loading="lazy"
-            className="h-full w-full object-cover transition-[filter] group-hover:brightness-110"
+            className="h-full w-full object-cover"
           />
         ) : (
           <span className="flex h-full items-center justify-center p-4 text-center text-sm">
             {name}
           </span>
         )}
+        {/* Over the art: the name above it and the artist's credit below stay in view. */}
         {badge && (
-          <span className="absolute right-2 bottom-2 rounded bg-bench px-2 py-0.5 text-sm font-medium tabular-nums">
+          <span className="absolute top-[14%] right-[8%] rounded bg-bench px-2 py-0.5 text-sm font-medium tabular-nums">
             {badge}
           </span>
         )}
       </span>
-      <span className="mt-2 block truncate text-sm">{name}</span>
+      <span className="mt-2.5 block truncate text-sm font-medium transition-colors duration-350 group-hover:text-brass">{name}</span>
       <span className="flex justify-between gap-2 text-sm text-muted tabular-nums">
         <span className="truncate">{detail}</span>
         <span className="shrink-0">{price}</span>

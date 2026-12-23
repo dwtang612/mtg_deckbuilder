@@ -12,6 +12,7 @@ import {
   plural,
   usd,
 } from "@/lib/format";
+import { fade } from "@/lib/fade";
 import { Dialog } from "./dialog";
 import { Notice } from "./notice";
 
@@ -35,7 +36,7 @@ export function EntryDialog({
     setError(null);
     try {
       await action();
-      if (closeAfter) onClose();
+      if (closeAfter) fade(onClose);
       await onChanged();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "That did not work. Try again.");
@@ -67,15 +68,15 @@ export function EntryDialog({
   const unchanged = unpriced === 0 && price === entry.paid_each_usd?.toFixed(2);
 
   return (
-    <Dialog title={entry.name} onClose={onClose}>
-      <div className="mt-5 grid gap-6 sm:grid-cols-[13rem_1fr]">
+    <Dialog wide title={entry.name} onClose={onClose}>
+      <div className="mt-6 grid gap-8 sm:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] sm:gap-10">
         {entry.image_normal && (
           <img
             src={entry.image_normal}
             alt=""
             width={488}
             height={680}
-            className="mx-auto w-44 self-start rounded-[4.5%] sm:w-full"
+            className="mx-auto w-64 self-start rounded-[4.5%] sm:w-full"
           />
         )}
         <div className="min-w-0 space-y-6">

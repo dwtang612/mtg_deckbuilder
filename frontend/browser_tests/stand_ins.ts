@@ -224,7 +224,7 @@ export class StandIns {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin === SITE || url.protocol === "data:") return route.fallback();
-    if (["https://cards.scryfall.io", "https://svgs.scryfall.io"].includes(url.origin))
+    if (url.origin === "https://cards.scryfall.io")
       return route.fulfill({
         contentType: "image/svg+xml",
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"/>',

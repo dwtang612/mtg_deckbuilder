@@ -115,7 +115,7 @@ function Collection() {
     <>
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div>
-          <h1 className="text-3xl font-semibold">Collection</h1>
+          <h1 className="title">Collection</h1>
           {page && !empty && <Summary totals={page.totals} />}
         </div>
         {page && !empty && (
@@ -159,16 +159,17 @@ function Collection() {
 
       {page && !empty && (
         <>
-          <div className="mt-10 flex flex-wrap items-center gap-3">
-            <input
-              type="search"
-              aria-label="Search your collection by card name"
-              placeholder="Card name"
-              className="field max-w-xs flex-1"
-              maxLength={100}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+          <div className="mt-10 flex flex-wrap items-end gap-3 border-t border-line pt-8">
+            <label className="w-full text-sm sm:max-w-xs">
+              Search your collection by card name
+              <input
+                type="search"
+                className="field mt-1.5"
+                maxLength={100}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
             <Choice
               label="View"
               options={{ wall: "Wall", table: "Table" }}
@@ -223,8 +224,8 @@ function Collection() {
 
 function Summary({ totals }: { totals: Totals }) {
   return (
-    <div className="mt-3">
-      <p className="text-5xl font-medium tracking-tight tabular-nums sm:text-6xl">
+    <div className="mt-6">
+      <p className="text-5xl font-medium tracking-tight tabular-nums sm:text-7xl">
         {usd(totals.value_usd)}
       </p>
       {totals.gain_usd !== null && (
@@ -293,7 +294,7 @@ function Table({
   );
   const cell = "px-3 py-1.5 whitespace-nowrap tabular-nums";
   return (
-    <div className="mt-6 overflow-x-auto rounded-md border border-line">
+    <div className="mt-6 overflow-x-auto border-y border-line">
       <table className="w-full text-sm">
         <thead className="border-b border-line text-left text-muted">
           <tr>

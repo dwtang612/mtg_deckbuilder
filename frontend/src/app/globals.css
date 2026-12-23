@@ -1,27 +1,51 @@
 @import "tailwindcss";
 
-/* A calm, dark workshop: quiet slate surfaces, one brass accent, and card art as the only
-   loud thing on the page. Green and red are kept for gains and losses. */
+/* A calm, editorial workshop: paper by day, charcoal by night, one brass accent, and card art
+   as the only loud thing on the page. Green and red are kept for gains, losses and trouble.
+   tests/theme.test.ts checks that every text color can be read on every surface. */
 @theme {
   --color-*: initial;
-  --color-bench: #131517;
-  --color-panel: #1a1d20;
-  --color-raised: #24282c;
-  --color-line: #32373c;
-  --color-ink: #ebe8e1;
-  --color-muted: #a2a6a5;
-  --color-brass: #d9a857;
-  --color-brass-bright: #e9bf78;
-  --color-gain: #82c492;
-  --color-loss: #ea8f7d;
+  --color-bench: #f6f4ef;
+  --color-panel: #edeae2;
+  --color-raised: #e4e0d5;
+  --color-line: #d4cfc3;
+  --color-ink: #171614;
+  --color-muted: #5f5b54;
+  --color-brass: #875428;
+  --color-brass-bright: #74461f;
+  --color-gain: #256b3c;
+  --color-loss: #ab372d;
   --font-sans: var(--font-body), system-ui, sans-serif;
   --font-sign: var(--font-heading), Georgia, serif;
+  --animate-fade: fade 400ms ease both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
 }
 
 @layer base {
-  html {
+  [data-theme="dark"] {
+    --color-bench: #131517;
+    --color-panel: #1a1d20;
+    --color-raised: #24282c;
+    --color-line: #32373c;
+    --color-ink: #ebe8e1;
+    --color-muted: #a2a6a5;
+    --color-brass: #d9a857;
+    --color-brass-bright: #e9bf78;
+    --color-gain: #82c492;
+    --color-loss: #ea8f7d;
     color-scheme: dark;
+  }
+  html {
     background: var(--color-bench);
+    scroll-padding-top: 5.5rem; /* the header stays in view: never scroll something under it */
+  }
+  html:not([data-theme]) {
+    color-scheme: light;
   }
   body {
     font-family: var(--font-sans);
@@ -40,20 +64,27 @@
     outline: 2px solid var(--color-brass-bright);
     outline-offset: 2px;
   }
+  dialog[open],
   dialog::backdrop {
-    background: rgb(8 9 10 / 0.72);
+    animation: fade 400ms ease both;
+  }
+  dialog::backdrop {
+    background: rgb(8 9 10 / 0.6);
   }
 }
 
 @layer components {
+  .title {
+    @apply text-4xl font-semibold tracking-tight;
+  }
   .button {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-line bg-raised px-4 text-sm font-medium transition-colors hover:border-muted disabled:opacity-50;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-line bg-transparent px-4 text-sm font-semibold transition-colors duration-350 hover:border-muted disabled:opacity-50;
   }
   .button_primary {
     @apply border-brass bg-brass text-bench hover:border-brass-bright hover:bg-brass-bright;
   }
   .button_danger {
-    @apply border-loss bg-transparent text-loss hover:border-loss hover:bg-loss hover:text-bench;
+    @apply border-loss text-loss hover:border-loss hover:bg-loss hover:text-bench;
   }
   .field {
     @apply min-h-10 w-full rounded-md border border-line bg-bench px-3 text-base placeholder:text-muted sm:text-sm;
@@ -61,10 +92,55 @@
   .link {
     @apply text-brass underline-offset-4 hover:underline;
   }
+
+  /* A mana badge. A symbol of two halves, such as white or blue, is one badge in two parts. */
+  .mana {
+    @apply mx-px inline-flex h-5 overflow-hidden rounded-full align-[-0.12em] text-[0.6875rem] leading-none font-bold tabular-nums;
+  }
+  .mana > * {
+    @apply flex min-w-5 items-center justify-center border border-line bg-panel px-1 text-ink first:rounded-l-full last:rounded-r-full;
+  }
+  .mana > [data-mana="W"] {
+    background: #f4efe0;
+    color: #2b271f;
+    border-color: #cfc7b2;
+  }
+  .mana > [data-mana="U"] {
+    background: #245a8a;
+    color: #fff;
+    border-color: #1d4a72;
+  }
+  .mana > [data-mana="B"] {
+    background: #232024;
+    color: #e6e3df;
+    border-color: #49454b;
+  }
+  .mana > [data-mana="R"] {
+    background: #a63d2f;
+    color: #fff;
+    border-color: #8a3125;
+  }
+  .mana > [data-mana="G"] {
+    background: #2c6642;
+    color: #fff;
+    border-color: #225134;
+  }
+}
+
+/* The cross-fade of lib/fade.ts. Clicks reach the new page while it is still fading in. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 400ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
     transition: none !important;
     animation: none !important;
   }
