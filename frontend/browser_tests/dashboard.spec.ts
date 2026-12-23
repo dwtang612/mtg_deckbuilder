@@ -127,7 +127,8 @@ test("everything is on one page: movers, buys, top cards and every division", as
   await page.getByRole("button", { name: "1Y" }).click(); // one choice moves chart and movers together
   await expect(page.getByRole("region", { name: "Price changes, 1Y" })).toContainText("We save the prices");
   await page.getByRole("link", { name: "Test Tower" }).click();
-  await expect(page).toHaveURL("/cards/?q=Test%20Tower");
+  await expect(page).toHaveURL(/\/cards\/\?q=Test/);
+  await expect(page.getByLabel("Card name or set code")).toHaveValue("Test Tower");
 });
 
 test.describe("on a phone", () => {
