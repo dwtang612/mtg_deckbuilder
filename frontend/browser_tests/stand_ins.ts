@@ -166,6 +166,8 @@ export class StandIns {
   aiFailure: { status: number; detail: string } | null = null;
   apiIsDown = false;
   accountDeleted = false;
+  emailCode: string | null = null; // the one unused code in an email link
+  linksUsed: string[] = [];
   private signedIn = false;
 
   /** Copies of one version, as if added before the test began. */
@@ -297,10 +299,22 @@ export class StandIns {
       this.signedIn = false;
       return reply(204);
     }
+    if (path === "POST /auth/v1/verify") {
+      const { token_hash: token, type } = request.postDataJSON();
+      this.linksUsed.push(type);
+      if (token !== this.emailCode)
+        return reply(403, { error_code: "otp_expired", msg: "raw provider text" });
+      this.emailCode = null; // works once
+      return this.startSession(PLAYER.email, reply);
+    }
     if (path !== "POST /auth/v1/token" || url.searchParams.get("grant_type") !== "password") return null;
     const { email, password } = request.postDataJSON();
     if (email !== PLAYER.email || password !== PLAYER.password)
       return reply(400, { error_code: "invalid_credentials", msg: "raw provider text" });
+    return this.startSession(email, reply);
+  }
+
+  private startSession(email: string, reply: Reply): Promise<void> {
     this.signedIn = true;
     const now = NOW.getTime() / 1000;
     const claims = { sub: "20000000-0000-4000-8000-000000000001", email, iat: now, exp: now + 3600 };

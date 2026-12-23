@@ -10,6 +10,7 @@ test.describe("on a phone", () => {
     for (const [path, last] of [
       ["/", "Coming soon"], ["/cards/?view=printings", "OLD 7"], ["/decks/", "Start a deck"],
       ["/sign_in/", "Forgot your password?"], ["/collection/", "Sign in first"],
+      ["/confirm/", "This link does not work"],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("main").getByText(last).first()).toBeVisible();

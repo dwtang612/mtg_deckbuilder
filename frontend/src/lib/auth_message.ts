@@ -5,6 +5,7 @@ const MESSAGES: Record<string, string> = {
   email_not_confirmed: "Confirm your email first: open the link we sent you, then sign in.",
   user_already_exists: "That email already has an account. Sign in instead.",
   email_exists: "That email already has an account. Sign in instead.",
+  otp_expired: "That link has expired or was already used. Ask for a new one.",
   weak_password: "That password is too easy to guess. Use a longer or less common one.",
   same_password: "That is already your password. Choose a different one.",
   email_address_invalid: "That email address does not look right.",

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { SITE } from "./addresses";
 import { expect, PLAYER, signedOut, signIn, signOut, test } from "./stand_ins";
 
 const expectNothingSaved = (page: Page) =>
@@ -17,6 +18,7 @@ test("creating an account says what is kept", async ({ page }) => {
   await page.goto("/sign_in/");
   await page.getByRole("button", { name: "Create an account" }).click();
   await expect(page.getByRole("main")).toContainText("We keep your email address and the collection");
+  await expect(page.getByRole("main")).toContainText("Resend delivers our emails");
 });
 
 test("signing out leaves nothing behind", async ({ page, site }) => {
@@ -85,4 +87,42 @@ test("a slow sign-out leaves a player who has moved on where they are", async ({
   await page.getByRole("button", { name: "Check deck" }).click();
   await expect(page.getByText("Ready to play in Commander")).toBeVisible();
   await expect(page).toHaveURL(/^[^?]*\/decks\//);
+});
+
+const CODE = "pkce_made_up_code_for_browser_tests";
+
+test("a reset link works in another browser, and only once the button is pressed", async ({ page, site }) => {
+  site.emailCode = CODE;
+  await page.goto(`/confirm/#token_hash=${CODE}&type=recovery`);
+  const button = page.getByRole("button", { name: "Continue" });
+  await expect(button).toBeVisible();
+  await expect.poll(() => site.visits).toEqual([`${SITE}/confirm/`]); // counted without the code
+  expect(site.linksUsed).toEqual([]); // a mail scanner that opens it uses nothing up
+  await button.click();
+  await expect(page).toHaveURL("/account/");
+  await expect(page.getByRole("heading", { name: "Set a new password" })).toBeVisible();
+  expect(site.linksUsed).toEqual(["recovery"]);
+});
+
+test("confirming an email signs the player in", async ({ page, site }) => {
+  site.emailCode = CODE;
+  await page.goto(`/confirm/#token_hash=${CODE}&type=email`);
+  await page.getByRole("button", { name: "Confirm my email" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
+});
+
+test.describe("a link that cannot be used", () => {
+  test.use({ allowErrors: true }); // the browser logs a refused request as an error
+
+  test("is explained, with a way on", async ({ page }) => {
+    await page.goto("/confirm/");
+    await expect(page.getByRole("heading", { name: "This link does not work" })).toBeVisible();
+    await page.goto(`/confirm/#token_hash=${CODE}&type=email`);
+    await page.getByRole("button", { name: "Confirm my email" }).click();
+    await expect(page.getByText("That link has expired or was already used.")).toBeVisible();
+    await expect(page.getByText("raw provider text")).toHaveCount(0);
+    await page.getByRole("main").getByRole("link", { name: "Go to sign in" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  });
 });

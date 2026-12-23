@@ -217,7 +217,9 @@ history cannot be filled in later, so each day without it is missing from every 
 (2026-12-23): the lock is Supabase's "Allow new users to sign up" setting, off. The site hides
 the new account form unless built with `NEXT_PUBLIC_ACCOUNTS=on`, as the browser tests are. Signing
 in to an account that exists works for anyone (Dennis, 2026-12-23). Opening means both.
-- 9a: an email service (custom SMTP) in Supabase, so strangers can confirm and reset. By hand.
+- 9a: an email service (custom SMTP) in Supabase, so strangers can confirm and reset. Resend
+  (Dennis, 2026-12-23): free up to 3,000 emails a month and 100 a day, sent from
+  `auth.mtgdeckwright.com`. The page its links open is built; the service is set up by hand.
 - 9b: database backups, with one practice restore.
 - 9c: the account deletion test on the real project, and a limit on sign-up abuse.
 - 9d: our own copies of the pictures (**proposed**), so pages do not depend on Scryfall's servers.
@@ -368,11 +370,11 @@ like passwords.
   sessions cascade); proof in `test_privileges.py` and `test_account_api.py` against a
   stand-in auth schema. Left: run it once against the real Supabase project at deployment.*
 - [ ] **Sign-up email**: Supabase's built-in email reaches only the project's own team, 2 an
-  hour, and is not for production (checked 2026-12-22). Connect an email service (custom SMTP)
+  hour, and is not for production (checked 2026-12-22). Connect Resend (Phase 9a)
   before anyone else can create an account or reset a password.
 - [ ] **Backups** enabled on the hosted DB.
 - [x] **Privacy note**: the create-account form says what is kept: email and collection with
-  its daily value, the password with Supabase, and the hosts' request logs, which include IP addresses.
+  its daily value, the password with Supabase, Resend's delivery logs, and the hosts' request logs, which include IP addresses.
 
 ## AI architecture
 
@@ -1039,7 +1041,11 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   `npm run dev` has no policy; test the built site.
 - **CORS.** The API answers browsers only from the exact origins in `ALLOWED_ORIGINS` (unset:
   none; `scripts/dev_server.sh` allows `http://localhost:3000`). No cookies.
-- Email links use PKCE, so they must be opened in the browser that asked for them.
+- **Email links** (2026-12-23) open `/confirm/` (`src/app/confirm/`), in any browser. The code follows
+  a `#`, so it reaches no server log, and is used only when the player presses the button: mail
+  scanners that open every link would otherwise use it up. The emails are `docs/email_templates/`,
+  pasted by hand into Supabase (Authentication, Emails); a unit test checks that their links are ones
+  the page reads. Click tracking must stay off in Resend, since it rewrites links.
 - Names use underscores; Next.js fixes `page.tsx`, `layout.tsx`, `not-found.tsx` and its configs.
 
 ### Publishing the site (Vercel)
