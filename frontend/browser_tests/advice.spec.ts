@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { ANTHROPIC_KEY, expect, signIn, test } from "./stand_ins";
+import { ANTHROPIC_KEY, expect, signIn, signOut, test } from "./stand_ins";
 
 const stored = (page: Page) => page.evaluate(() => JSON.stringify({ ...localStorage }));
 
@@ -99,9 +99,7 @@ test.describe("when Claude refuses", () => {
     expect(site.aiRequests).toHaveLength(1); // never retried on the player's money
     expect(site.unexpected).toEqual([]);
 
-    await page.getByRole("link", { name: "Account" }).click();
-    await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByRole("navigation").getByRole("link", { name: "Sign in" })).toBeVisible();
+    await signOut(page);
     expect(await stored(page)).not.toContain(ANTHROPIC_KEY);
   });
 });

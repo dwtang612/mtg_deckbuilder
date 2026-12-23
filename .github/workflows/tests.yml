@@ -2,6 +2,10 @@
 # unit_tests (no database), db_tests (throwaway Postgres 17), frontend, browser_tests,
 # terraform. A branch ruleset makes them required, and deploy_api.yml reuses this file as the gate before
 # every deploy. Needs no secrets, so pull requests from forks run it safely.
+#
+# Every tool is named by its exact version, so the same code gives the same answer on any day; raise
+# them by hand, together, in a pull request of their own. The test browser's
+# version comes with Playwright's, in frontend/package.json.
 name: tests
 
 on:
@@ -18,7 +22,7 @@ concurrency:
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -26,6 +30,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
       - name: Install
         run: uv sync --project backend --frozen
@@ -38,7 +43,7 @@ jobs:
 
   unit_tests:
     # Parser, validator, mapping, auth, limits, audit: everything that needs no database.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -46,6 +51,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
       - name: Install
         run: uv sync --project backend --frozen
@@ -55,11 +61,11 @@ jobs:
 
   db_tests:
     # API routes, SQL, ingestion, privileges: everything that needs the test database.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
         env:
           POSTGRES_USER: mtg
           POSTGRES_PASSWORD: mtg
@@ -79,6 +85,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
       - name: Install
         run: uv sync --project backend --frozen
@@ -88,7 +95,7 @@ jobs:
 
   frontend:
     # The website: types, lint, unit tests, and a full build with its security policy.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     defaults:
       run:
@@ -99,7 +106,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: 26
+          node-version: 26.15.0
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install
@@ -113,8 +120,8 @@ jobs:
 
   browser_tests:
     # The finished website in a real browser: search, sign-in, collection, import, phone size.
-    # The API and Supabase are stand-ins, and Chrome comes with GitHub's machine.
-    runs-on: ubuntu-latest
+    # The API and Supabase are stand-ins.
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     defaults:
       run:
@@ -125,16 +132,18 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: 26
+          node-version: 26.15.0
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install
         run: npm ci
+      - name: Get the test browser
+        run: npm run browser -- --no-progress
       - name: Browser tests (builds the site first)
         run: npm run test:browser
 
   terraform:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     defaults:
       run:
@@ -144,8 +153,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Init (no backend, no credentials)
-        run: docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17 init -backend=false -input=false
+        run: docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f init -backend=false -input=false
       - name: Format
-        run: docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17 fmt -check
+        run: docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f fmt -check
       - name: Validate
-        run: docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17 validate
+        run: docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f validate

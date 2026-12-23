@@ -1,4 +1,4 @@
-import { expect, signIn, test } from "./stand_ins";
+import { expect, signIn, signOut, test } from "./stand_ins";
 
 const LIST = "Commander\n1 Day Side // Night Side\n\nDeck\n1 Test Ring\n3 Test Bolt";
 
@@ -58,8 +58,7 @@ test("a deck outlives signing out, and goes only when deleted", async ({ page })
   await page.getByRole("button", { name: "Check deck" }).click();
   await expect(page.getByText("Ready to play in Commander")).toBeVisible();
   await page.getByLabel("Decklist").fill("2 Test Ring");
-  await page.getByRole("link", { name: "Account" }).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByRole("link", { name: "Decks" }).click();
   await page.getByRole("button", { name: "Test Ring, Commander, Not checked" }).click();
   await page.getByRole("button", { name: "Delete deck" }).click();

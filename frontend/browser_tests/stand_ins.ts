@@ -20,6 +20,13 @@ import type {
 import { API, AUTH, SITE } from "./addresses";
 
 export const ANTHROPIC_KEY = "sk-ant-made-up-key-for-browser-tests";
+/** When every test takes place, whatever the day it is run. */
+export const NOW = new Date("2026-12-23T12:00:00Z");
+
+/** `npm run test:browser:slow`: a processor six times slower, and answers that arrive late and out
+ *  of step. A test that only passes on a quick machine fails here first. */
+const SLOW = process.env.SLOW_MACHINE === "1";
+
 export const PLAYER = { email: "player@example.test", password: "made up password" };
 
 const image = (name: string) => `https://cards.scryfall.io/normal/front/${name}.jpg`;
@@ -295,7 +302,7 @@ export class StandIns {
     if (email !== PLAYER.email || password !== PLAYER.password)
       return reply(400, { error_code: "invalid_credentials", msg: "raw provider text" });
     this.signedIn = true;
-    const now = Math.floor(Date.now() / 1000);
+    const now = NOW.getTime() / 1000;
     const claims = { sub: "20000000-0000-4000-8000-000000000001", email, iat: now, exp: now + 3600 };
     return reply(200, {
       access_token: `${base64({ alg: "ES256", typ: "JWT" })}.${base64(claims)}.${base64({})}`,
@@ -481,6 +488,26 @@ export async function signIn(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
 }
 
+export async function signOut(page: Page): Promise<void> {
+  await page.getByRole("link", { name: "Account" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signedOut(page);
+}
+
+/** Signed out, and arrived on the home page. */
+export async function signedOut(page: Page): Promise<void> {
+  await expect(page).toHaveURL("/");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link", { name: "Sign in" })).toBeVisible();
+}
+
+/** Nothing sticks out sideways, once the lettering that decides the widths has loaded. */
+export async function expectFits(page: Page, what?: string): Promise<void> {
+  await page.evaluate(async () => void (await document.fonts.ready));
+  const spill = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  await expect.poll(spill, what).toBeLessThanOrEqual(0);
+}
+
 /** Every test gets fresh stand-ins, and fails on any browser error, security policy
  *  violation, or request nobody planned for, whatever else it checks. */
 export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
@@ -502,7 +529,19 @@ export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
       page.on("response", (r) => {
         if (r.url().startsWith(SITE) && r.status() >= 400) errors.push(`${r.url()} ${r.status()}`);
       });
-      await page.route("**/*", (route) => site.answer(route));
+      await page.clock.install({ time: NOW });
+      let answered = 0;
+      if (SLOW) {
+        const chrome = await page.context().newCDPSession(page);
+        await chrome.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+      }
+      await page.route("**/*", async (route) => {
+        if (SLOW && !route.request().url().startsWith(SITE)) {
+          await new Promise((done) => setTimeout(done, (++answered * 137) % 350));
+          if (page.isClosed()) return;
+        }
+        await site.answer(route);
+      });
       await run(site);
       if (allowErrors) return;
       expect(errors, "errors in the browser").toEqual([]);

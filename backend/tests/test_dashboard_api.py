@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -11,7 +11,13 @@ from app.ingest.value_history import record_history
 from app.services.dashboard import PARTS, concentration
 from tests.test_inventory_api import C21, CMM, add, client, collection, other, supa  # noqa: F401
 
-TODAY = datetime.now(UTC).date()
+TODAY = date(2026, 12, 23)
+
+
+@pytest.fixture(autouse=True)
+def _on_one_day(monkeypatch):
+    """The API's day and the test's are the same, even in a run that passes midnight."""
+    monkeypatch.setattr("app.services.dashboard._today", lambda: TODAY)
 
 
 def ago(days: int):

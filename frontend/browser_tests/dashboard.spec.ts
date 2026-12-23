@@ -1,5 +1,5 @@
 import type { DayValue, Holding, Mover } from "@/lib/api";
-import { expect, PLAYER, signIn, test } from "./stand_ins";
+import { expect, expectFits, PLAYER, signIn, signOut, test } from "./stand_ins";
 
 const date = (daysAgo: number) => new Date(Date.UTC(2026, 11, 23 - daysAgo)).toISOString().slice(0, 10);
 const day = (daysAgo: number, value_usd: number, paid_usd = 1000): DayValue => ({
@@ -9,7 +9,6 @@ const mover = (name: string, before_usd: number, price_usd: number, change: Part
   scryfall_id: name, name, code: "NEW 12", finish: "nonfoil", copies: 1, since: "2026-12-14",
   before_usd, price_usd, change_usd: price_usd - before_usd, ...change,
 });
-const spill = "document.documentElement.scrollWidth - innerWidth";
 
 test("signing in turns the main page into the dashboard; signing out turns it back", async ({ page, site }) => {
   site.own(0, 0, { quantity: 3, paid_each: "1.00" });
@@ -26,9 +25,7 @@ test("signing in turns the main page into the dashboard; signing out turns it ba
   await expect(page.getByRole("main")).toContainText("+$1.50");
   await expect(page.getByRole("heading", { level: 1, name: "Deckwright" })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Account" }).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await page.goto("/");
+  await signOut(page);
   await expect(page.getByRole("heading", { level: 1, name: "Deckwright" })).toBeVisible();
 });
 
@@ -57,10 +54,10 @@ test("the first days say what is still to come, instead of an empty chart", asyn
   await expect(main).toContainText("We save the prices of your cards once a week");
   await expect(main).toContainText("Enter what you paid for your cards");
   site.history = [day(0, 12.5)];
-  site.movers["7"] = { days: 7, first_day: new Date().toISOString().slice(0, 10), gainers: [], losers: [] };
+  site.movers["7"] = { days: 7, first_day: "2026-12-23", gainers: [], losers: [] };
   await page.reload();
   await expect(main).toContainText("Recording began on Dec 23, 2026, at $12.50.");
-  await expect(main).toContainText("so this comparison starts on");
+  await expect(main).toContainText("so this comparison starts on Dec 30, 2026.");
   await expect(main).toContainText("Needs two recorded days");
   await expect(main.getByRole("slider", { name: /^Value by day/ })).toHaveCount(0);
 });
@@ -140,9 +137,9 @@ test.describe("on a phone", () => {
     await signIn(page);
     await page.goto("/");
     await expect(page.getByRole("slider", { name: /^Value by day/ })).toBeVisible();
-    expect(await page.evaluate(spill)).toBeLessThanOrEqual(0);
+    await expectFits(page);
     await page.getByText("Show as a table").click();
-    expect(await page.evaluate(spill)).toBeLessThanOrEqual(0);
+    await expectFits(page);
   });
 });
 
