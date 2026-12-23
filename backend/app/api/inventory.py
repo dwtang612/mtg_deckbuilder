@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
+from app.api import cards
 from app.api.account import CurrentUser
 from app.api.limits import free_rate_limit, require_https
 from app.core import collection_csv
@@ -102,15 +103,33 @@ def _key(conn, body: EntryRequest) -> inv.CopyKey:
 def list_collection(
     user: CurrentUser,
     q: Annotated[str | None, Query(max_length=100)] = None,
+    text: cards.TEXT = None,
+    fmt: cards.FMT = None,
+    identity: cards.IDENTITY = None,
+    type_line: cards.TYPE = None,
+    max_cmc: cards.MAX_CMC = None,
+    max_price: cards.MAX_PRICE = None,
+    rarity: cards.RARITY = None,
+    finish: inv.Finish | None = None,
+    condition: inv.Condition | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
     sort: Annotated[str, Query(description=", ".join(inv.SORTS))] = "name_asc",
 ) -> dict[str, Any]:
-    """Your collection, one page at a time in the order you choose, with totals over all of it."""
+    """Your collection, one page at a time in the order you choose, with totals over all of it.
+    The filters are the card listing's, except that rarity and price are those of your copy."""
     if sort not in inv.SORTS:
         raise HTTPException(422, "unknown sort")
+    if rarity and rarity not in cards.RARITIES:
+        raise HTTPException(422, f"Unknown rarity; use one of: {', '.join(cards.RARITIES)}.")
+    where, values = cards.card_filters(
+        None, text, fmt, identity, type_line, max_cmc, None, None, printings=False
+    )
+    filters = inv.Filters(where, values, rarity, finish, condition, max_price)
     return _run(
-        lambda c: inv.list_collection(c, user.id, q=q, limit=limit, offset=offset, sort=sort)
+        lambda c: inv.list_collection(
+            c, user.id, q=q, filters=filters, limit=limit, offset=offset, sort=sort
+        )
     )
 
 

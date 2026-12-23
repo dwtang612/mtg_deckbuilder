@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import auth, db
 from app.core import collection_csv
-from app.ingest.repository import sync_printings, upsert_cards
+from app.ingest.repository import refresh_browse, sync_printings, upsert_cards
 from app.ingest.scryfall_mapping import map_card, map_printing
 from app.main import app
 from app.services import collection_import
@@ -217,6 +217,65 @@ def test_search_and_paging(client):
     page = collection(client, limit=1, offset=1)
     assert [i["code"] for i in page["items"]] == ["C21 263"]
     assert page["totals"]["entries"] == 3  # totals cover everything, not the page
+
+
+@pytest.mark.parametrize(
+    "filters,expected",
+    [
+        ({"type": "artifact"}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil"]),
+        ({"type": "creature"}, ["ISD 51 foil"]),
+        ({"text": "add {c}"}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil"]),
+        ({"text": "100%"}, []),  # a % is only a %
+        ({"identity": "U"}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil", "ISD 51 foil"]),
+        ({"identity": ""}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil"]),
+        ({"format": "commander", "max_cmc": 1, "identity": "R"},
+         ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil"]),
+        ({"rarity": "mythic"}, ["CMM 400 nonfoil"]),  # the copy's own printing, not any printing
+        ({"finish": "foil"}, ["C21 263 foil", "ISD 51 foil"]),
+        ({"condition": "LP"}, ["CMM 400 nonfoil"]),
+        ({"max_price": 1.5}, ["C21 263 nonfoil", "CMM 400 nonfoil"]),  # the foil costs 4
+        ({"finish": "foil", "q": "c21"}, ["C21 263 foil"]),
+        ({"finish": "etched"}, []),
+    ],
+)  # fmt: skip
+def test_filters_describe_the_card_and_the_copy(client, conn, filters, expected):
+    conn.execute("UPDATE printings SET rarity = 'mythic' WHERE set_code = 'cmm'")
+    refresh_browse(conn)
+    add(client, set="c21", number="263", quantity=2)
+    add(client, set="c21", number="263", finish="foil")
+    add(client, set="cmm", number="400", condition="LP")
+    add(client, set="isd", number="51", finish="foil")
+    body = collection(client, **filters)
+    assert sorted(f"{i['code']} {i['finish']}" for i in body["items"]) == expected
+    # what was found is counted over every page; the totals stay those of everything
+    first = collection(client, **filters, limit=1)
+    assert first["found"] == {
+        "entries": len(expected),
+        "copies": sum(i["quantity"] for i in body["items"]),
+        "value_usd": pytest.approx(sum(i["value_usd"] or 0 for i in body["items"])),
+    }
+    assert body["totals"]["copies"] == 5
+
+
+def test_without_filters_everything_is_found(client):
+    add(client, set="c21", number="263", quantity=2)
+    assert collection(client)["found"] == {"entries": 1, "copies": 2, "value_usd": 3.0}
+
+
+def test_filters_never_show_another_players_cards(client, other):
+    add(client, other, set="c21", number="263")
+    refused = collection(client, type="artifact", finish="nonfoil")
+    assert refused["items"] == [] and refused["found"]["entries"] == 0
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"format": "zzz"}, {"identity": "XQ"}, {"rarity": "zzz"}, {"finish": "zzz"},
+     {"condition": "zzz"}, {"max_price": -1}, {"text": "z" * 101}],
+)  # fmt: skip
+def test_unknown_filter_values_are_422_and_not_repeated(client, bad):
+    resp = client.get("/api/inventory", params=bad)
+    assert resp.status_code == 422 and "zzz" not in resp.text
 
 
 def test_every_column_sorts_both_ways_with_empty_cells_last(client):

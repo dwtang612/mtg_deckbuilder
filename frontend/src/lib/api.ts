@@ -85,6 +85,8 @@ export interface Totals {
 
 export interface CollectionPage {
   items: Entry[];
+  /** How much of the collection matches the search and filters. */
+  found: { entries: number; copies: number; value_usd: number };
   totals: Totals;
 }
 
@@ -300,17 +302,9 @@ const entryKey = (e: Entry) => ({
   language: e.language,
 });
 
-export async function getCollection(
-  options: { q: string; sort: string; limit: number; offset: number },
-  signal: AbortSignal,
-): Promise<CollectionPage> {
-  const params = new URLSearchParams({
-    limit: String(options.limit),
-    offset: String(options.offset),
-    sort: options.sort,
-  });
-  if (options.q) params.set("q", options.q);
-  return (await send(`/api/inventory?${params}`, { signal })).json();
+/** `query` is what `collectionQuery` writes. */
+export async function getCollection(query: string, signal: AbortSignal): Promise<CollectionPage> {
+  return (await send(`/api/inventory?${query}`, { signal })).json();
 }
 
 export async function getDashboard(signal: AbortSignal): Promise<DashboardData> {

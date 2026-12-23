@@ -39,7 +39,7 @@ export function parsePrice(text: string): string | null {
   return /^\d{1,7}(\.\d{1,2})?$/.test(value) && Number(value) <= 1_000_000 ? value : null;
 }
 
-const FINISHES = { nonfoil: "Nonfoil", foil: "Foil", etched: "Etched" } as const;
+export const FINISHES = { nonfoil: "Nonfoil", foil: "Foil", etched: "Etched" } as const;
 export const finishName = (finish: keyof typeof FINISHES) => FINISHES[finish];
 
 export const CONDITIONS: Record<string, string> = {

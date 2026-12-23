@@ -220,7 +220,8 @@ in to an account that exists works for anyone (Dennis, 2026-12-23). Opening mean
 - 9a: an email service (custom SMTP) in Supabase, so strangers can confirm and reset. Resend
   (Dennis, 2026-12-23): free up to 3,000 emails a month and 100 a day, sent from
   `auth.mtgdeckwright.com`. The page its links open is built; the service is set up by hand.
-- 9b: database backups, with one practice restore.
+- 9b: database backups, with one practice restore. Built 2026-12-23 (see "Backups"); the setup, the
+  first run and the practice restore from Google are by hand.
 - 9c: the account deletion test on the real project, and a limit on sign-up abuse.
 - 9d: our own copies of the pictures (**proposed**), so pages do not depend on Scryfall's servers.
   Mana symbols served with the site; card pictures in Cloudflare R2, new ones copied by the daily
@@ -372,9 +373,10 @@ like passwords.
 - [ ] **Sign-up email**: Supabase's built-in email reaches only the project's own team, 2 an
   hour, and is not for production (checked 2026-12-22). Connect Resend (Phase 9a)
   before anyone else can create an account or reset a password.
-- [ ] **Backups** enabled on the hosted DB.
+- [ ] **Backups** enabled on the hosted DB. *Built (see "Backups"); left: the one-time setup, and one
+  restore of a stored backup.*
 - [x] **Privacy note**: the create-account form says what is kept: email and collection with
-  its daily value, the password with Supabase, Resend's delivery logs, and the hosts' request logs, which include IP addresses.
+  its daily value, the password with Supabase, Resend's delivery logs, backups kept 30 days, and the hosts' request logs, which include IP addresses.
 
 ## AI architecture
 
@@ -428,7 +430,7 @@ Request flow for `/deck/suggest`:
 | `GET /api/printings?set=C21&number=263` | none | free | one printing by its code (set case-insensitive); 404 if none |
 | `GET /api/cards/{oracle_id}/printings` | none | free | every paper printing of a card, newest first; 404 for an unknown card |
 | `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID and email; 401 without a valid token, 503 if sign-in is not configured |
-| `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
+| `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `max_cmc`, and the copy's own `rarity` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
 | `GET /api/inventory/movers?days=7` | sign-in | free | your five cards up the most and five down the most over about a week, month, three months or a year (`days` 7, 30, 90 or 365), and the first day we have prices for |
 | `POST /api/inventory/add` | sign-in | free | add copies: `{scryfall_id}` or `{set, number}`, plus `finish`, `condition`, `language`, `quantity` (1 to 1,000) and `paid_each` (USD per copy, optional); returns the entry's new count |
@@ -929,6 +931,44 @@ references `printings` with `ON DELETE RESTRICT`.
   within 2 s, else 503 with no detail; for the host's uptime checks (Phase 6 deployment).
   The answer is reused for 5 seconds.
 
+### Backups (Phase 9b)
+
+Supabase's free plan makes none (checked 2026-12-23; its paid plan does, from $25 a month). So
+`.github/workflows/backup_database.yml` makes one a day, free of charge.
+
+- **What is in it** (`services/backup.py`): collections, their value history, the prices and legality
+  changes we recorded, and each player's ID with their email address. Scryfall's data is left out,
+  except the cards and printings those rows point to. Never passwords: after losing Supabase itself,
+  players sign up again.
+- **Where it goes**: a private bucket in our Google project (`infra/backups.tf`), in `us-east1`, where
+  the first 5 GB are free. The files are private and this repository is public, so never a GitHub
+  artifact, and logs show only the number of rows. Google encrypts what it stores; we add no
+  encryption of our own, whose key could be lost.
+- **Kept 30 days**, then deleted by Google; the policy lets nobody delete one sooner. So a deleted
+  account is in backups for up to 30 days, as the sign-up form and account page say. A restore
+  brings back accounts deleted since that backup: delete them again.
+- **Least privilege**: the job logs in as `mtg_backup`, which can read what it needs and change
+  nothing; only it may call `app_private.backup_accounts()` (ID and email). Its Google account can
+  add files to the bucket, and not read, replace or delete any.
+- **Proved daily**: each backup is restored into a throwaway database before it is stored, and
+  Google's checksum must match ours. No collections or no accounts in it fails the job, since a lost
+  permission shows as empty tables. GitHub emails about a failure.
+- **Restoring** (`scripts/restore_backup.py`) goes only into an empty database, all or nothing, so it
+  cannot overwrite live data. If one collection was damaged and the rest is fine, restore into an
+  empty local database and copy that player's rows by hand.
+  1. Download a file: `gcloud storage ls gs://<project-id>-backups`, then `gcloud storage cp`.
+  2. Practise: `restore_backup.py FILE --practice` (a scratch database, dropped afterwards).
+  3. For real: `RESTORE_DATABASE_URL=<owner login> ... restore_backup.py FILE`, then the sync with
+     `--force`, which fills in every other card.
+  4. In a new Supabase project: set the logins again, and `restore_backup.py --match-accounts` gives
+     each returning player, once their email is confirmed, their collection.
+
+**One-time setup (by hand):** apply `db/schema.sql`, give `mtg_backup` its login (as for `mtg_app`
+below), add the secret `BACKUP_DATABASE_URL` (the sync's URL with that login), run `terraform apply`,
+and set the repository variables `GCP_BACKUP_ACCOUNT` and `GCP_BACKUP_BUCKET` from its output.
+
+### Setting up the hosted database
+
 **One-time setup (by hand; needs passwords, so not automated):**
 
 1. Add `SUPABASE_POOLER_HOST` to `.env` (see `.env.example`). Then apply the schema as the
@@ -976,7 +1016,8 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   its set code, sorted by clicking a column's name (in the API, over the whole list, not just
   the page shown). Card data is asked for without the sign-in token, which it does not need.
 - **Filters** are always in view (Dennis, 2026-12-23): beside the results on a wide screen, above
-  them on a narrow one. Card walls show one card to a row on a phone; the rest of the phone layout
+  them on a narrow one. The Cards and Collection pages share them (`components/card_filters.tsx`);
+  the collection adds finish and condition, and says how many copies match and their value. Card walls show one card to a row on a phone; the rest of the phone layout
   is for later.
 - **Addresses.** A deck is `/decks/?deck=<id>`, and `?deck=new` until there is something to save.
   Signing in returns to the page it was asked from (`?next=`, `src/lib/return_path.ts`), which may
@@ -1220,11 +1261,11 @@ errors never echo input; a test drives every tool through an in-process MCP clie
 │   │   ├── api/             # deck routes
 │   │   └── mcp/             # Phase 7: hosted MCP server, mounted at /mcp
 │   └── tests/               # pytest; fixtures are tiny curated JSON, never bulk dumps
-├── scripts/ingest_scryfall.py
+├── scripts/                 # ingest_scryfall.py, backup_database.py, restore_backup.py
 ├── frontend/                # Next.js (TS + Tailwind)
 ├── Dockerfile               # the API image for Cloud Run
 ├── infra/                   # Terraform: Cloud Run, registry, secret, keyless deploys, budget
-└── .github/workflows/       # tests.yml (every PR), deploy_api.yml, sync_scryfall.yml (daily data)
+└── .github/workflows/       # tests.yml (every PR), deploy_api.yml, sync_scryfall.yml and backup_database.yml (daily)
 ```
 
 ## Conventions
@@ -1293,8 +1334,9 @@ Test suites (`backend/tests/`):
 | `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price, rarity and filters, every column's sort both ways, paging, totals), 404s, 422s, rate limit | test DB |
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
+| `test_backup.py` | a backup comes back exactly and holds no passwords; a restore refuses a database with data and damaged files; what `mtg_backup` may do; accounts matched by confirmed email only; both scripts | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
-| `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |
+| `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, every filter, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |
 | `test_collection_csv.py` | the CSV translator: ManaBox mapping, header spellings and delimiters, finish, condition and language words, every row problem with its line, row and encoding limits; export and import keep every finish, condition and language, no cell can run as a formula; prices read safely and exact totals survive an export | nothing |
 | `test_value_history.py` | saved totals equal the collection page's, one row a day, latest totals kept, zeros after emptying, weekly prices, thinning over 70 weeks, reissued printings, account deletion, `mtg_app` permissions, recorded on new, unchanged and failed syncs, a recording failure fails the run | test DB |
 | `test_dashboard_api.py` | recorded days only, every division of the value adds up to it, averages, concentration, top cards and buys, movers by finish and period, no far older price used, isolation between players | test DB |
