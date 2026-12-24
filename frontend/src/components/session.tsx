@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { getUsername, type Username } from "@/lib/api";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { getMe, type Username } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 
 export interface SignedIn {
@@ -13,6 +13,9 @@ export interface SignedIn {
   /** The day it may next be changed; null for now. */
   usernameLockedUntil: string | null;
   onUsername: (saved: Username) => void;
+  /** How many requests await the player's answer. */
+  friendRequests: number;
+  onFriendRequests: (count: number) => void;
 }
 export type Session = { status: "loading" | "signed_out" | "unavailable" } | SignedIn;
 
@@ -28,6 +31,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     status: supabase ? "loading" : "unavailable",
   });
   const [name, setName] = useState<(Username & { userId: string }) | null>(null);
+  const [requests, setRequests] = useState({ userId: "", count: 0 });
   const userId = account.status === "signed_in" ? account.userId : null;
 
   useEffect(() => {
@@ -45,13 +49,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!userId) return;
     const leaving = new AbortController();
-    getUsername(leaving.signal).then(
-      (saved) => setName({ ...saved, userId }),
+    getMe(leaving.signal).then(
+      (me) => {
+        setName({ ...me, userId });
+        setRequests({ userId, count: me.friend_requests });
+      },
       () => {}, // the site works without it; the next page load asks again
     );
     return () => leaving.abort();
   }, [userId]);
 
+  const onFriendRequests = useCallback(
+    (count: number) => userId && setRequests({ userId, count }),
+    [userId],
+  );
   const own = name?.userId === userId ? name : null;
   const session: Session =
     account.status === "signed_in"
@@ -60,6 +71,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           username: own?.username,
           usernameLockedUntil: own?.username_locked_until ?? null,
           onUsername: (saved) => setName({ ...saved, userId: account.userId }),
+          friendRequests: requests.userId === userId ? requests.count : 0,
+          onFriendRequests,
         }
       : account;
   return <SessionContext value={session}>{children}</SessionContext>;

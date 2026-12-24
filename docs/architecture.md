@@ -157,7 +157,9 @@ that retired design; nothing in it reflects the current system.
       tests, 6 website unit tests and 7 browser tests. Awaiting review, and a look with real history
   - [ ] Phase 9: open registration. Open since 2026-12-24; one outside player's full run is left
   - [ ] Phase 10: friends
-    - [x] 10a, usernames, 2026-12-23, before opening registration (see "Usernames"). Awaiting review
+    - [x] 10a, usernames, 2026-12-23, before opening registration (see "Usernames"). Live
+    - [x] 10b, friend requests, 2026-12-24 (see "Friends"). Awaiting review
+  - [ ] Version numbers and update notes on the site (Dennis, 2026-12-24), once 10b is live
   - [ ] Phase 11: trades
 - [ ] After those, Phase 12: AI deck upgrades as a paid service, and the advice back on the website
   (`NEXT_PUBLIC_DECK_ADVICE=on`); see "Paid AI upgrades" below
@@ -235,7 +237,8 @@ form only when built with `NEXT_PUBLIC_ACCOUNTS=on` (set by hand in Vercel, for 
 **Phase 10: friends.**
 - 10a, usernames: unique, chosen by the player, shown instead of the email address, which no
   other player ever sees. Built 2026-12-23, ahead of Phase 9's opening; see "Usernames".
-- 10b, requests: by exact username (no public directory); accept, decline, remove, block.
+- 10b, requests: by exact username (no public directory); accept, decline, remove, block. Built
+  2026-12-24; see "Friends".
 - 10c, a friend's collection: read only, friends only. What they paid, their gains and their
   history are never sent, not merely hidden (**proposed**).
 - Done when: tests prove that strangers, former friends and blocked players get nothing.
@@ -379,7 +382,7 @@ like passwords.
   account was created and confirmed through it, 2026-12-23.*
 - [x] **Backups** enabled on the hosted DB. *Daily (see "Backups"); a stored one was downloaded and
   restored in a practice run, 2026-12-23.*
-- [x] **Privacy note**: the create-account form says what is kept: email, username and collection with
+- [x] **Privacy note**: the create-account form says what is kept: email, username, friends and collection with
   its daily value, the password with Supabase, Resend's delivery logs, backups kept 30 days, and the hosts' request logs, which include IP addresses.
 
 ## AI architecture
@@ -433,8 +436,10 @@ Request flow for `/deck/suggest`:
 | `GET /api/cards/printings` | none | free | every paper printing of the matching cards (same filters; price, `max_price` and `rarity` are the printing's own), with set, number and rarity. Sorts by any column, both ways: the card sorts plus `type_`, `rarity_`, `set_` (name) and `code_` with `asc` or `desc` |
 | `GET /api/printings?set=C21&number=263` | none | free | one printing by its code (set case-insensitive); 404 if none |
 | `GET /api/cards/{oracle_id}/printings` | none | free | every paper printing of a card, newest first; 404 for an unknown card |
-| `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID, own email, username (null until chosen) and the day it may next be changed (null: now); 401 without a valid token, 503 if sign-in is not configured |
+| `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID, own email, username (null until chosen), the day it may next be changed (null: now) and how many friend requests await an answer; 401 without a valid token, 503 if sign-in is not configured |
 | `POST /api/me/username` | sign-in | free | choose your username, or change it, once a year: `{"username": "..."}`, 3 to 20 letters, digits or underscores; 409 if it is not available or too soon |
+| `GET /api/friends` | sign-in | free | your friends, requests received and sent, and players you blocked: usernames and dates only |
+| `POST /api/friends/request`, `/accept`, `/remove`, `/block`, `/unblock` | sign-in | free | `{"username": "..."}`; each answers with your new lists. `request` accepts if they asked first; `remove` also declines, and takes back your own; 404 for a name nobody has |
 | `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `max_cmc`, and the copy's own `rarity` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
 | `GET /api/inventory/movers?days=7` | sign-in | free | your five cards up the most and five down the most over about a week, month, three months or a year (`days` 7, 30, 90 or 365), and the first day we have prices for |
@@ -553,7 +558,7 @@ Scryfall publishes only current status, so earlier bans cannot be backfilled. Go
 card when the card is pruned. `mtg_app` may insert and read it, never edit it.
 
 `sync_runs`: one row per ingestion run (card and printing counts, status, error). `printings`: one row per paper printing (Phase 4, below).
-`collection_values` and `owned_prices`: value history (Phase 8a, below). `players`: usernames (below).
+`collection_values` and `owned_prices`: value history (Phase 8a, below). `players`: usernames; `friendships` and `blocks`: friends (below).
 
 ### Ingestion rules (Phase 1)
 
@@ -688,6 +693,23 @@ Data quirks seen in the live file (relevant to Phase 2):
   a time, under a lock, since the unique index does not cover previous names.
 - `mtg_app` cannot move a name to another player. Deleting the account frees both. In every backup.
 - If the server does not say whether there is a username, the site carries on without asking.
+
+### Friends (Phase 10b, `api/friends.py`, `app/friends/page.tsx`)
+
+- `friendships`: one row per pair, a request until `accepted_at` is set; a unique index over both orders
+  means two players can never hold two. `blocks`: who blocked whom. Both point at `players`, so
+  deleting an account removes them on either side.
+- Asked by exact username only; there is no list of players. Routes name players by username both ways,
+  never by user ID or email. At most 50 unanswered requests per player.
+- **A blocked player is not told.** Their request stays on their own list as if unanswered, and later
+  ones look sent. Blocking ends a friendship; unblocking does not bring it back. A friend who is removed
+  or a request that is declined simply disappears from the other's list.
+- Changes to one pair happen one at a time, under a lock, so asking, accepting and blocking at the
+  same moment always leave one clear state.
+- Anything shown to a friend (10c) must check for an accepted friendship and no block, in either
+  direction, in the same query.
+- `GET /api/me` counts waiting requests, for the mark beside Friends in the header. Nothing is emailed.
+- In every backup. After a move to a new Supabase project, friendships follow each returning player.
 
 ### Dashboard (Phase 8b, `services/dashboard.py`, `components/dashboard.tsx`)
 
@@ -891,10 +913,10 @@ references `printings` with `ON DELETE RESTRICT`.
 **Least privilege and account deletion (4c-2, `db/schema.sql`).**
 
 - The deployed backend logs in as `mtg_app`, never as the database owner. `mtg_app` may
-  read and write our four tables, add to `legality_changes` (never edit it), set usernames,
+  read and write our four tables, add to `legality_changes` (never edit it), set usernames, keep friends and blocks,
   record value history (never delete a player's), make the
   temporary tables the sync uses, read the two browsing views, and nothing else, so on Supabase it cannot read emails or touch accounts in the `auth` schema.
-- Row-level security is on for our eight tables, locally and on Supabase (which this project
+- Row-level security is on for our ten tables, locally and on Supabase (which this project
   set to enable it on every new table; without a policy `mtg_app` would see empty tables).
   `mtg_app` has one allow-all policy, since the backend filters by user in SQL; the owner
   bypasses RLS; Supabase's `anon` and `authenticated` roles have no policy and see nothing.
@@ -962,7 +984,7 @@ references `printings` with `ON DELETE RESTRICT`.
 Supabase's free plan makes none (checked 2026-12-23; its paid plan does, from $25 a month). So
 `.github/workflows/backup_database.yml` makes one a day, free of charge.
 
-- **What is in it** (`services/backup.py`): collections, their value history, usernames, the prices and legality
+- **What is in it** (`services/backup.py`): collections, their value history, usernames, friends, the prices and legality
   changes we recorded, and each player's ID with their email address. Scryfall's data is left out,
   except the cards and printings those rows point to. Never passwords: after losing Supabase itself,
   players sign up again.
@@ -1389,6 +1411,7 @@ Test suites (`backend/tests/`):
 | `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price, rarity and filters, every column's sort both ways, paging, totals), 404s, 422s, rate limit | test DB |
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, usernames (changed once a year, old ones held, unique even when asked at once, refused without echo), no route sends another player's email, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
+| `test_friends_api.py` | asking, accepting, declining, cancelling, removing; a blocked player cannot tell; third players change nothing; the limit on requests; both asking at once; no IDs or addresses in any answer; deleted accounts | test DB |
 | `test_backup.py` | a backup comes back exactly and holds no passwords; a restore refuses a database with data and damaged files; what `mtg_backup` may do; accounts matched by confirmed email only; both scripts | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
 | `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, every filter, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |

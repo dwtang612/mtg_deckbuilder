@@ -32,10 +32,13 @@ test.describe("on a phone", () => {
       await expectFits(page, `deck, ${view}`);
     }
     site.username = "W".repeat(20);
+    const long = { username: "M".repeat(20), since: "2026-12-23" };
+    site.friends = { friends: [long], received: [long], sent: [long], blocked: [long] };
     await signIn(page);
     for (const [path, last] of [
       ["/", "Release years"], ["/cards/", "Test Ring"], ["/decks/", "Test Ring"],
       ["/collection/", "Test Ring"], ["/account/", "Set a new password"],
+      ["/friends/", "Blocked"],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
@@ -143,7 +146,7 @@ test("the logo is in the browser tab, and in the header without crowding it", as
   expect(picture.headers()["content-type"]).toBe("image/svg+xml");
   const nav = page.getByRole("navigation", { name: "Main" });
   const logo = nav.getByRole("link", { name: "Deckwright" });
-  for (const width of [360, 389, 390, 639, 640, 1280]) {
+  for (const width of [360, 389, 390, 479, 480, 639, 640, 1280]) {
     await page.setViewportSize({ width, height: 740 });
     await expectFits(page, `at ${width}`);
     const room = async () => {

@@ -437,8 +437,25 @@ export interface Username {
   username_locked_until: string | null;
 }
 
-export async function getUsername(signal: AbortSignal): Promise<Username> {
+export async function getMe(signal: AbortSignal): Promise<Username & { friend_requests: number }> {
   return (await send("/api/me", { signal })).json();
+}
+
+export interface FriendLists {
+  friends: { username: string; since: string }[];
+  received: FriendLists["friends"];
+  sent: FriendLists["friends"];
+  blocked: FriendLists["friends"];
+}
+/** "remove" also declines a request, and takes back one's own. */
+export type FriendChange = "request" | "accept" | "remove" | "block" | "unblock";
+
+export async function getFriends(signal: AbortSignal): Promise<FriendLists> {
+  return (await send("/api/friends", { signal })).json();
+}
+
+export async function changeFriends(what: FriendChange, username: string): Promise<FriendLists> {
+  return (await post(`/api/friends/${what}`, { username })).json();
 }
 
 /** The first one, or a change. */

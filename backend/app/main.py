@@ -20,7 +20,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from psycopg_pool import PoolTimeout
 
-from app.api import account, cards, deck, inventory, legality, printings
+from app.api import account, cards, deck, friends, inventory, legality, printings
 from app.config import get_settings
 from app.db import close_pool, get_pool, open_pool
 from app.services.llm.client import ClaudeFailure
@@ -59,6 +59,7 @@ app.include_router(printings.router)
 app.include_router(legality.router)
 app.include_router(account.router)
 app.include_router(inventory.router)
+app.include_router(friends.router)
 # Compress JSON over 1 KB (a 60-card page is about 48 KB, a sixth of that gzipped). No
 # response carries a secret (keys and tokens are never echoed), so compression cannot leak one.
 app.add_middleware(GZipMiddleware, minimum_size=1000)

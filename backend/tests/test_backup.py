@@ -12,6 +12,7 @@ import pytest
 from app.config import REPO_ROOT
 from app.ingest.repository import sync_printings, upsert_cards
 from app.ingest.scryfall_mapping import map_card, map_printing
+from app.services import backup
 from app.services.backup import (
     TABLES,
     BackupError,
@@ -62,6 +63,9 @@ def full(auth_users):  # noqa: F811
         "INSERT INTO players VALUES (%s, 'Card_Shark7', '2026-12-23', 'Old_Name', '2026-12-23')",
         (ME,),
     )
+    conn.execute("INSERT INTO players VALUES (%s, 'Someone_Else', '2026-12-23')", (YOU,))
+    conn.execute("INSERT INTO friendships VALUES (%s, %s, '2026-12-23', '2026-12-24')", (YOU, ME))
+    conn.execute("INSERT INTO blocks VALUES (%s, %s, '2026-12-24')", (ME, YOU))
     conn.execute(
         "INSERT INTO owned_prices SELECT scryfall_id, '2026-12-21', 1.25, NULL, 0.1"
         " FROM printings WHERE set_code = 'c21'"
@@ -102,7 +106,8 @@ def test_everything_comes_back_exactly(full, tmp_path):
         rows = write_backup(full, tmp_path / "b.tar.gz", NOW)
     assert rows == {
         "cards": 1, "printings": 1, "inventory_items": 3, "collection_values": 2,
-        "owned_prices": 1, "legality_changes": 1, "players": 1, "accounts": 2,
+        "owned_prices": 1, "legality_changes": 1, "players": 2, "friendships": 1,
+        "blocks": 1, "accounts": 2,
     }  # fmt: skip
     empty(full)
     assert restore_backup(full, tmp_path / "b.tar.gz") == rows
@@ -126,7 +131,8 @@ def test_a_backup_holds_no_passwords_and_nothing_else_of_supabases(full, tmp_pat
 
 def test_a_backup_from_before_usernames_can_still_be_restored(full, tmp_path, monkeypatch):
     with monkeypatch.context() as before:
-        before.delitem(TABLES, "players")
+        old = {t: rows for t, rows in TABLES.items() if t not in backup.ADDED_LATER}
+        before.setattr(backup, "TABLES", old)
         write_backup(full, tmp_path / "old.tar.gz")
     empty(full)
     assert restore_backup(full, tmp_path / "old.tar.gz")["inventory_items"] == 3
@@ -200,7 +206,9 @@ def test_players_who_sign_up_again_get_their_own_collection_back(full, tmp_path)
     full.execute("INSERT INTO players VALUES (%s, 'A_New_Name')", (new_me,))
     assert match_accounts(full) == 1
     names = full.execute("SELECT user_id::text, username FROM players").fetchall()
-    assert names == [(new_me, "Card_Shark7")]
+    assert set(names) == {(new_me, "Card_Shark7"), (YOU, "Someone_Else")}
+    pair = full.execute("SELECT requester::text, addressee::text FROM friendships").fetchall()
+    assert pair == [(YOU, new_me)]  # friends again, under the new ID
     owners = full.execute("SELECT DISTINCT user_id::text FROM inventory_items").fetchall()
     assert {o for (o,) in owners} == {new_me, YOU}
     assert full.execute("SELECT DISTINCT user_id::text FROM collection_values").fetchall() == [

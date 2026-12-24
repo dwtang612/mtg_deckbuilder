@@ -1,6 +1,6 @@
 /** Where to go after signing in. The address is anyone's to write, so only this site's own
  *  pages count: a link cannot send a player who has just signed in to somewhere else. */
-const OWN_PAGE = /^\/(cards|decks|collection|account)\/(\?[^#\\]*)?$/;
+const OWN_PAGE = /^\/(cards|decks|collection|friends|account)\/(\?[^#\\]*)?$/;
 const HOME = "/"; // a signed-in player's dashboard
 
 export function returnPath(search: string): string {

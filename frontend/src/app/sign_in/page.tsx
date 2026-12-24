@@ -138,8 +138,8 @@ export default function SignInPage() {
         {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
         {mode === "create" && (
           <p className="text-sm leading-relaxed text-muted">
-            We keep your email address, your username and the collection you enter, with a daily
-            record of what it is worth. Supabase runs our sign-in and holds your password, which we never see. Your
+            We keep your email address, your username, the collection you enter with a daily record of
+            what it is worth, and your list of friends, requests and blocked players. Supabase runs our sign-in and holds your password, which we never see. Your
             browser checks it against known data leaks at Have I Been Pwned without sending it.
             Resend delivers our emails about your account. Resend and our hosting companies keep
             logs, including email and IP addresses, for a limited time. You can delete everything
