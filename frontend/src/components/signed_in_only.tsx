@@ -29,7 +29,7 @@ export function SignedInOnly({
       <p className="mt-3 text-muted">
         {session.status === "unavailable"
           ? "Sign-in is not set up on this copy of the site."
-          : "Your collection is private, so this page needs to know who you are."}
+          : "This page is private, so it needs to know who you are."}
       </p>
       {session.status === "signed_out" && (
         <SignInLink className="button button_primary mt-6">Sign in</SignInLink>

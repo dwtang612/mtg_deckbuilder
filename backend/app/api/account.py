@@ -56,15 +56,22 @@ _PLAYER = """SELECT username, CASE WHEN free_on > today THEN free_on END AS lock
 @router.get("/api/me")
 def me(user: CurrentUser) -> dict[str, Any]:
     """You: your username (null until you choose one), the day you may next change it (null: now),
-    and your own email address, which comes from your token. No route ever returns another
-    player's address: our database does not hold them."""
+    how many friend requests await your answer, and your own email address, which comes from your
+    token. No route ever returns another player's address: our database does not hold them."""
     with get_pool().connection() as conn:
         row = conn.execute(_PLAYER, (user.id,)).fetchone()
+        waiting = conn.execute(
+            "SELECT count(*) AS n FROM friendships f WHERE addressee = %s AND accepted_at IS NULL"
+            " AND NOT EXISTS (SELECT 1 FROM blocks"
+            "                 WHERE blocker = f.addressee AND blocked = f.requester)",
+            (user.id,),
+        ).fetchone()["n"]
     return {
         "user_id": str(user.id),
         "email": user.email,
         "username": row["username"] if row else None,
         "username_locked_until": row["locked_until"] if row else None,
+        "friend_requests": waiting,
     }
 
 
@@ -121,7 +128,7 @@ def delete_account(
     user: CurrentUser,
     confirm: Annotated[str, Query(description=f'Must be "{CONFIRM_DELETE}"')],
 ) -> dict[str, Any]:
-    """Delete your account: your whole collection, your username and your sign-in. Cannot be undone.
+    """Delete your account: your collection, username, friends and sign-in. Cannot be undone.
 
     One call to `app_private.delete_account`, the only privileged act the backend has, with
     the user ID from your verified token. `account_deleted` is false where there is no

@@ -120,7 +120,7 @@ function DeleteAccount({ onDeleted }: { onDeleted: () => Promise<void> }) {
     <section>
       <h2 className="text-xl font-semibold">Delete your account</h2>
       <p className="mt-3 text-sm leading-relaxed text-muted">
-        This removes your sign-in, your username, your whole collection and the record of its value for good.
+        This removes your sign-in, your username, your friends, your whole collection and the record of its value for good.
         Our backup copies are gone 30 days later. Export your collection first if you want to keep
         a copy.
       </p>

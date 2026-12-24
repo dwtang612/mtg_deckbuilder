@@ -46,6 +46,7 @@ def test_signed_in_user_is_returned(client, supa):
         "email": "player@example.com",
         "username": None,
         "username_locked_until": None,
+        "friend_requests": 0,
     }
 
 

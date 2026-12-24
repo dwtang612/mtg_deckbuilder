@@ -281,6 +281,29 @@ ALTER TABLE players
     ADD COLUMN IF NOT EXISTS previous_username TEXT,
     ADD COLUMN IF NOT EXISTS changed_on DATE;             -- NULL: still the first one
 
+-- Friends (Phase 10b): one row per pair, a request until accepted_at is set. Both tables point at
+-- players, so a deleted account takes its friendships and blocks along, on either side.
+CREATE TABLE IF NOT EXISTS friendships (
+    requester   UUID        NOT NULL REFERENCES players (user_id) ON DELETE CASCADE ON UPDATE CASCADE,
+    addressee   UUID        NOT NULL REFERENCES players (user_id) ON DELETE CASCADE ON UPDATE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    accepted_at TIMESTAMPTZ,
+    PRIMARY KEY (requester, addressee),
+    CHECK (requester <> addressee)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS friendships_pair_idx
+    ON friendships (least(requester, addressee), greatest(requester, addressee));
+CREATE INDEX IF NOT EXISTS friendships_addressee_idx ON friendships (addressee);
+
+CREATE TABLE IF NOT EXISTS blocks (
+    blocker    UUID        NOT NULL REFERENCES players (user_id) ON DELETE CASCADE ON UPDATE CASCADE,
+    blocked    UUID        NOT NULL REFERENCES players (user_id) ON DELETE CASCADE ON UPDATE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (blocker, blocked),
+    CHECK (blocker <> blocked)
+);
+CREATE INDEX IF NOT EXISTS blocks_blocked_idx ON blocks (blocked);
+
 -- ---------------------------------------------------------------- least privilege (Phase 4c)
 -- The deployed backend logs in as mtg_app, never as the database owner. mtg_app can use our
 -- own tables and nothing else: on Supabase it cannot read or change Supabase's auth schema
@@ -301,6 +324,8 @@ GRANT SELECT, INSERT ON legality_changes TO mtg_app;  -- history: written by the
 GRANT SELECT, INSERT, UPDATE ON collection_values TO mtg_app;  -- deleted only with the account
 GRANT SELECT, INSERT, DELETE ON owned_prices TO mtg_app;       -- old records are thinned out
 GRANT SELECT, INSERT, UPDATE (username, previous_username, changed_on) ON players TO mtg_app;
+GRANT SELECT, INSERT, DELETE, UPDATE (accepted_at) ON friendships TO mtg_app;
+GRANT SELECT, INSERT, DELETE ON blocks TO mtg_app;
 GRANT USAGE, SELECT ON SEQUENCE sync_runs_id_seq TO mtg_app;
 
 -- Row-level security on, here and on Supabase alike (where this project also turns it on for
@@ -312,7 +337,8 @@ DECLARE
     t TEXT;
 BEGIN
     FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'sync_runs', 'legality_changes',
-                             'collection_values', 'owned_prices', 'players'] LOOP
+                             'collection_values', 'owned_prices', 'players',
+                             'friendships', 'blocks'] LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('DROP POLICY IF EXISTS mtg_app_all ON %I', t);
         EXECUTE format(
@@ -353,7 +379,7 @@ BEGIN
     DELETE FROM public.inventory_items WHERE user_id = target;
     GET DIAGNOSTICS entries = ROW_COUNT;
     DELETE FROM public.collection_values WHERE user_id = target;
-    DELETE FROM public.players WHERE user_id = target;
+    DELETE FROM public.players WHERE user_id = target;  -- friendships and blocks go with it
     IF to_regclass('auth.users') IS NOT NULL THEN
         -- Supabase removes the user's sessions and identities with it (foreign keys)
         EXECUTE 'DELETE FROM auth.users WHERE id = $1' USING target;
@@ -490,7 +516,8 @@ BEGIN
         CREATE ROLE mtg_backup NOLOGIN;
     END IF;
     FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'legality_changes',
-                             'collection_values', 'owned_prices', 'players'] LOOP
+                             'collection_values', 'owned_prices', 'players',
+                             'friendships', 'blocks'] LOOP
         EXECUTE format('GRANT SELECT ON %I TO mtg_backup', t);
         EXECUTE format('DROP POLICY IF EXISTS mtg_backup_read ON %I', t);
         EXECUTE format('CREATE POLICY mtg_backup_read ON %I FOR SELECT TO mtg_backup USING (true)', t);

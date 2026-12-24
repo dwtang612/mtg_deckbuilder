@@ -14,10 +14,18 @@ const ITEM =
 export function Header() {
   const session = useSession();
   const path = usePathname();
+  const signedIn = session.status === "signed_in";
+  const requests = session.status === "signed_in" ? session.friendRequests : 0;
   const item = (href: string, label: string, username?: string | null) => (
     <Link
       href={href}
-      aria-label={username ? `${username}, ${label}` : undefined}
+      aria-label={
+        username
+          ? `${username}, ${label}`
+          : href === "/friends/" && requests
+            ? `${label}, ${requests} waiting for your answer`
+            : undefined
+      }
       aria-current={path === href ? "page" : undefined}
       onClick={(e) => {
         // "Cards" while looking at a search means a fresh page, not the same one again.
@@ -25,27 +33,34 @@ export function Header() {
         e.preventDefault();
         window.location.assign(e.currentTarget.href);
       }}
-      className={ITEM}
+      className={`relative ${ITEM}`}
     >
       {/* A phone has no room for a name, and a small window none for the longest. */}
-      {username && <span className="block max-w-32 truncate max-sm:hidden md:max-w-none">{username}</span>}
+      {username && <span className="block max-w-22 truncate max-sm:hidden md:max-w-none">{username}</span>}
       <span className={username ? "sm:hidden" : undefined}>{label}</span>
+      {href === "/friends/" && requests > 0 && (
+        <span aria-hidden className="absolute top-1.5 right-0 size-1.5 rounded-full bg-brass sm:top-2" />
+      )}
     </Link>
   );
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-bench">
       <nav aria-label="Main" className="page_width flex h-15 items-center px-3 sm:h-18 sm:gap-4 sm:px-6">
         <Link href="/" className="flex items-center gap-1.5 font-sign text-lg font-semibold tracking-tight sm:gap-2 sm:text-[1.375rem]">
-          <Wheel className="size-7 shrink-0 text-brass min-[390px]:size-5 sm:size-7" />
-          {/* The narrowest phones have room for the wheel only; the name is still read aloud. */}
-          <span className="max-[389px]:sr-only">
+          <Wheel
+            className={`size-7 shrink-0 text-brass sm:size-7 ${signedIn ? "min-[480px]:size-5" : "min-[390px]:size-5"}`}
+          />
+          {/* Narrow phones have room for the wheel only, more of them beside a player's links; the
+              name is still read aloud. */}
+          <span className={signedIn ? "max-[480px]:sr-only" : "max-[389px]:sr-only"}>
             Deck<span className="text-brass">wright</span>
           </span>
         </Link>
         <div className="ml-auto flex items-center sm:gap-2">
           {item("/cards/", "Cards")}
           {item("/decks/", "Decks")}
-          {session.status === "signed_in" && item("/collection/", "Collection")}
+          {signedIn && item("/collection/", "Collection")}
+          {signedIn && item("/friends/", "Friends")}
           {session.status === "signed_in" && item("/account/", "Account", session.username)}
           {session.status === "signed_out" && <SignInLink className={ITEM}>Sign in</SignInLink>}
           <button

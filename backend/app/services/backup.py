@@ -1,7 +1,7 @@
 """Backups of what cannot be fetched again (Phase 9b): collections, their value history,
-usernames, the prices and legality changes we recorded, and which email address each player ID
-belongs to. Scryfall's data is left out, except the cards and printings those rows point to, so
-that a backup can be restored on its own. Passwords are never in it.
+usernames, friends, the prices and legality changes we recorded, and which email address each
+player ID belongs to. Scryfall's data is left out, except the cards and printings those rows point
+to, so that a backup can be restored on its own. Passwords are never in it.
 
 One .tar.gz: a CSV per table and a manifest with the number of rows and a checksum of each. It is
 read in one transaction, so all of it is from the same moment.
@@ -35,8 +35,11 @@ TABLES = {
     "owned_prices": "true",
     "legality_changes": "true",
     "players": "true",
+    "friendships": "true",
+    "blocks": "true",
 }
-ADDED_LATER = {"players"}  # 2026-12-23; a backup made before then is still good without it
+# 2026-12-23 and 24; a backup made before then is still good without them.
+ADDED_LATER = {"players", "friendships", "blocks"}
 _ORDER = {"legality_changes": "id", "inventory_items": "1, 2, 3, 4, 5"}  # else the first two
 ACCOUNTS = "accounts"  # not a table of ours: Supabase's users, ID and email only
 

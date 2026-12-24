@@ -10,6 +10,7 @@ import type {
   DeckCard,
   DeckReport,
   Entry,
+  FriendLists,
   Finish,
   Movers,
   ImportReport,
@@ -204,6 +205,7 @@ export class StandIns {
   accountDeleted = false;
   username: string | null = PLAYER.username;
   usernameLockedUntil: string | null = null;
+  friends: FriendLists = { friends: [], received: [], sent: [], blocked: [] };
   emailCode: string | null = null; // the one unused code in an email link
   linksUsed: string[] = [];
   /** Requests that passed the check, and what else to do with it. */
@@ -355,6 +357,14 @@ export class StandIns {
     if (handled) return handled;
     this.unexpected.push(`${request.method()} ${request.url()}`);
     return route.abort();
+  }
+
+  private changeFriends(what: string, username: string): void {
+    const asked = this.friends.received.some((p) => p.username === username);
+    for (const key of ["friends", "received", "sent", "blocked"] as const)
+      this.friends[key] = this.friends[key].filter((p) => p.username !== username);
+    const to = { request: asked ? "friends" : "sent", accept: "friends", block: "blocked" }[what];
+    if (to) this.friends[to as "sent"].push({ username, since: "2026-12-23" });
   }
 
   private ownName(): Username {
@@ -564,7 +574,8 @@ export class StandIns {
         return reply(200, { deleted_entries });
       }
       case "GET /api/me":
-        return reply(200, { user_id: PLAYER_ID, email: PLAYER.email, ...this.ownName() });
+        return reply(200, { user_id: PLAYER_ID, email: PLAYER.email, ...this.ownName(),
+          friend_requests: this.friends.received.length });
       case "POST /api/me/username": {
         const { username } = request.postDataJSON();
         if (username.toLowerCase() === "taken_name")
@@ -573,6 +584,19 @@ export class StandIns {
         if (this.username) this.usernameLockedUntil = "2027-12-23";
         this.username = username;
         return reply(200, this.ownName());
+      }
+      case "GET /api/friends":
+        return reply(200, this.friends);
+      case "POST /api/friends/request":
+      case "POST /api/friends/accept":
+      case "POST /api/friends/remove":
+      case "POST /api/friends/block":
+      case "POST /api/friends/unblock": {
+        const { username } = request.postDataJSON();
+        if (username === "Nobody_Here")
+          return reply(404, { detail: "No player has that username. Check the spelling." });
+        this.changeFriends(path.split("/").pop()!, username);
+        return reply(200, this.friends);
       }
       case "DELETE /api/me":
         if (query.get("confirm") !== "delete-my-account") return null;
