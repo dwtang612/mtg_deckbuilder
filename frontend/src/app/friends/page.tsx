@@ -1,26 +1,22 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Dashboard } from "@/components/dashboard";
 import { useFriendsWindow } from "@/components/friends_window";
 import { SignedInOnly } from "@/components/signed_in_only";
 
-/** Friends are a window, not a page. This address, from when they were one, opens it. */
+/** Friends are a window, not a page. This address, from when they were one, opens it over the
+ *  dashboard, and gives way to the dashboard's own: else every refresh would open it again. */
 export default function FriendsRoute() {
-  return (
-    <SignedInOnly>
-      {(session) => (
-        <>
-          <OpenFriends />
-          <Dashboard key={session.userId} />
-        </>
-      )}
-    </SignedInOnly>
-  );
+  return <SignedInOnly>{() => <OpenFriends />}</SignedInOnly>;
 }
 
 function OpenFriends() {
   const { setOpen } = useFriendsWindow();
-  useEffect(() => setOpen(true), [setOpen]);
-  return null;
+  const router = useRouter();
+  useEffect(() => {
+    setOpen(true);
+    router.replace("/");
+  }, [setOpen, router]);
+  return <p className="text-muted">Opening your friends...</p>;
 }

@@ -30,6 +30,8 @@ import { useSession, type SignedIn } from "./session";
 
 /** Tailwind's `sm`. Below it the window covers the page. */
 export const covers = () => !matchMedia("(min-width: 40rem)").matches;
+/** The address that opens the window and moves on to the dashboard. */
+export const FRIENDS_PATH = "/friends/";
 const HEADER = 73; // its height in pixels from that width up
 
 const FriendsContext = createContext<{ open: boolean; setOpen: (open: boolean) => void }>({
@@ -47,7 +49,7 @@ export function FriendsProvider({ children }: { children: ReactNode }) {
   if (seen !== path) {
     setSeen(path);
     // On a phone it would hide the page the player has just asked for.
-    if (open && covers()) setOpen(false);
+    if (open && covers() && seen !== FRIENDS_PATH) setOpen(false);
   }
   if (open && session.status === "signed_out") setOpen(false); // not for the next to sign in
   return (

@@ -148,7 +148,7 @@ test("a collection is made private and opened again", async ({ page, site }) => 
   await expect(box).toBeChecked();
   await expect(box).toHaveAccessibleDescription(/none of your cards/);
   expect(site.collectionPrivate).toBe(true);
-  await page.reload();
+  await page.goto("/friends/");
   await expect(box).toBeChecked();
   await page.getByLabel("Username").fill("Ann"); // other changes leave it as it is
   await page.getByRole("button", { name: "Send request" }).click();
@@ -217,6 +217,20 @@ test("the window stays open from page to page, and closes when asked", async ({ 
   await button.click();
   await expect(friends).toHaveCount(0);
 });
+
+for (const [size, width] of [["a wide screen", 1280], ["a phone", 360]] as const)
+  test(`its old address opens the window once, not at every refresh, on ${size}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await signIn(page);
+    await page.goto("/friends/");
+    const friends = page.getByRole("dialog", { name: "Friends" });
+    await expect(friends.getByText("Nobody yet.")).toBeVisible();
+    await expect(page).toHaveURL("/");
+    await expect(friends).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+    await expect(friends).toHaveCount(0);
+  });
 
 test("the window is moved by its title, and never out of reach", async ({ page }) => {
   await signIn(page);

@@ -28,7 +28,8 @@ below and in code comments, as history only.
 - [x] Version 1.2, a friend's collection, 2026-12-24 (see "Friends"). Live
 - [x] Version 1.2.1, private collections, 2026-12-24 (see "Friends"). Live
 - [x] Version 1.2.2, friends in a window, 2026-12-24 (see "Friends"). Live
-- [x] Version 1.3, trade offers, 2026-12-24 (see "Trades"). Awaiting review
+- [x] Version 1.3, trade offers, 2026-12-24 (see "Trades"). Live
+- [x] Version 1.3.1, the friends window no longer reopens at every refresh, 2026-12-24. Awaiting review
 - [ ] **Next: version 1.4**, swapping the cards of an agreed trade
 - [ ] Version 2.0, paid AI deck upgrades
 - [ ] No version yet: a more flavorful home page, the phone layout in detail, the hosted MCP server
@@ -717,7 +718,8 @@ Data quirks seen in the live file (relevant to Phase 2):
   bottom right corner, moved by its title bar, opened from the header, over whatever page the player is
   on, which keeps working behind it. It is held in the root layout, so it stays open from page to page,
   and asks for the lists again on each. On a phone it fills the screen below the header, and closes when
-  a page is opened. `/friends/` still works: the dashboard with the window open. A friend's collection
+  a page is opened. `/friends/` still works: it opens the window and
+  moves on to the dashboard's address, so a refresh does not open it again. A friend's collection
   stays a page.
 - `friendships`: one row per pair, a request until `accepted_at` is set; a unique index over both orders
   means two players can never hold two. `blocks`: who blocked whom. Both point at `players`, so
