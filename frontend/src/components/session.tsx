@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { getUsername } from "@/lib/api";
+import { getUsername, type Username } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 
 export interface SignedIn {
@@ -10,7 +10,9 @@ export interface SignedIn {
   email: string; // the player's own: shown on their Account page and nowhere else
   /** null: not chosen yet. undefined: not known (still asking, or the server did not answer). */
   username: string | null | undefined;
-  setUsername: (username: string) => void;
+  /** The day it may next be changed; null for now. */
+  usernameLockedUntil: string | null;
+  onUsername: (saved: Username) => void;
 }
 export type Session = { status: "loading" | "signed_out" | "unavailable" } | SignedIn;
 
@@ -25,7 +27,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account>({
     status: supabase ? "loading" : "unavailable",
   });
-  const [name, setName] = useState<{ userId: string; username: string | null } | null>(null);
+  const [name, setName] = useState<(Username & { userId: string }) | null>(null);
   const userId = account.status === "signed_in" ? account.userId : null;
 
   useEffect(() => {
@@ -44,18 +46,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     const leaving = new AbortController();
     getUsername(leaving.signal).then(
-      (username) => setName({ userId, username }),
+      (saved) => setName({ ...saved, userId }),
       () => {}, // the site works without it; the next page load asks again
     );
     return () => leaving.abort();
   }, [userId]);
 
+  const own = name?.userId === userId ? name : null;
   const session: Session =
     account.status === "signed_in"
       ? {
           ...account,
-          username: name?.userId === account.userId ? name.username : undefined,
-          setUsername: (username) => setName({ userId: account.userId, username }),
+          username: own?.username,
+          usernameLockedUntil: own?.username_locked_until ?? null,
+          onUsername: (saved) => setName({ ...saved, userId: account.userId }),
         }
       : account;
   return <SessionContext value={session}>{children}</SessionContext>;

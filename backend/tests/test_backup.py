@@ -58,7 +58,10 @@ def full(auth_users):  # noqa: F811
         " (%s, '2026-12-23', 12, 10.55, 1.45, 2, 5, 1, 1)",
         (ME, ME),
     )
-    conn.execute("INSERT INTO players VALUES (%s, 'Card_Shark7', '2026-12-23')", (ME,))
+    conn.execute(
+        "INSERT INTO players VALUES (%s, 'Card_Shark7', '2026-12-23', 'Old_Name', '2026-12-23')",
+        (ME,),
+    )
     conn.execute(
         "INSERT INTO owned_prices SELECT scryfall_id, '2026-12-21', 1.25, NULL, 0.1"
         " FROM printings WHERE set_code = 'c21'"

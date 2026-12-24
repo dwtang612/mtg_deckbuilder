@@ -47,16 +47,24 @@ router = APIRouter(
 )
 
 
+_PLAYER = """SELECT username, CASE WHEN free_on > today THEN free_on END AS locked_until
+    FROM players, LATERAL (SELECT (now() AT TIME ZONE 'UTC')::date AS today,
+                                  (changed_on + interval '1 year')::date AS free_on) d
+    WHERE user_id = %s"""
+
+
 @router.get("/api/me")
 def me(user: CurrentUser) -> dict[str, Any]:
-    """You: your username (null until you choose one) and your own email address, which comes
-    from your token. No route ever returns another player's: our database does not hold them."""
+    """You: your username (null until you choose one), the day you may next change it (null: now),
+    and your own email address, which comes from your token. No route ever returns another
+    player's address: our database does not hold them."""
     with get_pool().connection() as conn:
-        row = conn.execute("SELECT username FROM players WHERE user_id = %s", (user.id,)).fetchone()
+        row = conn.execute(_PLAYER, (user.id,)).fetchone()
     return {
         "user_id": str(user.id),
         "email": user.email,
         "username": row["username"] if row else None,
+        "username_locked_until": row["locked_until"] if row else None,
     }
 
 
@@ -74,25 +82,35 @@ class UsernameRequest(BaseModel):
 
 
 @router.post("/api/me/username")
-def choose_username(body: UsernameRequest, user: CurrentUser) -> dict[str, str]:
-    """Choose the name other players see, once: 3 to 20 letters, digits or underscores, unique
-    whatever the capitals. 409 if it is not available, or if you already have another."""
-    if body.username.replace("_", "").lower() in RESERVED:
-        raise HTTPException(409, "That username is not available. Try another.")
+def set_username(body: UsernameRequest, user: CurrentUser) -> dict[str, Any]:
+    """Choose the name other players see, or change it, at most once a year: 3 to 20 letters,
+    digits or underscores, unique whatever the capitals. 409 if it is not available or it is too
+    soon. Your old name stays yours until your next change, so nobody can pass for you."""
+    name = body.username
     with get_pool().connection() as conn:
-        # The database decides who was first, so two players asking at once cannot both get it.
-        conn.execute(
-            "INSERT INTO players (user_id, username) VALUES (%s, %s) ON CONFLICT DO NOTHING",
-            (user.id, body.username),
-        )
-        mine = conn.execute(
-            "SELECT username FROM players WHERE user_id = %s", (user.id,)
-        ).fetchone()
-    if mine is None:
-        raise HTTPException(409, "That username is not available. Try another.")
-    if mine["username"] != body.username:
-        raise HTTPException(409, "You already have a username, and it cannot be changed.")
-    return {"username": body.username}
+        # One at a time (names change rarely), so nobody slips into a name between the check
+        # and the write. The unique index would stop two equal names, not a previous one.
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext('usernames'))")
+        mine = conn.execute(_PLAYER, (user.id,)).fetchone()
+        if mine is None or mine["username"] != name:  # the same name again uses nothing up
+            if mine and mine["locked_until"]:
+                raise HTTPException(409, "You can change your username once a year.")
+            taken = conn.execute(
+                "SELECT 1 FROM players WHERE user_id <> %s"
+                " AND lower(%s) IN (lower(username), lower(previous_username))",
+                (user.id, name),
+            ).fetchone()
+            if taken or name.replace("_", "").lower() in RESERVED:
+                raise HTTPException(409, "That username is not available. Try another.")
+            conn.execute(
+                "UPDATE players SET previous_username = username, username = %s,"
+                " changed_on = (now() AT TIME ZONE 'UTC')::date WHERE user_id = %s"
+                if mine
+                else "INSERT INTO players (username, user_id) VALUES (%s, %s)",
+                (name, user.id),
+            )
+            mine = conn.execute(_PLAYER, (user.id,)).fetchone()
+    return {"username": mine["username"], "username_locked_until": mine["locked_until"]}
 
 
 CONFIRM_DELETE = "delete-my-account"

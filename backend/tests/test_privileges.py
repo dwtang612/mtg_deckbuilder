@@ -171,11 +171,12 @@ def test_the_app_role_records_legality_changes_but_cannot_rewrite_them(auth_user
                 conn.execute(sql)
 
 
-def test_the_app_role_records_usernames_but_cannot_change_them(auth_users):
+def test_the_app_role_changes_usernames_but_not_whose_they_are(auth_users):
     with as_role(auth_users, "mtg_app") as conn:
         conn.execute("INSERT INTO players VALUES (%s, 'Card_Shark7')", (ME,))
         assert conn.execute("SELECT username FROM players").fetchall() == [("Card_Shark7",)]
-        for sql in ("UPDATE players SET username = 'Someone_Else'", "DELETE FROM players"):
+        conn.execute("UPDATE players SET previous_username = username, username = 'New_Name'")
+        for sql in (f"UPDATE players SET user_id = '{YOU}'", "DELETE FROM players"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(sql)
     auth_users.execute("GRANT SELECT ON players TO mtg_outsider")

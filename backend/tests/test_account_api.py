@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -44,6 +45,7 @@ def test_signed_in_user_is_returned(client, supa):
         "user_id": USER_ID,
         "email": "player@example.com",
         "username": None,
+        "username_locked_until": None,
     }
 
 
@@ -129,12 +131,54 @@ def choose(client, token: str, username: str, **extra):
     return client.post("/api/me/username", json={"username": username, **extra}, headers=headers)
 
 
-def test_a_username_is_chosen_once_and_kept(client, supa):
-    assert choose(client, supa.token(), "Card_Shark7").json() == {"username": "Card_Shark7"}
-    assert choose(client, supa.token(), "Card_Shark7").status_code == 200  # a repeated click
-    again = choose(client, supa.token(), "Somebody_Else")
-    assert again.status_code == 409 and "cannot be changed" in again.json()["detail"]
-    assert me(client, supa.token()).json()["username"] == "Card_Shark7"
+def test_a_username_can_be_changed_once_a_year(client, supa, conn):
+    def free(name: str) -> bool:
+        resp = choose(client, supa.token(), name)
+        assert resp.status_code in (200, 409)
+        if resp.status_code == 409:
+            assert resp.json() == {"detail": "You can change your username once a year."}
+        return resp.status_code == 200
+
+    def changed(ago: str) -> None:
+        conn.execute(
+            "UPDATE players SET changed_on = ((now() AT TIME ZONE 'UTC')::date - %s::interval)",
+            (ago,),
+        )
+
+    first = {"username": "Card_Shark7", "username_locked_until": None}
+    assert choose(client, supa.token(), "Card_Shark7").json() == first
+    assert choose(client, supa.token(), "Card_Shark7").json() == first  # nothing used up
+    assert free("Second_Name")  # the first change may come at any time
+    now = me(client, supa.token()).json()
+    until = conn.execute(
+        "SELECT (changed_on + interval '1 year')::date::text FROM players"
+    ).fetchone()[0]
+    assert (now["username"], now["username_locked_until"]) == ("Second_Name", until)
+    assert not free("Third_Name") and not free("Card_Shark7") and not free("second_name")
+    assert free("Second_Name")  # not a change
+    changed("360 days")
+    assert not free("Third_Name")
+    changed("367 days")
+    assert me(client, supa.token()).json()["username_locked_until"] is None
+    assert free("Third_Name") and not free("Fourth_Name")
+
+
+def test_an_old_username_stays_its_owners_until_the_next_change(client, supa, conn):
+    other = supa.token(sub=OTHER_ID)
+    for name in ("Card_Shark7", "Second_Name"):
+        assert choose(client, supa.token(), name).status_code == 200
+    assert choose(client, other, "card_shark7").status_code == 409
+    conn.execute("UPDATE players SET changed_on = changed_on - 367")
+    assert choose(client, supa.token(), "Third_Name").status_code == 200
+    assert choose(client, other, "second_name").status_code == 409
+    assert choose(client, other, "card_shark7").status_code == 200
+
+
+def test_two_players_asking_at_once_cannot_both_get_a_name(client, supa, conn):
+    tokens = [supa.token(sub=f"00000000-0000-4000-8000-{n:012d}") for n in range(8)]
+    with ThreadPoolExecutor(8) as pool:
+        answers = list(pool.map(lambda t: choose(client, t, "Card_Shark7").status_code, tokens))
+    assert sorted(answers) == [200] + [409] * 7
 
 
 def test_a_username_belongs_to_one_player_whatever_the_capitals(client, supa, conn):
