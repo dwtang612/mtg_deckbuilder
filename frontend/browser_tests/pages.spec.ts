@@ -1,3 +1,4 @@
+import { RELEASES, VERSION } from "@/lib/releases";
 import { SITE } from "./addresses";
 import { expect, expectFits, signIn, test } from "./stand_ins";
 
@@ -10,7 +11,7 @@ test.describe("on a phone", () => {
     for (const [path, last] of [
       ["/", "Coming soon"], ["/cards/?view=printings", "OLD 7"], ["/decks/", "Start a deck"],
       ["/sign_in/", "Forgot your password?"], ["/collection/", "Sign in first"],
-      ["/confirm/", "This link does not work"],
+      ["/confirm/", "This link does not work"], ["/updates/", "The first published site"],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("main").getByText(last).first()).toBeVisible();
@@ -137,6 +138,16 @@ test("a shared link shows our own picture, not a card", async ({ page }) => {
   expect(picture.headers()["content-type"]).toBe("image/png");
   const bytes = await picture.body();
   expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1200, 630]);
+});
+
+test("every page names the site's version, and leads to what is new in it", async ({ page }) => {
+  await page.goto("/cards/");
+  await page.getByRole("contentinfo").getByRole("link", { name: `Version ${VERSION}: what's new` }).click();
+  await expect(page).toHaveURL("/updates/");
+  await expect(page).toHaveTitle("What's new | Deckwright");
+  const newest = page.getByRole("main").getByRole("region").first();
+  await expect(newest).toHaveAccessibleName(RELEASES[0].title);
+  await expect(newest).toContainText(`Version ${VERSION},`);
 });
 
 test("the logo is in the browser tab, and in the header without crowding it", async ({ page }) => {

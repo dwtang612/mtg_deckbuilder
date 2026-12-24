@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { Hanken_Grotesk, Zilla_Slab } from "next/font/google";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Header } from "@/components/header";
 import { SessionProvider } from "@/components/session";
 import { VisitCounter } from "@/components/visit_counter";
 import { ANALYTICS, REPORT_URL } from "@/lib/config";
+import { VERSION } from "@/lib/releases";
 import { SAVED_SIGN_IN_SCRIPT } from "@/lib/saved_sign_in";
 import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
@@ -62,15 +64,20 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 </p>
               )}
             </div>
-            <a
-              href={REPORT_URL}
-              target="_blank"
-              rel="noreferrer"
-              title="Opens a public report on GitHub"
-              className="shrink-0 rounded border border-line px-2.5 py-1.5 whitespace-nowrap transition-colors duration-350 hover:border-muted hover:text-ink"
-            >
-              Report a bug or idea
-            </a>
+            <div className="flex shrink-0 items-center gap-5">
+              <Link href="/updates/" className="underline-offset-4 hover:text-ink hover:underline">
+                Version {VERSION}: what&apos;s new
+              </Link>
+              <a
+                href={REPORT_URL}
+                target="_blank"
+                rel="noreferrer"
+                title="Opens a public report on GitHub"
+                className="shrink-0 rounded border border-line px-2.5 py-1.5 whitespace-nowrap transition-colors duration-350 hover:border-muted hover:text-ink"
+              >
+                Report a bug or idea
+              </a>
+            </div>
           </div>
         </footer>
         {ANALYTICS && <VisitCounter />}

@@ -158,8 +158,8 @@ that retired design; nothing in it reflects the current system.
   - [ ] Phase 9: open registration. Open since 2026-12-24; one outside player's full run is left
   - [ ] Phase 10: friends
     - [x] 10a, usernames, 2026-12-23, before opening registration (see "Usernames"). Live
-    - [x] 10b, friend requests, 2026-12-24 (see "Friends"). Awaiting review
-  - [ ] Version numbers and update notes on the site (Dennis, 2026-12-24), once 10b is live
+    - [x] 10b, friend requests, 2026-12-24 (see "Friends"). Live
+  - [x] Version numbers and update notes on the site (Dennis, 2026-12-24); see "Versions" under Website. Awaiting review
   - [ ] Phase 11: trades
 - [ ] After those, Phase 12: AI deck upgrades as a paid service, and the advice back on the website
   (`NEXT_PUBLIC_DECK_ADVICE=on`); see "Paid AI upgrades" below
@@ -1089,6 +1089,11 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   Only the published build counts (`NEXT_PUBLIC_ANALYTICS`, set in `vercel.json`), and the bottom
   of every page says so. It must also be enabled in Vercel's dashboard. Do not add custom events:
   they need a paid plan and would carry more than a page's address.
+- **Versions** (2026-12-24, `lib/releases.ts`). The list of releases is the one source: its first entry
+  is the version at the bottom of every page, which links to `/updates/`. **Every change a player would
+  notice adds an entry in the same pull request**, in plain words: the middle number for something
+  new, the last for fixes only. `package.json` carries the same number (a unit test compares them).
+  Versions before 1.1 were written down afterwards.
 - **Reports.** A small link at the bottom of every page opens a new issue on the public GitHub
   repository (2026-12-23). It needs a GitHub account; reports without one are for later.
 - **Decks** (`src/app/decks/`, `src/lib/decks.ts`). The list as typed is saved at every change, in
