@@ -232,7 +232,7 @@ function Printings({
       className={className}
     />
   );
-  const cell = "px-3 py-1.5 whitespace-nowrap tabular-nums";
+  const cell = "px-2 py-1.5 whitespace-nowrap tabular-nums";
   return (
     <div className="mt-6 overflow-x-auto border-y border-line">
       <table className="w-full text-sm">
@@ -241,16 +241,16 @@ function Printings({
             {heading("card", "Card")}
             {heading("type", "Type", "hidden md:table-cell")}
             {heading("rarity", "Rarity", "hidden sm:table-cell")}
-            <th className="hidden px-3 font-normal whitespace-nowrap sm:table-cell">Mana cost</th>
+            <th className="hidden px-2 font-normal whitespace-nowrap sm:table-cell">Mana cost</th>
             {heading("price", "Price", "text-right")}
             {heading("set", "Set", "hidden xl:table-cell")}
-            {heading("code", "Set code")}
+            {heading("code", "Set code", "pr-2")}
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.scryfall_id} className="border-b border-line last:border-0 hover:bg-panel">
-              <td className="min-w-36 px-3 py-1.5">
+              <td className="min-w-36 px-2 py-1.5">
                 <button
                   className="min-h-8 text-left hover:text-brass"
                   onClick={() => onOpen({ card: row, printingId: row.scryfall_id })}

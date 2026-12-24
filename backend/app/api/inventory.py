@@ -104,6 +104,7 @@ def _listing(
     text: cards.TEXT = None,
     fmt: cards.FMT = None,
     identity: cards.IDENTITY = None,
+    identity_all: cards.ALL_COLORS = False,
     type_line: cards.TYPE = None,
     max_cmc: cards.MAX_CMC = None,
     max_price: cards.MAX_PRICE = None,
@@ -120,7 +121,16 @@ def _listing(
     if rarity and rarity not in cards.RARITIES:
         raise HTTPException(422, f"Unknown rarity; use one of: {', '.join(cards.RARITIES)}.")
     where, values = cards.card_filters(
-        None, text, fmt, identity, type_line, max_cmc, None, None, printings=False
+        None,
+        text,
+        fmt,
+        identity,
+        type_line,
+        max_cmc,
+        None,
+        None,
+        printings=False,
+        identity_all=identity_all,
     )
     filters = inv.Filters(where, values, rarity, finish, condition, max_price)
     return {"q": q, "filters": filters, "limit": limit, "offset": offset, "sort": sort}

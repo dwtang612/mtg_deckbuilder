@@ -119,6 +119,25 @@ test("copies of other printings are not mistaken for the one shown", async ({ pa
   await expect(dialog).not.toContainText("None of them is the printing");
 });
 
+test("several colors find cards that are all of them, or only some when asked", async ({ page, site }) => {
+  await page.goto("/cards/");
+  const some = page.getByLabel("Also cards with only some of them");
+  await page.getByRole("button", { name: "Colorless" }).click();
+  await page.getByRole("button", { name: "Red" }).click();
+  await expect(page.locator(status)).toHaveText("3 cards");
+  await expect(some).toHaveCount(0); // one color: nothing to choose
+  await page.getByRole("button", { name: "Colorless" }).click();
+  await page.getByRole("button", { name: "Blue" }).click();
+  await expect(page.locator(status)).toHaveText("0 cards"); // the bolt is red, not blue and red
+  await some.check();
+  await expect(page.locator(status)).toHaveText("1 card");
+  await expect(page).toHaveURL("/cards/?colors=UR&some=1");
+  await page.reload();
+  await expect(some).toBeChecked();
+  await expect(page.locator(status)).toHaveText("1 card");
+  expect(site.searches.at(-1)!.has("identity_all")).toBe(false);
+});
+
 test("a card with two sides shows both", async ({ page }) => {
   await page.goto("/cards/?q=night");
   await page.getByRole("button", { name: /^Day Side/ }).click();

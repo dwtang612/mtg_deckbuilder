@@ -22,7 +22,7 @@ describe("the page's address", () => {
   it("brings back every part of a search", () => {
     const search: Search = {
       q: "Fire // Ice & 100%", text: "draw a card", type: "Instant", format: "modern",
-      colors: "UR", mana: "0", price: "1.5", rarity: "rare", sort: "price_asc",
+      colors: "UR", some: "1", mana: "0", price: "1.5", rarity: "rare", sort: "price_asc",
       view: "printings", page: 3,
     };
     expect(read(writeSearch(search))).toEqual(search);
@@ -63,6 +63,11 @@ describe("what is asked of the API", () => {
     expect(api({ colors: "C" }).get("identity")).toBe("C");
     expect(api({ colors: "WB" }).get("identity")).toBe("WB");
     expect(api({}).has("identity")).toBe(false);
+  });
+  it("wants all of several colors, unless some will do", () => {
+    expect(api({ colors: "UR" }).get("identity_all")).toBe("true");
+    expect(api({ colors: "UR", some: "1" }).has("identity_all")).toBe(false);
+    expect(api({ colors: "RC" }).has("identity_all")).toBe(false); // one color
   });
   it("leaves out a price that is not one", () => {
     expect(api({ price: "$1,000" }).get("max_price")).toBe("1000");

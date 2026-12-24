@@ -130,6 +130,11 @@ def test_list_defaults_to_popularity_with_unranked_last(client):
         ({"identity": "U"}, [DELVER_NAME]),  # colorless only when asked for
         ({"identity": "ur"}, [DELVER_NAME, FIRE]),
         ({"identity": "uc"}, [SOL, DELVER_NAME]),
+        ({"identity": "ur", "identity_all": "true"}, [FIRE]),  # blue-red, not just blue
+        ({"identity": "urc", "identity_all": "true"}, [SOL, FIRE]),
+        ({"identity": "urg", "identity_all": "true"}, []),
+        ({"identity": "u", "identity_all": "true"}, [DELVER_NAME]),
+        ({"identity": "c", "identity_all": "true"}, [SOL]),
         ({"identity": "WUBRGC"}, [SOL, DELVER_NAME, FIRE]),
         ({"identity": "C"}, [SOL]),
         ({"identity": ""}, [SOL]),

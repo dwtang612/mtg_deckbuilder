@@ -228,6 +228,7 @@ def test_search_and_paging(client):
         ({"text": "100%"}, []),  # a % is only a %
         ({"identity": "U"}, ["ISD 51 foil"]),
         ({"identity": "UC"}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil", "ISD 51 foil"]),
+        ({"identity": "UR", "identity_all": "true"}, []),
         ({"identity": ""}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil"]),
         ({"format": "commander", "max_cmc": 1, "identity": "RC"},
          ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil"]),
