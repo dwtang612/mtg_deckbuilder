@@ -13,6 +13,9 @@ Free to use. Card search and deck checking need no account.
 - **Card search** by name or set code (`MUL`, or `MUL 33` for one printing), with filters for rules
   text, type, format, colors, rarity, mana value and price. About 35,000 cards and 101,000
   printings, refreshed every day.
+- **Dashboard.** What your collection is worth against what you paid, recorded every day, with price
+  changes, breakdowns and your best and worst buys.
+- **Friends.** Ask by exact username; email addresses are never shown to other players.
 - **Deck checking.** Paste a decklist to see it checked against its format's rules, priced, and laid
   out by type with its mana curve.
 
@@ -20,8 +23,6 @@ Free to use. Card search and deck checking need no account.
 
 | Phase | What it adds |
 |---|---|
-| 8 | Value history: a dashboard of what your collection is worth over time |
-| 9 | Open registration, with database backups |
 | 10 | Friends: see each other's collections |
 | 11 | Trades: offer, compare both sides' prices, and update both collections after meeting |
 | 12 | AI deck upgrades that start from the cards you own (the advice itself is built, currently switched off on the site) |
