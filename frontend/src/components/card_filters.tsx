@@ -38,7 +38,7 @@ export function CardFilters({
       className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 lg:sticky lg:top-24 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:-mx-1 lg:max-h-[calc(100dvh-7rem)] lg:grid-cols-1 lg:self-start lg:overflow-y-auto lg:px-1 lg:pb-1"
     >
       <fieldset className="col-span-full">
-        <legend className="text-sm">Fits a deck of these colors</legend>
+        <legend className="text-sm">Only these colors</legend>
         <div className="mt-1.5 grid max-w-72 grid-cols-6 gap-1">
           {Object.entries(COLORS).map(([letter, name]) => (
             <button

@@ -182,6 +182,10 @@ const CHECK = `
   };
 `;
 
+/** The color filter. Every stand-in card is red or colorless. */
+const ofColors = (card: { mana_cost: string | null }, identity: string | null) =>
+  identity === null || identity.includes(card.mana_cost?.includes("{R}") ? "R" : "C");
+
 export class StandIns {
   owned: Entry[] = [];
   /** Every search the API was asked for. */
@@ -426,7 +430,7 @@ export class StandIns {
           (matches(c.name, "", query.get("q")) ||
             PRINTINGS[c.oracle_id]!.some((p) => matches("", p.code, query.get("q")))) &&
           c.type_line.toLowerCase().includes((query.get("type") ?? "").toLowerCase()) &&
-          (identity === null || !c.mana_cost?.includes("{R}") || identity.includes("R")),
+          ofColors(c, identity),
       );
       if (path === "GET /api/cards") return reply(200, { total: found.length, cards: found });
       if (path !== "GET /api/cards/printings") return null;
@@ -461,7 +465,7 @@ export class StandIns {
             matches(e.name, e.code, query.get("q")) &&
             holds("text", card.oracle_text ?? "") &&
             holds("type", card.type_line) &&
-            (identity === null || !card.mana_cost?.includes("{R}") || identity.includes("R")) &&
+            ofColors(card, identity) &&
             (query.get("finish") ?? e.finish) === e.finish &&
             (query.get("condition") ?? e.condition) === e.condition
           );

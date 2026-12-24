@@ -226,9 +226,10 @@ def test_search_and_paging(client):
         ({"type": "creature"}, ["ISD 51 foil"]),
         ({"text": "add {c}"}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil"]),
         ({"text": "100%"}, []),  # a % is only a %
-        ({"identity": "U"}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil", "ISD 51 foil"]),
+        ({"identity": "U"}, ["ISD 51 foil"]),
+        ({"identity": "UC"}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil", "ISD 51 foil"]),
         ({"identity": ""}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil"]),
-        ({"format": "commander", "max_cmc": 1, "identity": "R"},
+        ({"format": "commander", "max_cmc": 1, "identity": "RC"},
          ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil"]),
         ({"rarity": "mythic"}, ["CMM 400 nonfoil"]),  # the copy's own printing, not any printing
         ({"finish": "foil"}, ["C21 263 foil", "ISD 51 foil"]),

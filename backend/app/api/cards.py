@@ -102,7 +102,11 @@ Q = Annotated[
 TEXT = Annotated[str | None, Query(max_length=100, description="oracle text contains")]
 FMT = Annotated[str | None, Query(alias="format")]
 IDENTITY = Annotated[
-    str | None, Query(max_length=5, description="commander color identity, e.g. UB")
+    str | None,
+    Query(
+        max_length=6,
+        description="cards of only these colors, e.g. UB; add C for colorless ones too",
+    ),
 ]
 TYPE = Annotated[str | None, Query(alias="type", max_length=50)]
 MAX_CMC = Annotated[float | None, Query(ge=0, le=20)]
@@ -185,10 +189,12 @@ def card_filters(
         params["fmt"] = fmt
     if identity is not None:
         colors = sorted(set(identity.upper()))
-        if not set(colors) <= COLORS:
-            raise HTTPException(422, "identity must use only W, U, B, R, G")
+        if not set(colors) <= COLORS | {"C"}:
+            raise HTTPException(422, "identity must use only W, U, B, R, G and C")
         where.append("c.color_identity <@ %(identity)s::text[]")
-        params["identity"] = colors
+        params["identity"] = colors  # a "C" matches no card's colors, so it does no harm here
+        if colors and "C" not in colors:  # no letters at all also means colorless
+            where.append("c.color_identity <> '{}'")
     if type_line:
         where.append(r"c.type_line ILIKE %(type_line)s ESCAPE '\'")
         params["type_line"] = f"%{escape_like(type_line)}%"

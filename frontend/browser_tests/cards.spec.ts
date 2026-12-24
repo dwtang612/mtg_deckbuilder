@@ -9,17 +9,21 @@ test("a visitor searches, filters, reloads and clears", async ({ page, site }) =
   await page.getByLabel("Card name").fill("test");
   await expect(page.locator(status)).toHaveText("2 cards");
   await page.getByLabel("Playable in").selectOption("Vintage");
-  await page.getByRole("button", { name: "Green" }).click();
+  await page.getByRole("button", { name: "Colorless" }).click();
+  await expect(page.locator(status)).toHaveText("1 card");
+  await page.getByRole("button", { name: "Red" }).click(); // colorless and red together
+  await expect(page.locator(status)).toHaveText("2 cards");
+  await page.getByRole("button", { name: "Colorless" }).click();
   await expect(page.locator(status)).toHaveText("1 card");
   await expect.poll(() => Object.fromEntries(site.searches.at(-1)!)).toMatchObject({
-    q: "test", format: "vintage", identity: "G", offset: "0",
+    q: "test", format: "vintage", identity: "R", offset: "0",
   });
-  await expect(page).toHaveURL("/cards/?q=test&format=vintage&colors=G");
+  await expect(page).toHaveURL("/cards/?q=test&format=vintage&colors=R");
 
   await page.reload();
   await expect(page.locator(status)).toHaveText("1 card");
   await expect(page.getByLabel("Card name")).toHaveValue("test");
-  await expect(page.getByRole("button", { name: "Green" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("button", { name: "Clear all" }).click();
   await expect(page.locator(status)).toHaveText("3 cards");

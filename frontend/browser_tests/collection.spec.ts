@@ -101,9 +101,14 @@ test("the collection is filtered by what describes a card or a copy", async ({ p
   await page.getByRole("button", { name: "Clear all" }).click();
   await expect(cards).toHaveCount(3);
   await expect(page.getByLabel("Type contains")).toHaveValue("");
-  await page.getByRole("button", { name: "Blue" }).click();
-  await expect(cards).toHaveCount(2); // the red card does not fit a blue deck
-  await page.getByRole("button", { name: "Blue" }).click();
+  await page.getByRole("button", { name: "Red" }).click();
+  await expect(cards).toHaveCount(1); // colorless cards show only when colorless is chosen too
+  await expect(cards).toContainText("Test Bolt");
+  await page.getByRole("button", { name: "Colorless" }).click();
+  await expect(cards).toHaveCount(3);
+  await page.getByRole("button", { name: "Red" }).click();
+  await expect(cards).toHaveCount(2);
+  await page.getByRole("button", { name: "Colorless" }).click();
   await page.getByLabel("Rules text contains").fill("3 damage");
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText("Test Bolt");

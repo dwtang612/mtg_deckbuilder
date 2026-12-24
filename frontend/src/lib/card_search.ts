@@ -55,7 +55,7 @@ export interface Filters {
   text: string;
   type: string;
   format: string;
-  colors: string; // letters in WUBRG order, or "C" alone for colorless
+  colors: string; // letters in WUBRGC order; "C" is colorless
   mana: string;
   price: string;
   rarity: string;
@@ -75,10 +75,10 @@ export const EMPTY: Search = {
   q: "", ...NO_FILTERS, sort: "popular", view: "cards", page: 1,
 };
 
+const inOrder = (colors: string) => Object.keys(COLORS).filter((c) => colors.includes(c)).join("");
 export const toggleColor = (colors: string, color: string): string => {
-  if (color === "C") return colors === "C" ? "" : "C";
   const next = colors.includes(color) ? colors.replace(color, "") : colors + color;
-  return [..."WUBRG"].filter((c) => next.includes(c)).join("");
+  return inOrder(next);
 };
 
 /** Reads the page's address. Anything it does not recognize is dropped, never sent on. */
@@ -88,7 +88,6 @@ export function readSearch(params: URLSearchParams): Search {
     const value = params.get(key) ?? "";
     return allowed.includes(value) ? value : "";
   };
-  const colors = params.get("colors") ?? "";
   const page = Number(params.get("page"));
   const view = params.get("view") === "printings" ? "printings" : "cards";
   return {
@@ -96,7 +95,7 @@ export function readSearch(params: URLSearchParams): Search {
     text: words("text", 100),
     type: words("type", 50),
     format: oneOf("format", Object.keys(FORMATS)),
-    colors: colors === "C" ? "C" : [..."WUBRG"].filter((c) => colors.includes(c)).join(""),
+    colors: inOrder(params.get("colors") ?? ""),
     mana: oneOf("mana", MANA_VALUES),
     price: parsePrice(params.get("price") ?? "") ?? "",
     rarity: oneOf("rarity", RARITIES),
@@ -137,8 +136,7 @@ export function addFilters(params: URLSearchParams, filters: Filters): void {
   set("max_cmc", filters.mana);
   set("max_price", parsePrice(filters.price));
   set("rarity", filters.rarity);
-  // An empty identity is a real filter: only cards with no color fit it.
-  if (filters.colors) params.set("identity", filters.colors === "C" ? "" : filters.colors);
+  set("identity", filters.colors);
 }
 
 /** How many of these filters are on. */

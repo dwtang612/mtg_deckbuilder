@@ -223,7 +223,8 @@ in to an account that exists works for anyone (Dennis, 2026-12-23). Opening mean
 - 9b: database backups, with one practice restore. Done 2026-12-23 (see "Backups"): the first
   run stored 1,137 entries (356 KB), and Dennis restored that file from Google in a practice run.
 - 9c: the account deletion test on the real project, and a limit on sign-up abuse: Cloudflare
-  Turnstile, built 2026-12-23 (see "The check that you are a person"); switching it on is by hand.
+  Turnstile (see "The check that you are a person"). Done 2026-12-23: the check is on, and a
+  throwaway account was created and deleted on the real services.
 - 9d: our own copies of the pictures (**proposed**), so pages do not depend on Scryfall's servers.
   Mana symbols served with the site; card pictures in Cloudflare R2, new ones copied by the daily
   sync, Scryfall's as the fallback. About 10 GB at the one size we show (40 sampled, 100 KB each),
@@ -366,14 +367,15 @@ like passwords.
 - [x] **No passwords of ours**: sign-in is the auth provider's; we store no password hashes.
   *Supabase Auth holds them; our schema has no credential column and the backend needs no
   Supabase secret at all (public keys only).*
-- [ ] **Delete my account**: one endpoint removes the user's inventory rows and the auth user.
+- [x] **Delete my account**: one endpoint removes the user's inventory rows and the auth user.
   *Code done (4c-2): `DELETE /api/me?confirm=delete-my-account` calls
   `app_private.delete_account`, which removes the collection and the Supabase user (its
   sessions cascade); proof in `test_privileges.py` and `test_account_api.py` against a
-  stand-in auth schema. Left: run it once against the real Supabase project at deployment.*
-- [ ] **Sign-up email**: Supabase's built-in email reaches only the project's own team, 2 an
-  hour, and is not for production (checked 2026-12-22). Connect Resend (Phase 9a)
-  before anyone else can create an account or reset a password.
+  stand-in auth schema. Run against the real Supabase project 2026-12-23, with a throwaway
+  account: the user and its cards were gone, and nothing else was.*
+- [x] **Sign-up email**: Supabase's built-in email reaches only the project's own team, 2 an
+  hour, and is not for production (checked 2026-12-22). *Resend sends it (Phase 9a); a throwaway
+  account was created and confirmed through it, 2026-12-23.*
 - [x] **Backups** enabled on the hosted DB. *Daily (see "Backups"); a stored one was downloaded and
   restored in a practice run, 2026-12-23.*
 - [x] **Privacy note**: the create-account form says what is kept: email and collection with
@@ -424,7 +426,7 @@ Request flow for `/deck/suggest`:
 | `POST /deck/validate` | none | free | parse, resolve, validate; returns cards (each with its `card`, the same fields as `/api/cards`), issues, parse errors, stats |
 | `POST /deck/analyze` | `X-Provider-Key` | ai | the above, then a Claude audit (simple tier), cached |
 | `POST /deck/suggest` | `X-Provider-Key` | ai | audit (cached or fresh), then the upgrade agent (deckbuilding tier), then validator re-checks; each add carries its `card` |
-| `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; each card carries `legalities` (every format's status) |
+| `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; `identity=UR` keeps cards of only those colors, and colorless ones only if `C` is among the letters (Dennis, 2026-12-23); each card carries `legalities` (every format's status) |
 | `GET /api/cards/{oracle_id}/legality` | none | free | the card's status in every format, and its recorded changes newest first (at most 200) |
 | `GET /api/legality/changes?format=&days=30&limit=100` | none | free | recent bans, unbans, restrictions and rotations across all cards (days 1 to 366, limit up to 500) |
 | `GET /api/cards/printings` | none | free | every paper printing of the matching cards (same filters; price, `max_price` and `rarity` are the printing's own), with set, number and rarity. Sorts by any column, both ways: the card sorts plus `type_`, `rarity_`, `set_` (name) and `code_` with `asc` or `desc` |
