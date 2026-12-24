@@ -155,7 +155,7 @@ that retired design; nothing in it reflects the current system.
       days in a row on the hosted sync
     - [x] 8b, the dashboard, 2026-12-23: the main page of a signed-in player (Dennis). 16 new API
       tests, 6 website unit tests and 7 browser tests. Awaiting review, and a look with real history
-  - [ ] Phase 9: open registration
+  - [ ] Phase 9: open registration. Open since 2026-12-24; one outside player's full run is left
   - [ ] Phase 10: friends
     - [x] 10a, usernames, 2026-12-23, before opening registration (see "Usernames"). Awaiting review
   - [ ] Phase 11: trades
@@ -214,10 +214,10 @@ history cannot be filled in later, so each day without it is missing from every 
 - Done when: the hosted sync has recorded several days in a row, a second run on one day adds
   nothing, and deleting an account deletes its history.
 
-**Phase 9: open registration.** Needed before anyone but Dennis can use the rest. Closed until then
-(2026-12-23): the lock is Supabase's "Allow new users to sign up" setting, off. The site hides
-the new account form unless built with `NEXT_PUBLIC_ACCOUNTS=on`, as the browser tests are. Signing
-in to an account that exists works for anyone (Dennis, 2026-12-23). Opening means both.
+**Phase 9: open registration.** Needed before anyone but Dennis can use the rest. Open since
+2026-12-24. The lock is Supabase's "Allow new users to sign up" setting: turning it off closes
+registration at once, and players who have an account still sign in. The site shows the new account
+form only when built with `NEXT_PUBLIC_ACCOUNTS=on` (set by hand in Vercel, for Production).
 - 9a: an email service (custom SMTP) in Supabase, so strangers can confirm and reset. Resend
   (Dennis, 2026-12-23): free up to 3,000 emails a month and 100 a day, sent from
   `auth.mtgdeckwright.com`. The page its links open is built; the service is set up by hand.
