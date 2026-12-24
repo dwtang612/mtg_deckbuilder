@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Notice } from "@/components/notice";
 import type { SignedIn } from "@/components/session";
@@ -82,6 +83,7 @@ function Friends({ session }: { session: SignedIn }) {
               note={`${when} ${longDay(p.since)}`}
               actions={actions}
               busy={busy}
+              open={people === lists?.friends}
               onAct={(what) => change(what, p.username)}
             />
           ))}
@@ -101,6 +103,9 @@ function Friends({ session }: { session: SignedIn }) {
               Yours is <span className="break-all text-ink">{session.username}</span>.
             </>
           )}
+        </p>
+        <p className="mt-2 text-muted">
+          Friends can see each other&apos;s cards and what they are worth today, never what was paid.
         </p>
         <form onSubmit={ask} className="mt-6 flex max-w-md items-end gap-3">
           <label className="block min-w-0 flex-1 space-y-1.5 text-sm">
@@ -174,12 +179,15 @@ function Row({
   note,
   actions,
   busy,
+  open,
   onAct,
 }: {
   name: string;
   note: string;
   actions: Action[];
   busy: boolean;
+  /** Whether their collection can be opened: only a friend's can. */
+  open: boolean;
   onAct: (what: FriendChange) => Promise<boolean>;
 }) {
   const [asking, setAsking] = useState<Action | null>(null); // "are you sure?"
@@ -205,17 +213,28 @@ function Row({
             </button>
           </>
         ) : (
-          actions.map((action) => (
-            <button
-              key={action.label}
-              className={action.what === "accept" ? "button button_primary" : "button"}
-              aria-label={`${action.label} ${name}`}
-              disabled={busy}
-              onClick={() => (action.sure ? setAsking(action) : onAct(action.what))}
-            >
-              {action.label}
-            </button>
-          ))
+          <>
+            {open && (
+              <Link
+                href={`/friends/collection/?player=${encodeURIComponent(name)}`}
+                className="button button_primary"
+                aria-label={`See the collection of ${name}`}
+              >
+                See cards
+              </Link>
+            )}
+            {actions.map((action) => (
+              <button
+                key={action.label}
+                className={action.what === "accept" ? "button button_primary" : "button"}
+                aria-label={`${action.label} ${name}`}
+                disabled={busy}
+                onClick={() => (action.sure ? setAsking(action) : onAct(action.what))}
+              >
+                {action.label}
+              </button>
+            ))}
+          </>
         )}
       </div>
     </li>

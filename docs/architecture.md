@@ -8,9 +8,9 @@ If code and this document disagree, fix one of them in the same change.
 A place for Magic: The Gathering players to keep their collection, follow what it is worth, see
 their friends' collections and trade with them. Card data and prices come from Scryfall.
 
-Direction (Dennis, 2026-12-23): collections, friends and trading come first (Phases 8 to 11
-below). The AI deck advice (Phase 3) is built but switched off on the website until later, as is
-the MCP server (Phase 7). Where it is used, Claude on the player's own API key is the only AI,
+Direction (Dennis, 2026-12-23): collections, friends and trading come first (see
+"Versions ahead"). The AI deck advice (Phase 3) is built but switched off on the website until later, as is
+the hosted MCP server. Where it is used, Claude on the player's own API key is the only AI,
 and it never invents cards: every card it names must come back from our database, and every
 suggested change passes a deterministic validator.
 
@@ -19,6 +19,20 @@ was rebuilt as this Python AI service in Dec 2026. `docs/legacy_architecture_v1.
 that retired design; nothing in it reflects the current system.
 
 ## Status
+
+Work is planned in versions since 2026-12-24 (Dennis), the same numbers players see on the site: one
+at a time, each on its own branch (`version_1.2`), reviewed and live before the next. "Versions ahead"
+says what each one holds. Before that it was planned in phases; their numbers stay on finished work
+below and in code comments, as history only.
+
+- [x] Version 1.2, a friend's collection, 2026-12-24 (see "Friends"). Awaiting review
+- [ ] **Next: version 1.3**, trade offers
+- [ ] Version 1.4, agreeing on a trade and swapping the cards
+- [ ] Version 2.0, paid AI deck upgrades
+- [ ] No version yet: a more flavorful home page, the phone layout in detail, the hosted MCP server
+- [ ] By about 2027-03-19, whatever the version: the end of Google's free trial (see "Deployment" below)
+
+Finished, with what is left to check:
 
 - [x] Step 1: repo setup, `.gitignore`, `docker-compose.yml`, `db/schema.sql`
 - [x] Phase 1: `scripts/ingest_scryfall.py` (delta ingestion, prices, pruning); live run verified
@@ -149,23 +163,16 @@ that retired design; nothing in it reflects the current system.
     does append the real address last
   - [ ] Before the free trial ends (about 2027-03-19): move to a paid account, and add the
     automatic billing kill switch first
-- [ ] **Next: Phases 8 to 11**, in that order; see "Collections, friends and trades" below
-  - [ ] Phase 8: value history and dashboard
-    - [x] 8a, recording, 2026-12-23 (see "Value history" below). Awaiting review, then several
-      days in a row on the hosted sync
-    - [x] 8b, the dashboard, 2026-12-23: the main page of a signed-in player (Dennis). 16 new API
-      tests, 6 website unit tests and 7 browser tests. Awaiting review, and a look with real history
-  - [ ] Phase 9: open registration. Open since 2026-12-24; one outside player's full run is left
-  - [ ] Phase 10: friends
-    - [x] 10a, usernames, 2026-12-23, before opening registration (see "Usernames"). Live
-    - [x] 10b, friend requests, 2026-12-24 (see "Friends"). Live
-  - [x] Version numbers and update notes on the site (Dennis, 2026-12-24); see "Versions" under Website. Awaiting review
-  - [ ] Phase 11: trades
-- [ ] After those, Phase 12: AI deck upgrades as a paid service, and the advice back on the website
-  (`NEXT_PUBLIC_DECK_ADVICE=on`); see "Paid AI upgrades" below
-- [ ] Later, Phase 7: hosted MCP server at `/mcp`, so players connect our card data and validator to
-  their own Claude app with one URL; see "Hosted MCP server" below. Public tools need only a
-  deployed backend; the collection tools need Phase 4
+- [x] Phase 8: value history and dashboard (version 0.9)
+  - [x] 8a, recording, 2026-12-23 (see "Value history" below). Awaiting review, then several
+    days in a row on the hosted sync
+  - [x] 8b, the dashboard, 2026-12-23: the main page of a signed-in player (Dennis). 16 new API
+    tests, 6 website unit tests and 7 browser tests. Awaiting review, and a look with real history
+- [ ] Phase 9: open registration (version 1.0). Open since 2026-12-24; one outside player's full run is left
+- [x] Phase 10a and 10b: friends (version 1.1)
+  - [x] Usernames, 2026-12-23, before opening registration (see "Usernames"). Live
+  - [x] Friend requests, 2026-12-24 (see "Friends"). Live
+  - [x] Version numbers and update notes on the site, 2026-12-24; see "Versions" under Website. Merged
 
 ### Launch decisions (2026-12-15)
 
@@ -177,7 +184,7 @@ that retired design; nothing in it reflects the current system.
   `X-Provider-Key` header. The backend uses it for that one request and discards it.
   Strangers can only spend their own money. Everything that is not AI (search, validation,
   browsing) needs no key at all.
-- **We pay for no AI** (until Phase 12). There is no key of ours anywhere: Gemini embeddings were removed and
+- **We pay for no AI** (until version 2.0). There is no key of ours anywhere: Gemini embeddings were removed and
   card search is Postgres full-text search. Our only running costs are hosting and the DB.
   Backend CORS allows the site's origin.
 - **Backend on Google Cloud Run (decided 2026-12-18).** Over Fly.io (about $3 a month,
@@ -198,12 +205,69 @@ that retired design; nothing in it reflects the current system.
   connect a hosted MCP server to the Claude they already use (claude.ai, the desktop app,
   Claude Code). Their Claude does the thinking on their own plan; our server only answers
   database and validator queries, so it costs us no AI and the player no API key. Nobody
-  downloads or runs our code. Phase 7.
+  downloads or runs our code. Not in a version yet.
 
-### Collections, friends and trades (Phases 8 to 11, planned 2026-12-23)
+### Versions ahead (planned 2026-12-23, in versions since 2026-12-24)
 
-One phase at a time, each reviewed and live before the next. Everything here is free and uses no
-AI. **Proposed** marks a choice Dennis has not confirmed yet.
+Each version is useful by itself, so the site is never left with half a feature. Versions 1.x are free
+and use no AI. **Proposed** marks a choice Dennis has not confirmed yet.
+
+**Version 1.2: a friend's collection.** Read only, friends only.
+- API: one route that gives a friend's cards, copies and today's prices, a page at a time, with the
+  collection's search and filters. What they paid, their gains and their value history are never sent,
+  not merely hidden (Dennis, 2026-12-24). Sorting by paid or gain is refused too, since the
+  order alone would tell.
+- Page: opened from the Friends page; the collection's wall and table, with nothing to edit.
+- The privacy note says that friends see your cards, in the same change.
+- Done when: tests prove that strangers, former friends and blocked players get nothing, and that no
+  answer holds what a friend paid.
+
+**Version 1.3: trade offers.**
+- Pick cards from both collections, and see each side's total and the difference at today's prices,
+  kept with the offer. Cash to even it out is only noted: the site never moves money.
+- Offers can be changed, declined, canceled, and expire.
+- Done when: only the two players can see an offer, and only while they are friends.
+
+**Version 1.4: agreeing and swapping.**
+- Agreeing sets the cards aside, so they cannot be promised twice (**proposed**).
+- After meeting, both press "We traded" (**proposed**, over changing collections when the offer is
+  accepted, which would be wrong until they meet). Both collections change in one transaction, or
+  neither does, after checking again that both still own the cards.
+- Past trades, kept for both players. Decide then: what a traded-in card counts as having cost, and
+  what a deleted account leaves in the other player's history.
+- Done when: tests show no copy is ever lost, doubled or traded twice, even with two trades
+  finishing at once.
+
+Every version keeps the rules of this document: the user ID from the token only, and the privacy note
+updated in the same change as anything new we keep or show to others.
+
+### Paid AI upgrades (version 2.0, planned 2026-12-23)
+
+Dennis's direction: collections, friends and trades stay free, and the AI deck building is what
+people pay for. Built after trades, because the player's collection is what makes the advice better
+than a chatbot's.
+
+- Step 1, permission and costs, before any code: ask Anthropic whether the monthly API credits of
+  Dennis's Claude plan may run a paid service (their credit terms say credits are for the account
+  holder's use; if not, ordinary API billing); ask Wizards and Scryfall about charging; check
+  Vercel's plan for commercial use; measure what real runs cost (a guess: $0.30 to $0.60 for
+  upgrades, under $0.10 for a review).
+- Step 2, better advice: upgrades from cards the player owns first, then ones friends could trade.
+- Step 3, our own key: on the server only (Secret Manager), in its own Anthropic workspace with a
+  monthly spend limit and auto-reload off, so the worst case is a pause, not a bill. A limit per
+  player. This replaces "We pay for no AI" and the no-server-key rule of the launch checklist, for
+  signed-in players with credits only. A player's own key stays free to use and is never mixed
+  with ours.
+- Step 4, credits: sold in packs, not as unlimited use (**proposed**), with one free review. A payment
+  company takes the cards; we never see card numbers. A run that fails costs no credit. Terms of
+  service, refunds and sales tax are settled first.
+- Done when: tests show nobody can run the AI on our key without a credit, no credit is spent twice
+  or lost, and the spend limit stops everything.
+
+Other income, only once people use the site: links to buy a card that pay us a share, donations, or
+a sponsor banner we host ourselves. Seeing cards, pictures and prices is never behind a payment.
+
+### How the finished phases were planned (Phases 8 and 9)
 
 **Phase 8: value history and dashboard.** First, because Scryfall gives only today's prices:
 history cannot be filled in later, so each day without it is missing from every chart.
@@ -233,57 +297,6 @@ form only when built with `NEXT_PUBLIC_ACCOUNTS=on` (set by hand in Vercel, for 
   plan, our own copies in Cloudflare R2, was dropped: Scryfall's API rules appear to forbid
   republishing its data, no permission was found, and being blocked would cost us the card data too.
 - Done when: someone outside the team registers, imports a collection and deletes the account.
-
-**Phase 10: friends.**
-- 10a, usernames: unique, chosen by the player, shown instead of the email address, which no
-  other player ever sees. Built 2026-12-23, ahead of Phase 9's opening; see "Usernames".
-- 10b, requests: by exact username (no public directory); accept, decline, remove, block. Built
-  2026-12-24; see "Friends".
-- 10c, a friend's collection: read only, friends only. What they paid, their gains and their
-  history are never sent, not merely hidden (**proposed**).
-- Done when: tests prove that strangers, former friends and blocked players get nothing.
-
-**Phase 11: trades.**
-- 11a, offers: cards from both collections, each side's total and the difference at today's
-  prices, kept with the offer. Cash to even it out is only noted: the site never moves money.
-- 11b, agreement: decline, change, cancel, expire. Agreeing sets the cards aside, so they
-  cannot be promised twice (**proposed**).
-- 11c, the swap: after meeting, both press "We traded" (**proposed**, over changing collections
-  when the offer is accepted, which would be wrong until they meet). Both collections change in
-  one transaction, or neither does, after checking again that both still own the cards.
-- 11d: past trades, kept for both players. Decide then: what a traded-in card counts as having
-  cost, and what a deleted account leaves in the other player's history.
-- Done when: tests show no copy is ever lost, doubled or traded twice, even with two trades
-  finishing at once.
-
-### Paid AI upgrades (Phase 12, planned 2026-12-23)
-
-Dennis's direction: collections, friends and trades stay free, and the AI deck building is what
-people pay for. Built after trades, because the player's collection is what makes the advice better
-than a chatbot's.
-
-- 12a, permission and costs, before any code: ask Anthropic whether the monthly API credits of
-  Dennis's Claude plan may run a paid service (their credit terms say credits are for the account
-  holder's use; if not, ordinary API billing); ask Wizards and Scryfall about charging; check
-  Vercel's plan for commercial use; measure what real runs cost (a guess: $0.30 to $0.60 for
-  upgrades, under $0.10 for a review).
-- 12b, better advice: upgrades from cards the player owns first, then ones friends could trade.
-- 12c, our own key: on the server only (Secret Manager), in its own Anthropic workspace with a
-  monthly spend limit and auto-reload off, so the worst case is a pause, not a bill. A limit per
-  player. This replaces "We pay for no AI" and the no-server-key rule of the launch checklist, for
-  signed-in players with credits only. A player's own key stays free to use and is never mixed
-  with ours.
-- 12d, credits: sold in packs, not as unlimited use (**proposed**), with one free review. A payment
-  company takes the cards; we never see card numbers. A run that fails costs no credit. Terms of
-  service, refunds and sales tax are settled first.
-- Done when: tests show nobody can run the AI on our key without a credit, no credit is spent twice
-  or lost, and the spend limit stops everything.
-
-Other income, only once people use the site: links to buy a card that pay us a share, donations, or
-a sponsor banner we host ourselves. Seeing cards, pictures and prices is never behind a payment.
-
-Every phase keeps the rules below: the user ID from the token only, and the privacy note updated
-in the same change as anything new we keep or show to others.
 
 ### Launch checklist (blocks going public)
 
@@ -383,7 +396,7 @@ like passwords.
 - [x] **Backups** enabled on the hosted DB. *Daily (see "Backups"); a stored one was downloaded and
   restored in a practice run, 2026-12-23.*
 - [x] **Privacy note**: the create-account form says what is kept: email, username, friends and collection with
-  its daily value, the password with Supabase, Resend's delivery logs, backups kept 30 days, and the hosts' request logs, which include IP addresses.
+  its daily value (and that friends see its cards and prices), the password with Supabase, Resend's delivery logs, backups kept 30 days, and the hosts' request logs, which include IP addresses.
 
 ## AI architecture
 
@@ -439,6 +452,7 @@ Request flow for `/deck/suggest`:
 | `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID, own email, username (null until chosen), the day it may next be changed (null: now) and how many friend requests await an answer; 401 without a valid token, 503 if sign-in is not configured |
 | `POST /api/me/username` | sign-in | free | choose your username, or change it, once a year: `{"username": "..."}`, 3 to 20 letters, digits or underscores; 409 if it is not available or too soon |
 | `GET /api/friends` | sign-in | free | your friends, requests received and sent, and players you blocked: usernames and dates only |
+| `GET /api/friends/collection?username=` | sign-in | free | a friend's cards, copies and today's prices, searched, filtered and paged like your own collection; no order by paid or gain (422); one same 404 for anyone who is not your friend |
 | `POST /api/friends/request`, `/accept`, `/remove`, `/block`, `/unblock` | sign-in | free | `{"username": "..."}`; each answers with your new lists. `request` accepts if they asked first; `remove` also declines, and takes back your own; 404 for a name nobody has |
 | `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `max_cmc`, and the copy's own `rarity` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
@@ -706,8 +720,18 @@ Data quirks seen in the live file (relevant to Phase 2):
   or a request that is declined simply disappears from the other's list.
 - Changes to one pair happen one at a time, under a lock, so asking, accepting and blocking at the
   same moment always leave one clear state.
-- Anything shown to a friend (10c) must check for an accepted friendship and no block, in either
-  direction, in the same query.
+- **A friend's collection** (version 1.2, `app/friends/collection/`). Read only. One query looks for an
+  accepted friendship and no block in either direction, on every request, and only then is anything of
+  theirs read. Anyone else gets one same 404, whoever they are.
+- What is sent is a list of named fields (`SHARED_FIELDS` and `SHARED_TOTALS` in `services/inventory.py`),
+  so a field added to collections later stays private until it is named there. Never what was paid,
+  the gain or the history (Dennis, 2026-12-24), nor an order by them, which would tell. A test holds
+  the list written out.
+- `shared_collection` is the one function there whose user is not the caller. Anything else shown to
+  friends must go through the same check.
+- The page uses the wall, table and filters of the player's own collection
+  (`collection_lists.tsx`, `collection_filters.tsx`); the columns for paid and gain exist only for
+  entries that hold them.
 - `GET /api/me` counts waiting requests, for the mark beside Friends in the header. Nothing is emailed.
 - In every backup. After a move to a new Supabase project, friendships follow each returning player.
 
@@ -1091,9 +1115,11 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   they need a paid plan and would carry more than a page's address.
 - **Versions** (2026-12-24, `lib/releases.ts`). The list of releases is the one source: its first entry
   is the version at the bottom of every page, which links to `/updates/`. **Every change a player would
-  notice adds an entry in the same pull request**, in plain words: the middle number for something
-  new, the last for fixes only. `package.json` carries the same number (a unit test compares them).
-  Versions before 1.1 were written down afterwards.
+  notice adds an entry in the same pull request**, in plain words, grouped as New, Improved and
+  Fixed (Dennis, 2026-12-24). A fix says what players saw go wrong. The middle number is for something new,
+  the last for fixes and improvements only. `package.json` carries the same number (a unit test compares them).
+  Versions before 1.1 were written down afterwards. The plan uses the same numbers: a planned version is
+  one middle number, and fixes in between take the last one.
 - **Reports.** A small link at the bottom of every page opens a new issue on the public GitHub
   repository (2026-12-23). It needs a GitHub account; reports without one are for later.
 - **Decks** (`src/app/decks/`, `src/lib/decks.ts`). The list as typed is saved at every change, in
@@ -1279,6 +1305,8 @@ The API runs as one container on Cloud Run in `us-east4` (Virginia, next to Supa
    (Settings, Secrets and variables, Actions, Variables; or `gh variable set`).
 8. Actions tab, `deploy_api`, "Run workflow" on `main`. It prints the URL when healthy.
 
+### Hosted MCP server (no version yet)
+
 A remote MCP server (Streamable HTTP transport) mounted at `/mcp` on the same FastAPI app,
 built with the official `mcp` Python SDK in stateless mode. A player adds the URL as a custom
 connector in their Claude app; nothing is installed on their machine. A local (stdio) server
@@ -1313,7 +1341,7 @@ personal tools limit per authenticated user. Revisit once real traffic shapes ar
 **Auth for personal tools** follows the MCP authorization spec (OAuth 2.1): the server
 publishes protected-resource metadata pointing at our auth provider (Phase 4), and the
 player's Claude app runs the sign-in. The user-ID-from-token-only rule applies unchanged.
-Until Phase 4 ships, only the public tools exist.
+Accounts exist since Phase 4, so both kinds of tools can be built.
 
 Open questions for build time:
 - Which Claude plans allow custom connectors, and any review step for listing in a
@@ -1341,7 +1369,7 @@ errors never echo input; a test drives every tool through an in-process MCP clie
 │   │   ├── core/validator.py
 │   │   ├── services/        # search_cards, deck_validation, llm/ (Claude on the user's key)
 │   │   ├── api/             # deck routes
-│   │   └── mcp/             # Phase 7: hosted MCP server, mounted at /mcp
+│   │   └── mcp/             # later: hosted MCP server, mounted at /mcp
 │   └── tests/               # pytest; fixtures are tiny curated JSON, never bulk dumps
 ├── scripts/                 # ingest_scryfall.py, backup_database.py, restore_backup.py
 ├── frontend/                # Next.js (TS + Tailwind)
@@ -1416,7 +1444,7 @@ Test suites (`backend/tests/`):
 | `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price, rarity and filters, every column's sort both ways, paging, totals), 404s, 422s, rate limit | test DB |
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, usernames (changed once a year, old ones held, unique even when asked at once, refused without echo), no route sends another player's email, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
-| `test_friends_api.py` | asking, accepting, declining, cancelling, removing; a blocked player cannot tell; third players change nothing; the limit on requests; both asking at once; no IDs or addresses in any answer; deleted accounts | test DB |
+| `test_friends_api.py` | asking, accepting, declining, cancelling, removing; a blocked player cannot tell; third players change nothing; the limit on requests; both asking at once; a friend's collection open to friends of that moment only, and without what was paid; no IDs or addresses in any answer; deleted accounts | test DB |
 | `test_backup.py` | a backup comes back exactly and holds no passwords; a restore refuses a database with data and damaged files; what `mtg_backup` may do; accounts matched by confirmed email only; both scripts | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
 | `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, every filter, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |

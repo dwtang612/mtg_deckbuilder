@@ -79,3 +79,58 @@ test("the page needs a sign-in, and returns to itself", async ({ page, site }) =
   await signOut(page);
   await expect(page.getByText("Ann", { exact: true })).toHaveCount(0);
 });
+
+test("a friend's cards are shown with today's prices, and nothing of what was paid", async ({ page, site }) => {
+  site.own(0, 0, { quantity: 2, paid_each: "0.77" });
+  site.own(1, 0);
+  site.friendCards = site.owned;
+  site.owned = [];
+  site.friends.friends = [{ username: "Ann", since }];
+  await signIn(page);
+  await page.goto("/friends/");
+  await page.getByRole("link", { name: "See the collection of Ann" }).click();
+  await expect(page).toHaveURL("/friends/collection/?player=Ann");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Ann");
+  await expect(main).toContainText("3 copies of 2 cards, worth");
+  await main.getByRole("button", { name: /^Test Ring/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Test Ring" });
+  await expect(dialog).toContainText("Copies2");
+  await expect(dialog.getByRole("button")).toHaveCount(1); // only the one that closes it
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "Table" }).click();
+  await expect(main.getByRole("columnheader").last()).toContainText("Value");
+  await expect(main.getByRole("columnheader")).toHaveCount(7);
+  await expect(main).not.toContainText(/paid|gain|0\.77/i);
+  for (const name of ["Select", "Import", "Export", "Delete all"])
+    await expect(main.getByRole("button", { name })).toHaveCount(0);
+
+  await page.getByLabel("Search this collection").fill("bolt");
+  await expect(main).toContainText("1 copy found");
+  await expect(main.getByRole("button", { name: "Test Ring" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await expect(main.getByRole("button", { name: "Test Ring" })).toBeVisible();
+});
+
+test("a collection closes as soon as two players are no longer friends", async ({ page, site }) => {
+  site.friendCards = [site.own(0, 0)];
+  site.friends.friends = [{ username: "Ann", since }];
+  await signIn(page);
+  await page.goto("/friends/collection/?player=Ann");
+  await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeVisible();
+  site.friends.friends = []; // Ann ended it while the page was open
+  await page.getByLabel("Finish").selectOption("nonfoil");
+  await expect(page.getByRole("heading", { name: "Not open to you" })).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText("Test Ring");
+});
+
+test("a friend with no cards, and a collection that needs a sign-in", async ({ page, site }) => {
+  site.friends.friends = [{ username: "Ann", since }];
+  await page.goto("/friends/collection/?player=Ann");
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
+  await expect(page).toHaveURL("/sign_in/?next=%2Ffriends%2Fcollection%2F%3Fplayer%3DAnn");
+  await signIn(page);
+  await page.goto("/friends/collection/?player=Ann");
+  await expect(page.getByText("Ann has no cards in their collection yet.")).toBeVisible();
+});

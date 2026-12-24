@@ -139,8 +139,9 @@ export default function SignInPage() {
         {mode === "create" && (
           <p className="text-sm leading-relaxed text-muted">
             We keep your email address, your username, the collection you enter with a daily record of
-            what it is worth, and your list of friends, requests and blocked players. Supabase runs our sign-in and holds your password, which we never see. Your
-            browser checks it against known data leaks at Have I Been Pwned without sending it.
+            what it is worth, and your list of friends, requests and blocked players. Friends you accept
+            can see your cards and their prices today, never what you paid or your email address.
+            Supabase runs our sign-in and holds your password, which we never see. Your browser checks it against known data leaks at Have I Been Pwned without sending it.
             Resend delivers our emails about your account. Resend and our hosting companies keep
             logs, including email and IP addresses, for a limited time. You can delete everything
             else at any time on the Account page; our backup copies of it are gone 30 days later.

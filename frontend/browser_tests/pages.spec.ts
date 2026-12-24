@@ -34,12 +34,13 @@ test.describe("on a phone", () => {
     }
     site.username = "W".repeat(20);
     const long = { username: "M".repeat(20), since: "2026-12-23" };
+    site.friendCards = site.owned;
     site.friends = { friends: [long], received: [long], sent: [long], blocked: [long] };
     await signIn(page);
     for (const [path, last] of [
       ["/", "Release years"], ["/cards/", "Test Ring"], ["/decks/", "Test Ring"],
       ["/collection/", "Test Ring"], ["/account/", "Set a new password"],
-      ["/friends/", "Blocked"],
+      ["/friends/", "Blocked"], [`/friends/collection/?player=${long.username}`, "Test Ring"],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
@@ -148,6 +149,8 @@ test("every page names the site's version, and leads to what is new in it", asyn
   const newest = page.getByRole("main").getByRole("region").first();
   await expect(newest).toHaveAccessibleName(RELEASES[0].title);
   await expect(newest).toContainText(`Version ${VERSION},`);
+  const opening = page.getByRole("region", { name: "Open to everyone" });
+  await expect(opening.getByRole("heading", { level: 3 })).toHaveText(["New", "Improved", "Fixed"]);
 });
 
 test("the logo is in the browser tab, and in the header without crowding it", async ({ page }) => {

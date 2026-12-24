@@ -218,6 +218,15 @@ SORTS = {
     for way in ("asc", "desc")
 }
 
+# What a friend may see of a collection: named here, so a field added later stays private. What
+# the player paid is left out of the orders too, since the order alone would tell.
+SHARED_FIELDS = (
+    "scryfall_id", "oracle_id", "name", "code", "set_name", "finish", "condition", "language",
+    "quantity", "price_usd", "value_usd", "image_normal", "image",
+)  # fmt: skip
+SHARED_TOTALS = ("entries", "copies", "cards", "value_usd", "unpriced_entries")
+SHARED_SORTS = frozenset(s for s in SORTS if s.rsplit("_", 1)[0] not in ("paid", "gain"))
+
 
 @dataclass(frozen=True, slots=True)
 class Filters:
@@ -294,6 +303,19 @@ def list_collection(
         ).fetchone()
         found["value_usd"] = float(found["value_usd"])
     return {"items": [_shape(r) for r in rows], "found": found, "totals": totals}
+
+
+def shared_collection(conn: psycopg.Connection, owner_id: UUID, **listing: Any) -> dict[str, Any]:
+    """`list_collection` as a friend may see it. The one function here whose user is not the caller:
+    `api/friends.py` calls it only after finding that the two are friends."""
+    if listing["sort"] not in SHARED_SORTS:
+        raise InventoryError(422, "unknown sort")
+    page = list_collection(conn, owner_id, **listing)
+    return {
+        "items": [{name: item[name] for name in SHARED_FIELDS} for item in page["items"]],
+        "found": page["found"],
+        "totals": {name: page["totals"][name] for name in SHARED_TOTALS},
+    }
 
 
 def collection_totals(conn: psycopg.Connection, user_id: UUID) -> dict[str, Any]:

@@ -18,14 +18,17 @@ const FEATURES = [
     text: "Filter by rules text, format, color, rarity, mana value and price. Compare every printing in one table.",
   },
   {
+    title: "Friends",
+    text: "Ask by username, then look through each other's cards and what they are worth today. What you paid stays private.",
+  },
+  {
     title: "Deck checking",
     text: "Paste a decklist to check it against its format's rules, and see its mana curve and total price.",
   },
 ];
 
-// Said to be coming until each one is live: docs/architecture.md, Phases 10 and 11.
+// Said to be coming until each one is live: docs/architecture.md, "Versions ahead".
 const COMING = [
-  { title: "Friends", text: "see what your friends own, and show them yours." },
   { title: "Trades", text: "offer a trade, compare both sides' prices, and settle it in person." },
 ];
 
@@ -105,7 +108,7 @@ function Welcome() {
       </section>
       <section
         aria-label="What Deckwright does"
-        className="grid gap-10 pt-12 pb-6 md:grid-cols-3 md:gap-12 lg:pt-16 lg:pb-12"
+        className="grid gap-10 pt-12 pb-6 sm:grid-cols-2 md:gap-12 lg:grid-cols-4 lg:gap-10 lg:pt-16 lg:pb-12"
       >
         {FEATURES.map(({ title, text }) => (
           <div key={title}>

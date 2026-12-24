@@ -1,4 +1,4 @@
-"""Friends (Phase 10b): requests by exact username, friends, and blocks. Signed in only.
+"""Friends: requests by exact username, friends, blocks, and a friend's collection. Signed in only.
 
 Players are named by username in both directions: no route takes or returns a user ID or an email
 address, and there is no list of players to browse. Every change answers with your new lists.
@@ -12,12 +12,14 @@ from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.account import CurrentUser
+from app.api.inventory import Listing
 from app.api.limits import free_rate_limit, require_https
 from app.db import get_pool
+from app.services import inventory as inv
 
 MAX_WAITING = 50  # unanswered requests of one player, so nobody can write to everybody
 
@@ -28,10 +30,13 @@ router = APIRouter(
 )
 
 
+USERNAME = r"^[A-Za-z0-9_]{3,20}$"
+
+
 class PlayerRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{3,20}$")]
+    username: Annotated[str, Field(pattern=USERNAME)]
 
 
 def _lists(conn: psycopg.Connection, me: UUID) -> dict[str, list[dict[str, Any]]]:
@@ -88,6 +93,37 @@ def friends(user: CurrentUser) -> dict[str, Any]:
     """Your friends, the requests you received and sent, and the players you blocked."""
     with get_pool().connection() as conn:
         return _lists(conn, user.id)
+
+
+@router.get("/collection")
+def friend_collection(
+    username: Annotated[str, Query(pattern=USERNAME)], user: CurrentUser, listing: Listing
+) -> dict[str, Any]:
+    """A friend's cards and today's prices, searched, filtered and sorted like your own collection.
+    What they paid, their gains and their history are never in the answer, and cannot be sorted by.
+
+    404 for anyone who is not your friend now, in the same words whether they never were, ended it,
+    blocked you, or do not exist."""
+    with get_pool().connection() as conn:
+        friend = conn.execute(
+            """
+            SELECT p.user_id, p.username
+            FROM players p
+            JOIN friendships f ON (f.requester, f.addressee)
+                 IN ((%(me)s, p.user_id), (p.user_id, %(me)s))
+            WHERE lower(p.username) = lower(%(username)s) AND f.accepted_at IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker, b.blocked)
+                              IN ((%(me)s, p.user_id), (p.user_id, %(me)s)))
+            """,
+            {"me": user.id, "username": username},
+        ).fetchone()
+        if friend is None:
+            raise HTTPException(404, "You are not friends with this player.")
+        try:
+            shared = inv.shared_collection(conn, friend["user_id"], **listing)
+        except inv.InventoryError as exc:
+            raise HTTPException(exc.status, exc.message) from None
+    return {"username": friend["username"], **shared}
 
 
 @router.post("/request")
