@@ -342,6 +342,34 @@ def test_the_database_itself_refuses_to_delete_an_owned_printing(conn, tmp_path,
         conn.execute("DELETE FROM printings")
 
 
+def _trade(conn, scryfall_id) -> None:
+    """An offer of a card that nobody owns any more."""
+    conn.execute(
+        "INSERT INTO players VALUES (gen_random_uuid(), 'Ann'), (gen_random_uuid(), 'Ben')"
+        " ON CONFLICT DO NOTHING"
+    )
+    conn.execute(
+        "WITH t AS (INSERT INTO trades (starter, other, expires_at) SELECT a.user_id, b.user_id,"
+        " now() FROM players a, players b WHERE a.username = 'Ann' AND b.username = 'Ben'"
+        " RETURNING id) INSERT INTO trade_items SELECT id, true, %s, 'foil', 'NM', 'en', 1 FROM t",
+        (scryfall_id,),
+    )
+
+
+def test_a_traded_printing_is_kept_and_follows_a_reissue(conn, tmp_path, ingest_script):
+    ingest_script.ingest_file(conn, _write_bulk(tmp_path, [SOL_RING, DELVER]))
+    dropped, old = printing(DELVER, "isd", "51"), printing(SOL_RING, "c21", "263")
+    many = [printing(SOL_RING, "sld", str(n)) for n in range(1, 20)]
+    ingest_script.ingest_printings(conn, _printings_file(tmp_path, [dropped, old, *many]))
+    _trade(conn, dropped["id"])
+    _trade(conn, old["id"])
+    new = printing(SOL_RING, "c21", "263")  # same set and number, new Scryfall id
+    ingest_script.ingest_printings(conn, _printings_file(tmp_path, [new, *many]))
+    traded = conn.execute("SELECT scryfall_id::text FROM trade_items").fetchall()
+    assert sorted(traded) == sorted([(dropped["id"],), (new["id"],)])
+    assert repo.prune_missing(conn, {SOL_RING["oracle_id"]}, min_ratio=0) == 0
+
+
 # ---- legality history (the cards_legality_changes trigger) -------------------------------
 
 

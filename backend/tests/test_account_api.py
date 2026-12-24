@@ -47,6 +47,7 @@ def test_signed_in_user_is_returned(client, supa):
         "username": None,
         "username_locked_until": None,
         "friend_requests": 0,
+        "trade_offers": 0,
     }
 
 

@@ -15,6 +15,7 @@ from app.api.limits import free_rate_limit, require_https
 from app.auth import SIGN_IN_REQUIRED, AuthError, AuthUser, verify_token
 from app.config import get_settings
 from app.db import get_pool
+from app.services import trades
 
 # auto_error=False: our own dependency decides the status and message, and /docs still shows
 # an Authorize box for pasting a Supabase access token.
@@ -56,8 +57,9 @@ _PLAYER = """SELECT username, CASE WHEN free_on > today THEN free_on END AS lock
 @router.get("/api/me")
 def me(user: CurrentUser) -> dict[str, Any]:
     """You: your username (null until you choose one), the day you may next change it (null: now),
-    how many friend requests await your answer, and your own email address, which comes from your
-    token. No route ever returns another player's address: our database does not hold them."""
+    how many friend requests and trade offers await your answer, and your own email address, which
+    comes from your token. No route ever returns another player's address: our database does
+    not hold them."""
     with get_pool().connection() as conn:
         row = conn.execute(_PLAYER, (user.id,)).fetchone()
         waiting = conn.execute(
@@ -66,12 +68,14 @@ def me(user: CurrentUser) -> dict[str, Any]:
             "                 WHERE blocker = f.addressee AND blocked = f.requester)",
             (user.id,),
         ).fetchone()["n"]
+        offers = trades.waiting(conn, user.id)
     return {
         "user_id": str(user.id),
         "email": user.email,
         "username": row["username"] if row else None,
         "username_locked_until": row["locked_until"] if row else None,
         "friend_requests": waiting,
+        "trade_offers": offers,
     }
 
 

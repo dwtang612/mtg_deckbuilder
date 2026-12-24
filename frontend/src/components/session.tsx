@@ -16,6 +16,9 @@ export interface SignedIn {
   /** How many requests await the player's answer. */
   friendRequests: number;
   onFriendRequests: (count: number) => void;
+  /** The same for trade offers; undefined while not known, or if the server cannot do trades yet. */
+  tradeOffers: number | undefined;
+  onTradeOffers: (count: number) => void;
 }
 export type Session = { status: "loading" | "signed_out" | "unavailable" } | SignedIn;
 
@@ -32,6 +35,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   });
   const [name, setName] = useState<(Username & { userId: string }) | null>(null);
   const [requests, setRequests] = useState({ userId: "", count: 0 });
+  const [offers, setOffers] = useState<{ userId: string; count?: number }>({ userId: "" });
   const userId = account.status === "signed_in" ? account.userId : null;
 
   useEffect(() => {
@@ -53,6 +57,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       (me) => {
         setName({ ...me, userId });
         setRequests({ userId, count: me.friend_requests });
+        setOffers({ userId, count: me.trade_offers });
       },
       () => {}, // the site works without it; the next page load asks again
     );
@@ -61,6 +66,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const onFriendRequests = useCallback(
     (count: number) => userId && setRequests({ userId, count }),
+    [userId],
+  );
+  const onTradeOffers = useCallback(
+    (count: number) => userId && setOffers({ userId, count }),
     [userId],
   );
   const own = name?.userId === userId ? name : null;
@@ -73,6 +82,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           onUsername: (saved) => setName({ ...saved, userId: account.userId }),
           friendRequests: requests.userId === userId ? requests.count : 0,
           onFriendRequests,
+          tradeOffers: offers.userId === userId ? offers.count : undefined,
+          onTradeOffers,
         }
       : account;
   return <SessionContext value={session}>{children}</SessionContext>;

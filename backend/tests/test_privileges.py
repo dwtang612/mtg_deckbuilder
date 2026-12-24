@@ -185,13 +185,22 @@ def test_the_app_role_changes_usernames_but_not_whose_they_are(auth_users):
         conn.execute("UPDATE friendships SET accepted_at = now()")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("UPDATE friendships SET requester = addressee")
-    auth_users.execute("GRANT SELECT ON players, friendships, blocks TO mtg_outsider")
+        conn.execute(
+            "INSERT INTO trades (starter, other, expires_at) VALUES (%s, %s, now())", (ME, YOU)
+        )
+        conn.execute("UPDATE trades SET status = 'canceled'")
+        for sql in ("UPDATE trades SET starter = other", "UPDATE trade_items SET quantity = 2"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(sql)
+    auth_users.execute("GRANT SELECT ON players, friendships, blocks, trades TO mtg_outsider")
     try:
         with as_role(auth_users, "mtg_outsider") as conn:  # row-level security: no policy
-            for table in ("players", "friendships", "blocks"):
+            for table in ("players", "friendships", "blocks", "trades"):
                 assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
     finally:
-        auth_users.execute("REVOKE SELECT ON players, friendships, blocks FROM mtg_outsider")
+        auth_users.execute(
+            "REVOKE SELECT ON players, friendships, blocks, trades FROM mtg_outsider"
+        )
 
 
 def test_other_roles_see_no_legality_history(auth_users):

@@ -167,7 +167,8 @@ function Friends({ session, path }: { session: SignedIn; path: string }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "error" | "info"; text: string } | null>(null);
   const changes = useRef(0);
-  const { onFriendRequests } = session;
+  const { onFriendRequests, tradeOffers } = session;
+  const { setOpen } = useFriendsWindow();
 
   // Asked again on every page the player moves to, since the window can stay open for hours.
   useEffect(() => {
@@ -238,6 +239,8 @@ function Friends({ session, path }: { session: SignedIn; path: string }) {
               busy={busy}
               open={people === lists?.friends && !p.private}
               tucked={people === lists?.friends}
+              trades={people === lists?.friends && tradeOffers !== undefined}
+              onTrade={() => setOpen(false)}
               onAct={(what) => change(() => changeFriends(what, p.username))}
             />
           ))}
@@ -247,6 +250,18 @@ function Friends({ session, path }: { session: SignedIn; path: string }) {
 
   return (
     <>
+      {tradeOffers !== undefined && (
+        <Link
+          href="/trades/"
+          onClick={() => setOpen(false)}
+          className="flex min-h-11 items-center justify-between gap-3 border-b border-line px-4 text-sm font-semibold transition-colors duration-350 hover:text-brass"
+        >
+          Trades
+          <span className={`font-normal ${tradeOffers ? "text-brass" : "text-muted"}`}>
+            {tradeOffers ? `${tradeOffers} for you to answer` : "See your offers"}
+          </span>
+        </Link>
+      )}
       <div className="space-y-3 border-b border-line p-4">
         <form onSubmit={ask} className="flex items-end gap-2">
           <label className="block min-w-0 flex-1 space-y-1.5 text-sm">
@@ -349,6 +364,8 @@ function Row({
   busy,
   open,
   tucked,
+  trades,
+  onTrade,
   onAct,
 }: {
   name: string;
@@ -359,10 +376,23 @@ function Row({
   open: boolean;
   /** Whether the actions wait behind a button, so that many friends fit in view. */
   tucked: boolean;
+  /** Whether a trade can be offered to them. */
+  trades: boolean;
+  onTrade: () => void;
   onAct: (what: FriendChange) => Promise<boolean>;
 }) {
   const [asking, setAsking] = useState<Action | null>(null); // "are you sure?"
   const [more, setMore] = useState(false);
+  const trade = (look: string) => (
+    <Link
+      href={`/trades/offer/?player=${encodeURIComponent(name)}`}
+      onClick={onTrade}
+      className={look}
+      aria-label={`Offer ${name} a trade`}
+    >
+      Offer a trade
+    </Link>
+  );
   return (
     <li className="space-y-2.5 py-3">
       <div className="flex items-center gap-2">
@@ -379,6 +409,7 @@ function Row({
             See cards
           </Link>
         )}
+        {!open && trades && !asking && trade(`${SMALL} shrink-0`)}
         {tucked && !asking && (
           <button
             aria-label={`More for ${name}`}
@@ -408,6 +439,7 @@ function Row({
             </>
           ) : (
             <>
+              {open && trades && trade(SMALL)}
               {actions.map((action) => (
                 <button
                   key={action.label}

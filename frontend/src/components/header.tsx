@@ -17,7 +17,7 @@ export function Header() {
   const path = usePathname();
   const friends = useFriendsWindow();
   const signedIn = session.status === "signed_in";
-  const requests = session.status === "signed_in" ? session.friendRequests : 0;
+  const requests = session.status === "signed_in" ? session.friendRequests + (session.tradeOffers ?? 0) : 0;
   const item = (href: string, label: string, username?: string | null) => (
     <Link
       href={href}

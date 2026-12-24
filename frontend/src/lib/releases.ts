@@ -24,6 +24,23 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.3.0",
+    day: "2026-12-24",
+    title: "Trade offers",
+    added: [
+      "Offer a friend a trade: pick cards from your collection and from theirs, and see what each side is worth at today's prices as you go.",
+      "Note some cash to even it out. It is only written down: you settle it yourselves when you meet.",
+      "Accept an offer, decline it, or suggest a change and send it back. You can take back your own at any time.",
+      "A Trades page with the offers that wait for you, the ones you sent, what you agreed on and past trades. Open it from the Friends window.",
+      "Each offer keeps the prices of the day it was made, and shows today's beside them if they have moved.",
+      "Offers close by themselves after 14 days without an answer, and when two players stop being friends.",
+      "Private collections stay private: you can offer your own cards to anyone you are friends with, but nobody else can pick from them.",
+    ],
+    improved: [
+      "The dot beside Friends in the header also shows when a trade offer is waiting for you.",
+    ],
+  },
+  {
     version: "1.2.2",
     day: "2026-12-24",
     title: "A window for friends",

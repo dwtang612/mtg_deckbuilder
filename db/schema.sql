@@ -306,6 +306,41 @@ CREATE TABLE IF NOT EXISTS blocks (
 );
 CREATE INDEX IF NOT EXISTS blocks_blocked_idx ON blocks (blocked);
 
+-- Trade offers between two friends (version 1.3). `starter` made the first offer; whose answer is
+-- awaited is starter_turn. Changing an offer rewrites it and counts `revision` up, so nobody can
+-- accept one that changed under their eyes. An open offer past expires_at counts as expired.
+CREATE TABLE IF NOT EXISTS trades (
+    id                UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+    starter           UUID          NOT NULL REFERENCES players (user_id) ON DELETE CASCADE ON UPDATE CASCADE,
+    other             UUID          NOT NULL REFERENCES players (user_id) ON DELETE CASCADE ON UPDATE CASCADE,
+    status            TEXT          NOT NULL DEFAULT 'open'
+                                    CHECK (status IN ('open', 'accepted', 'declined', 'canceled')),
+    starter_turn      BOOLEAN       NOT NULL DEFAULT false,
+    revision          INTEGER       NOT NULL DEFAULT 1,
+    cash_usd          NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (cash_usd >= 0),  -- noted, never moved
+    cash_from_starter BOOLEAN       NOT NULL DEFAULT true,
+    updated_at        TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    expires_at        TIMESTAMPTZ   NOT NULL,
+    CHECK (starter <> other)
+);
+CREATE INDEX IF NOT EXISTS trades_starter_idx ON trades (starter);
+CREATE INDEX IF NOT EXISTS trades_other_idx ON trades (other);
+
+-- The cards of an offer, each side's, with the price of one copy on the day it was made. RESTRICT, as
+-- for owned printings: the sync keeps a printing that is part of a trade, and moves reissued ones.
+CREATE TABLE IF NOT EXISTS trade_items (
+    trade_id     UUID          NOT NULL REFERENCES trades (id) ON DELETE CASCADE,
+    from_starter BOOLEAN       NOT NULL,
+    scryfall_id  UUID          NOT NULL REFERENCES printings (scryfall_id) ON DELETE RESTRICT,
+    finish       TEXT          NOT NULL,
+    condition    TEXT          NOT NULL,
+    language     TEXT          NOT NULL,
+    quantity     INTEGER       NOT NULL CHECK (quantity > 0),
+    price_usd    NUMERIC(10,2),                               -- NULL: it had none
+    PRIMARY KEY (trade_id, from_starter, scryfall_id, finish, condition, language)
+);
+CREATE INDEX IF NOT EXISTS trade_items_scryfall_id_idx ON trade_items (scryfall_id);
+
 -- ---------------------------------------------------------------- least privilege (Phase 4c)
 -- The deployed backend logs in as mtg_app, never as the database owner. mtg_app can use our
 -- own tables and nothing else: on Supabase it cannot read or change Supabase's auth schema
@@ -329,6 +364,9 @@ GRANT SELECT, INSERT, UPDATE (username, previous_username, changed_on, collectio
     ON players TO mtg_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (accepted_at) ON friendships TO mtg_app;
 GRANT SELECT, INSERT, DELETE ON blocks TO mtg_app;
+GRANT SELECT, INSERT, DELETE, UPDATE (status, starter_turn, revision, cash_usd, cash_from_starter,
+    updated_at, expires_at) ON trades TO mtg_app;
+GRANT SELECT, INSERT, DELETE, UPDATE (scryfall_id) ON trade_items TO mtg_app;
 GRANT USAGE, SELECT ON SEQUENCE sync_runs_id_seq TO mtg_app;
 
 -- Row-level security on, here and on Supabase alike (where this project also turns it on for
@@ -341,7 +379,7 @@ DECLARE
 BEGIN
     FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'sync_runs', 'legality_changes',
                              'collection_values', 'owned_prices', 'players',
-                             'friendships', 'blocks'] LOOP
+                             'friendships', 'blocks', 'trades', 'trade_items'] LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('DROP POLICY IF EXISTS mtg_app_all ON %I', t);
         EXECUTE format(
@@ -382,7 +420,7 @@ BEGIN
     DELETE FROM public.inventory_items WHERE user_id = target;
     GET DIAGNOSTICS entries = ROW_COUNT;
     DELETE FROM public.collection_values WHERE user_id = target;
-    DELETE FROM public.players WHERE user_id = target;  -- friendships and blocks go with it
+    DELETE FROM public.players WHERE user_id = target;  -- friendships, blocks and trades go with it
     IF to_regclass('auth.users') IS NOT NULL THEN
         -- Supabase removes the user's sessions and identities with it (foreign keys)
         EXECUTE 'DELETE FROM auth.users WHERE id = $1' USING target;
@@ -520,7 +558,7 @@ BEGIN
     END IF;
     FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'legality_changes',
                              'collection_values', 'owned_prices', 'players',
-                             'friendships', 'blocks'] LOOP
+                             'friendships', 'blocks', 'trades', 'trade_items'] LOOP
         EXECUTE format('GRANT SELECT ON %I TO mtg_backup', t);
         EXECUTE format('DROP POLICY IF EXISTS mtg_backup_read ON %I', t);
         EXECUTE format('CREATE POLICY mtg_backup_read ON %I FOR SELECT TO mtg_backup USING (true)', t);

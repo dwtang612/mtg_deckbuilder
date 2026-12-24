@@ -11,7 +11,7 @@ test.describe("on a phone", () => {
     for (const [path, last] of [
       ["/", "Coming soon"], ["/cards/?view=printings", "OLD 7"], ["/decks/", "Start a deck"],
       ["/sign_in/", "Forgot your password?"], ["/collection/", "Sign in first"],
-      ["/confirm/", "This link does not work"], ["/updates/", "The first published site"],
+      ["/confirm/", "This link does not work"], ["/updates/", "The first published site"], ["/trades/", "Sign in first"],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("main").getByText(last).first()).toBeVisible();
@@ -35,12 +35,15 @@ test.describe("on a phone", () => {
     site.username = "W".repeat(20);
     const long = { username: "M".repeat(20), since: "2026-12-23" };
     site.friendCards = site.owned;
+    site.trade(site.owned, site.owned, { username: long.username, cash_usd: 1234.5 });
+    site.trade(site.owned, [], { username: long.username, status: "accepted", your_turn: false });
     site.friends = { friends: [long], received: [long], sent: [long], blocked: [long] };
     await signIn(page);
     for (const [path, last] of [
       ["/", "Release years"], ["/cards/", "Test Ring"], ["/decks/", "Test Ring"],
       ["/collection/", "Test Ring"], ["/account/", "Set a new password"],
       [`/friends/collection/?player=${long.username}`, "Test Ring"],
+      ["/trades/", "Test Ring"], [`/trades/offer/?trade=${site.trades![0]!.id}`, "1,000 copies"],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("link", { name: "Account" })).toBeVisible();

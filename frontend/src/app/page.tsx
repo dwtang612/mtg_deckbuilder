@@ -19,7 +19,7 @@ const FEATURES = [
   },
   {
     title: "Friends",
-    text: "Ask by username, then look through each other's cards and what they are worth today. What you paid stays private.",
+    text: "Look through each other's cards, and offer trades with both sides' prices next to each other. What you paid stays private.",
   },
   {
     title: "Deck checking",
@@ -29,7 +29,7 @@ const FEATURES = [
 
 // Said to be coming until each one is live: docs/architecture.md, "Versions ahead".
 const COMING = [
-  { title: "Trades", text: "offer a trade, compare both sides' prices, and settle it in person." },
+  { title: "Swapping", text: "once you have met and traded, both collections are updated by themselves." },
 ];
 
 /** Signed in, the main page is the player's dashboard; for everyone else it is the welcome. */

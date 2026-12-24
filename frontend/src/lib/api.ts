@@ -21,6 +21,9 @@ export interface SharedEntry {
   image_normal: string | null;
 }
 
+/** What tells one entry of a collection from another. */
+export type EntryKey = Pick<SharedEntry, "scryfall_id" | "finish" | "condition" | "language">;
+
 /** One entry of the player's own. */
 export interface Entry extends SharedEntry {
   paid_copies: number;
@@ -307,7 +310,7 @@ const post = (path: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
-const entryKey = (e: Entry) => ({
+const entryKey = (e: EntryKey) => ({
   scryfall_id: e.scryfall_id,
   finish: e.finish,
   condition: e.condition,
@@ -449,7 +452,10 @@ export interface Username {
   username_locked_until: string | null;
 }
 
-export async function getMe(signal: AbortSignal): Promise<Username & { friend_requests: number }> {
+/** How much awaits the player's answer. No `trade_offers`: the server cannot do trades yet. */
+export type Me = Username & { friend_requests: number; trade_offers?: number };
+
+export async function getMe(signal: AbortSignal): Promise<Me> {
   return (await send("/api/me", { signal })).json();
 }
 
@@ -490,6 +496,66 @@ export async function changeFriends(what: FriendChange, username: string): Promi
 /** Closes the player's own collection to friends, or opens it again. */
 export async function setCollectionPrivate(closed: boolean): Promise<FriendLists> {
   return (await post("/api/friends/privacy", { private: closed })).json();
+}
+
+export interface TradeItem extends Omit<SharedEntry, "value_usd"> {
+  /** `price_usd` is the price when the offer was made. */
+  price_today_usd: number | null;
+  /** Whether its owner still has that many. */
+  available: boolean;
+}
+
+/** An offer as the signed-in player sees it: `give` is always theirs. */
+export interface Trade {
+  id: string;
+  username: string;
+  private: boolean;
+  status: "open" | "accepted" | "declined" | "canceled" | "expired";
+  your_turn: boolean;
+  revision: number;
+  updated_on: string;
+  expires_on: string;
+  cash_usd: number;
+  cash_from_you: boolean;
+  give: TradeItem[];
+  get: TradeItem[];
+  give_usd: number;
+  get_usd: number;
+  give_today_usd: number;
+  get_today_usd: number;
+}
+
+type Copies = EntryKey & { quantity: number };
+export interface Offer {
+  give: Copies[];
+  get: Copies[];
+  cash_usd: string;
+  cash_from_you: boolean;
+}
+
+export async function getTrades(signal?: AbortSignal): Promise<Trade[]> {
+  const response = await send("/api/trades", signal ? { signal } : {});
+  return (await response.json()).trades;
+}
+
+/** A new offer to a friend, or a change of the one the player is looking at. */
+export async function sendOffer(to: string | Trade, offer: Offer): Promise<Trade> {
+  const copies = (side: Copies[]) => side.map((i) => ({ ...entryKey(i), quantity: i.quantity }));
+  const body = { ...offer, give: copies(offer.give), get: copies(offer.get) };
+  const response =
+    typeof to === "string"
+      ? await post("/api/trades", { ...body, username: to })
+      : await post(`/api/trades/${to.id}/change`, { ...body, revision: to.revision });
+  return response.json();
+}
+
+export async function acceptTrade(trade: Trade): Promise<Trade> {
+  return (await post(`/api/trades/${trade.id}/accept`, { revision: trade.revision })).json();
+}
+
+/** Declines their offer, takes back the player's own, or calls off an agreed trade. */
+export async function endTrade(trade: Trade): Promise<Trade> {
+  return (await post(`/api/trades/${trade.id}/end`, {})).json();
 }
 
 /** The first one, or a change. */
