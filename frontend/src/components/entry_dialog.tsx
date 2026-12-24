@@ -13,6 +13,7 @@ import {
   usd,
 } from "@/lib/format";
 import { fade } from "@/lib/fade";
+import { CardPicture } from "./card_picture";
 import { Dialog } from "./dialog";
 import { Notice } from "./notice";
 
@@ -70,15 +71,12 @@ export function EntryDialog({
   return (
     <Dialog wide title={entry.name} onClose={onClose}>
       <div className="mt-6 grid gap-8 sm:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] sm:gap-10">
-        {entry.image_normal && (
-          <img
-            src={entry.image_normal}
-            alt=""
-            width={488}
-            height={680}
-            className="mx-auto w-64 self-start rounded-[4.5%] sm:w-full"
-          />
-        )}
+        <CardPicture
+          src={entry.image_normal}
+          card={{ name: entry.name }}
+          alt=""
+          className="mx-auto w-64 self-start sm:w-full"
+        />
         <div className="min-w-0 space-y-6">
           <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm">
             {facts.map(([label, value]) => (

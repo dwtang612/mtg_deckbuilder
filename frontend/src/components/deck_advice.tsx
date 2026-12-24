@@ -13,6 +13,7 @@ import {
 import { listWith, recordAnswer, saveDeck, type Answers } from "@/lib/decks";
 import { parsePrice, usd } from "@/lib/format";
 import { forgetKey, keyProblem, providerKey, saveKey, subscribeToKey } from "@/lib/provider_key";
+import { CardPicture } from "./card_picture";
 import { Notice } from "./notice";
 
 /** Claude's review of a valid deck, and its suggested upgrades, on the player's own key. */
@@ -384,14 +385,7 @@ function Change({
   return (
     <li className="flex gap-4 text-sm">
       {image && (
-        <img
-          src={image}
-          alt=""
-          loading="lazy"
-          width={488}
-          height={680}
-          className="w-28 shrink-0 self-start rounded-[4.5%]"
-        />
+        <CardPicture lazy src={image} card={{ name }} alt="" className="w-28 shrink-0 self-start" />
       )}
       <div className="min-w-0">
         <p className="font-medium">

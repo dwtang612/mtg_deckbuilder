@@ -225,10 +225,10 @@ in to an account that exists works for anyone (Dennis, 2026-12-23). Opening mean
 - 9c: the account deletion test on the real project, and a limit on sign-up abuse: Cloudflare
   Turnstile (see "The check that you are a person"). Done 2026-12-23: the check is on, and a
   throwaway account was created and deleted on the real services.
-- 9d: our own copies of the pictures (**proposed**), so pages do not depend on Scryfall's servers.
-  Mana symbols served with the site; card pictures in Cloudflare R2, new ones copied by the daily
-  sync, Scryfall's as the fallback. About 10 GB at the one size we show (40 sampled, 100 KB each),
-  which is R2's free allowance. First confirm Scryfall's rules allow it; the art stays Wizards'.
+- 9d: pages that work without Scryfall's picture servers. Built 2026-12-23: a picture or mana symbol
+  that cannot be loaded is replaced by a plain one of our own (see "Missing pictures"). The first
+  plan, our own copies in Cloudflare R2, was dropped: Scryfall's API rules appear to forbid
+  republishing its data, no permission was found, and being blocked would cost us the card data too.
 - Done when: someone outside the team registers, imports a collection and deletes the account.
 
 **Phase 10: friends.**
@@ -1007,6 +1007,10 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   switches and closing a window. None for visitors who prefer reduced motion.
 - **Mana symbols** (`src/components/symbols.tsx`) are Scryfall's icons. Dennis chose them over our
   own lettered badges (2026-12-23), knowing Wizards' fan content FAQ lists them as off-limits.
+- **Missing pictures** (2026-12-23, `components/card_picture.tsx`, `components/picture.tsx`). If a card's
+  picture fails, a plain card is drawn with whatever words the page has: always the name; mana cost,
+  type and rules text on the Cards and Decks pages. A failed symbol becomes a lettered badge. Show
+  every card picture through `CardPicture`. A picture that is only slow is waited for.
 
 - Next.js static export (TypeScript, Tailwind 4): `npm run build` writes plain files to `out/`.
   Every page is a client page; nothing runs on a server of ours except the API.

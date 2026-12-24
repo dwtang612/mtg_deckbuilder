@@ -12,6 +12,7 @@ import {
   type Holdings,
   type Printing,
 } from "@/lib/api";
+import { cardFace } from "@/lib/card_face";
 import { finishesOf, FORMATS, priceOf } from "@/lib/card_search";
 import {
   conditionName,
@@ -23,6 +24,7 @@ import {
   plural,
   usd,
 } from "@/lib/format";
+import { CardPicture } from "./card_picture";
 import { Dialog } from "./dialog";
 import { Notice } from "./notice";
 import { useSession } from "./session";
@@ -74,7 +76,8 @@ export function CardDialog({
     printings?.find((p) => p.scryfall_id === chosen) ??
     printings?.find((p) => p.images[0] === card.images[0]) ??
     printings?.[0];
-  const images = printing?.images.some(Boolean) ? printing.images : card.images;
+  const pictured = printing?.images.some(Boolean) ? printing.images : card.images;
+  const images = pictured.some(Boolean) ? pictured.filter(Boolean) : [null];
 
   return (
     <Dialog
@@ -91,14 +94,13 @@ export function CardDialog({
     >
       <div className="mt-6 grid gap-8 sm:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] sm:gap-10">
         <div className="flex justify-center gap-3 self-start sm:block sm:space-y-3">
-          {images.filter(Boolean).map((src, side) => (
-            <img
-              key={src}
+          {images.map((src, side) => (
+            <CardPicture
+              key={side}
               src={src}
+              card={cardFace(card, side, images.length)}
               alt={side === 0 ? card.name : `${card.name}, other side`}
-              width={488}
-              height={680}
-              className={`min-w-0 shrink rounded-[4.5%] sm:w-full ${images.length > 1 ? "w-44" : "w-64"}`}
+              className={`min-w-0 shrink sm:w-full ${images.length > 1 ? "w-44" : "w-64"}`}
             />
           ))}
         </div>

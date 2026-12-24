@@ -174,6 +174,7 @@ function Cards() {
                       <CardTile
                         name={card.name}
                         image={card.images[0]}
+                        card={card}
                         label={`${card.name}, ${card.type_line}, ${usd(card.price_usd)}`}
                         detail={card.type_line}
                         price={usd(card.price_usd)}
