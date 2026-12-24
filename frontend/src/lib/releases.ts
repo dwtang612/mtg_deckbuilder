@@ -1,57 +1,100 @@
 /** What changed on the site, newest first. The first entry is the site's version.
  *
  *  Each release adds an entry here, in the same change, in words for players: the middle number goes
- *  up for something new, the last for fixes only. `package.json` carries the same number
+ *  up for something new, the last for fixes and improvements only. `package.json` carries the same number
  *  (`npm version <number> --no-git-tag-version`); a unit test holds the two together. */
 export interface Release {
   version: string;
   day: string;
   title: string;
-  changes: string[];
+  /** What players can do now that they could not before. */
+  added?: string[];
+  /** What was there and works better. */
+  improved?: string[];
+  /** What was wrong. Say what a player saw go wrong, not what was wrong in the code. */
+  fixed?: string[];
 }
+
+/** The groups in the order they are shown. One with nothing in it is left out. */
+export const GROUPS = [
+  ["added", "New"],
+  ["improved", "Improved"],
+  ["fixed", "Fixed"],
+] as const;
 
 export const RELEASES: [Release, ...Release[]] = [
   {
     version: "1.1.0",
     day: "2026-12-24",
     title: "Friends",
-    changes: [
-      "Ask another player to be friends by their exact username, and accept, decline or block requests on the new Friends page.",
-      "A dot beside Friends shows when a request is waiting for you.",
-      "Version numbers, and this page.",
+    added: [
+      "A Friends page. Ask another player to be friends by their exact username; there is no public list of players.",
+      "Accept or decline requests, take back your own, and remove a friend.",
+      "Block a player, so their requests no longer reach you. They are not told.",
+      "A dot beside Friends in the header when a request is waiting for you.",
+      "A version number at the bottom of every page, and this page of update notes.",
+    ],
+    improved: [
+      "On phones, the header makes room for the Friends link by showing only the ship's wheel while you are signed in.",
     ],
   },
   {
     version: "1.0.0",
     day: "2026-12-24",
     title: "Open to everyone",
-    changes: [
+    added: [
       "Anyone can create an account.",
-      "Choose a username. It is what other players see; your email address stays private. You can change it once a year.",
-      "New passwords are checked against known data leaks.",
-      "A plain card with the name and text stands in when a picture cannot be loaded.",
-      "The color filter shows colorless cards only when you choose colorless.",
+      "Usernames. Yours is what other players see; your email address is never shown to them. You can change it once a year.",
+      "A check that you are a person when you sign in, create an account or reset your password.",
+      "New passwords are checked against known data leaks. The password itself is never sent for that.",
+    ],
+    improved: [
+      "When a card picture or mana symbol cannot be loaded, a plain card or a lettered badge is drawn in its place.",
+      "If the check that you are a person fails, the page says why.",
+    ],
+    fixed: [
+      "Filtering by a color also brought up colorless cards. They now show only when you choose colorless.",
+      "Signing in could stop at the first hiccup in the check that you are a person. It now tries again by itself.",
     ],
   },
   {
     version: "0.9.0",
     day: "2026-12-23",
     title: "Dashboard and a new look",
-    changes: [
-      "A dashboard of what your collection is worth and what you paid, with price changes, breakdowns and your most valuable cards. Values are recorded every day.",
-      "Filters for your collection, and deleting chosen cards or all of them.",
-      "Search by set code as well as by name.",
-      "A new design, with a light and a dark theme.",
+    added: [
+      "A dashboard as your main page: what your collection is worth against what you paid, recorded every day.",
+      "Price changes over a week, a month, three months or a year, with the cards that moved most.",
+      "Your collection's value by set, color, type, rarity, finish, condition, price and release year, with your most valuable cards and your best and worst buys.",
+      "Filters for your collection: rules text, type, format, color, rarity, mana value, price, finish and condition.",
+      "Search by set code (MUL) or by one printing (MUL 33), as well as by name.",
+      "Delete chosen cards, or your whole collection.",
+      "A light and a dark theme.",
+      "A button on every page to report a bug or an idea.",
+    ],
+    improved: [
+      "A new design for every page, with a larger card window.",
+      "Filters stay in view instead of behind a button.",
+      "One card to a row on phones, so cards can be read.",
+      "Signing in brings you back to the page you were on.",
+      "Links to the site show a Deckwright picture in chats.",
+      "Collections are backed up every day.",
+    ],
+    fixed: [
+      "Links in emails led to the front page instead of confirming your address or resetting your password. They now work, in any browser.",
+      "Signing out on a slow connection could send you to the front page from wherever you had gone next.",
+      "Closing a card's window lost your place when using a keyboard.",
     ],
   },
   {
     version: "0.8.0",
     day: "2026-12-22",
     title: "The first published site",
-    changes: [
-      "Keep your collection by printing, finish, condition and language, with what you paid. Import it from a CSV file, and export it again.",
-      "Search every card and every printing, with prices refreshed daily.",
-      "Check a decklist against its format's rules, and see its price and mana curve.",
+    added: [
+      "Keep your collection by printing, finish, condition and language, as a wall of cards or a table you can sort by any column.",
+      "Record what you paid, and see today's value and the gain.",
+      "Import a collection from ManaBox, Moxfield, Deckbox or Archidekt, with a preview before anything is saved, and export it again.",
+      "Search every card and every printing, with rules text, prices refreshed daily, and where each card is legal.",
+      "Check a decklist against its format's rules, and see its price and mana curve. Decks are saved in your browser.",
     ],
   },
 ];

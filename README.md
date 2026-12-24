@@ -21,11 +21,12 @@ Free to use. Card search and deck checking need no account.
 
 ## Coming soon
 
-| Phase | What it adds |
+| Version | What it adds |
 |---|---|
-| 10 | Friends: see each other's collections |
-| 11 | Trades: offer, compare both sides' prices, and update both collections after meeting |
-| 12 | AI deck upgrades that start from the cards you own (the advice itself is built, currently switched off on the site) |
+| 1.2 | See your friends' collections: their cards and today's prices |
+| 1.3 | Trade offers: pick cards from both collections and compare the two sides' prices |
+| 1.4 | Trades: agree, meet, and both collections update |
+| 2.0 | AI deck upgrades that start from the cards you own (the advice itself is built, currently switched off on the site) |
 
 The full plan and its reasoning are in [docs/architecture.md](docs/architecture.md).
 

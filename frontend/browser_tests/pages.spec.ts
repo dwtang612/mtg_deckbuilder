@@ -148,6 +148,8 @@ test("every page names the site's version, and leads to what is new in it", asyn
   const newest = page.getByRole("main").getByRole("region").first();
   await expect(newest).toHaveAccessibleName(RELEASES[0].title);
   await expect(newest).toContainText(`Version ${VERSION},`);
+  const opening = page.getByRole("region", { name: "Open to everyone" });
+  await expect(opening.getByRole("heading", { level: 3 })).toHaveText(["New", "Improved", "Fixed"]);
 });
 
 test("the logo is in the browser tab, and in the header without crowding it", async ({ page }) => {
