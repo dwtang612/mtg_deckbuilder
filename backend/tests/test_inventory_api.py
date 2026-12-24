@@ -196,10 +196,10 @@ def test_listing_values_each_entry_at_its_finish_price(client):
         "cards": 2,
         "value_usd": 7.0,
         "unpriced_entries": 1,
-        "paid_usd": 0.0,
+        "paid_usd": 1.6,  # four cards from packs
         "paid_copies": 0,
-        "gain_usd": None,
-        "gain_copies": 0,
+        "gain_usd": 5.8,
+        "gain_copies": 3,
     }
 
 
@@ -228,6 +228,7 @@ def test_search_and_paging(client):
         ({"text": "100%"}, []),  # a % is only a %
         ({"identity": "U"}, ["ISD 51 foil"]),
         ({"identity": "UC"}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil", "ISD 51 foil"]),
+        ({"identity": "UR", "identity_all": "true"}, []),
         ({"identity": ""}, ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil"]),
         ({"format": "commander", "max_cmc": 1, "identity": "RC"},
          ["C21 263 foil", "C21 263 nonfoil", "CMM 400 nonfoil"]),
@@ -282,7 +283,7 @@ def test_unknown_filter_values_are_422_and_not_repeated(client, bad):
 def test_every_column_sorts_both_ways_with_empty_cells_last(client):
     add(client, set="c21", number="263", quantity=2, paid_each="1.00")  # A: $1.50, gain $1.00
     add(client, set="c21", number="263", finish="foil", condition="LP", paid_each="5.00")  # B: $4
-    add(client, set="cmm", number="400", quantity=6, condition="DMG")  # C: $0.89, cost unknown
+    add(client, set="cmm", number="400", quantity=6, condition="DMG")  # C: $0.89, from packs
     add(client, set="isd", number="51", finish="foil", quantity=3, paid_each="2.00")  # D: no price
     letters = {("C21 263", "nonfoil"): "A", ("C21 263", "foil"): "B"}
     letters |= {("CMM 400", "nonfoil"): "C", ("ISD 51", "foil"): "D"}
@@ -299,8 +300,8 @@ def test_every_column_sorts_both_ways_with_empty_cells_last(client):
         "copies": ("BADC", "CDAB"),
         "price": ("CABD", "BACD"),
         "value": ("ABCD", "CBAD"),
-        "paid": ("ADBC", "BDAC"),
-        "gain": ("BADC", "ABDC"),
+        "paid": ("CADB", "BDAC"),
+        "gain": ("BACD", "CABD"),
     }
     assert {f"{c}_{way}" for c in expected for way in ("asc", "desc")} == set(inv.SORTS)
     for column, (up, down) in expected.items():
@@ -621,14 +622,14 @@ def paid(client, headers=None) -> list[tuple]:
     ]
 
 
-def test_different_prices_average_and_unknown_ones_are_not_free(client):
+def test_different_prices_average_and_the_rest_come_from_packs(client):
     add(client, **RING, paid_each="0.79")
     add(client, **RING, paid_each="1.29")
     assert paid(client) == [(2, 2, 2.08, 1.04, 0.92)]
-    add(client, **RING, quantity=3)  # price not known: the average and the gain stay put
-    assert paid(client) == [(5, 2, 2.08, 1.04, 0.92)]
+    add(client, **RING, quantity=3)  # no price: 1/15 of a $6 pack each, 1.20 together
+    assert paid(client) == [(5, 2, 3.28, 0.66, 4.22)]
     held = client.get(f"/api/inventory/cards/{SOL_RING['oracle_id']}").json()["items"][0]
-    assert (held["paid_usd"], held["paid_copies"]) == (2.08, 2)
+    assert (held["paid_usd"], held["paid_copies"]) == (3.28, 2)
 
 
 def test_a_loss_is_negative_and_free_is_a_price(client):
@@ -638,13 +639,13 @@ def test_a_loss_is_negative_and_free_is_a_price(client):
     assert paid(client) == [(1, 1, 0.0, 0.0, 1.5)]
 
 
-def test_totals_compare_only_copies_with_both_prices(client):
+def test_totals_compare_only_copies_with_a_price_today(client):
     add(client, **RING, quantity=2, paid_each="1.00")  # gain 1.00
-    add(client, set="cmm", number="400")  # cost unknown
+    add(client, set="cmm", number="400")  # from a pack: gain 0.89 - 0.40
     add(client, set="isd", number="51", finish="foil", paid_each="3")  # no price today
     totals = collection(client)["totals"]
-    assert (totals["paid_usd"], totals["paid_copies"]) == (5.0, 3)
-    assert (totals["gain_usd"], totals["gain_copies"]) == (1.0, 2)
+    assert (totals["paid_usd"], totals["paid_copies"]) == (5.4, 3)
+    assert (totals["gain_usd"], totals["gain_copies"]) == (1.49, 3)
     assert (1, 1, 3.0, 3.0, None) in paid(client)
 
 
@@ -666,7 +667,7 @@ def test_a_price_can_be_corrected_and_forgotten(client, other):
     assert paid(client) == [(2, 2, 4.5, 2.25, -1.5)]
     assert paid(client, other) == [(1, 1, 9.0, 9.0, -7.5)]  # another player's is untouched
     assert set_price(client, None).status_code == 200
-    assert paid(client) == [(2, 0, None, None, None)]
+    assert paid(client) == [(2, 0, 0.8, 0.4, 2.2)]  # back to a pack's price
     assert set_price(client, "1", set="cmm", number="400").status_code == 404
 
 
@@ -710,13 +711,21 @@ def test_replacing_from_a_file_without_prices_keeps_them(client):
     upload(client, csv_file("Sol Ring,C21,263,normal,2,,,"), dry_run="false")
     assert paid(client) == [(2, 2, 4.0, 2.0, -1.0)]
     upload(client, csv_file("Sol Ring,C21,263,normal,5,,,"), dry_run="false")
-    assert paid(client) == [(5, 2, 4.0, 2.0, -1.0)]
+    assert paid(client) == [(5, 2, 5.2, 1.04, 2.3)]
     # a file that has the column decides, blanks included; a price alone counts as a change
     blank = PRICED + "\nSol Ring,C21,263,normal,5,,,,,"
     assert upload(client, blank).json()["changes"]["changed"] == 1
-    assert paid(client) == [(5, 2, 4.0, 2.0, -1.0)]  # that was the preview
+    assert paid(client) == [(5, 2, 5.2, 1.04, 2.3)]  # that was the preview
     upload(client, blank, dry_run="false")
-    assert paid(client) == [(5, 0, None, None, None)]
+    assert paid(client) == [(5, 0, 2.0, 0.4, 5.5)]
+
+
+def test_a_pack_price_is_never_written_down(client, conn):
+    """It is worked out when read: an export leaves it out, so importing cannot make it a fact."""
+    add(client, **RING, quantity=2)
+    assert paid(client) == [(2, 0, 0.8, 0.4, 2.2)]
+    assert conn.execute("SELECT paid_copies, paid_usd FROM inventory_items").fetchone() == (0, 0)
+    assert "0.4" not in client.get("/api/inventory/export").text
 
 
 def test_an_export_keeps_prices_even_when_only_some_copies_have_one(client):

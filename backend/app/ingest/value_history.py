@@ -14,6 +14,8 @@ from datetime import date
 
 import psycopg
 
+from app.services.inventory import paid_for
+
 WEEKLY_DAYS = 63  # older than this, only the first record of each month stays
 
 
@@ -41,17 +43,17 @@ def record_history(conn: psycopg.Connection, today: date) -> HistoryStats:
 # The same sums as the collection page (services/inventory.py, list_collection); a test holds
 # them together. A player whose collection is now empty but who has a history gets a row of
 # zeros: an emptied collection is not the same as a day we failed to record.
-_SAVE_TOTALS = """
+_SAVE_TOTALS = f"""
 INSERT INTO collection_values AS saved (user_id, day, value_usd, paid_usd, gain_usd, gain_copies,
                                         copies, cards, unpriced_entries)
 SELECT player.user_id, %(today)s, coalesce(sum(quantity * price), 0), coalesce(sum(paid_usd), 0),
-       sum(paid_copies * price - paid_usd) FILTER (WHERE paid_copies > 0),
-       coalesce(sum(paid_copies) FILTER (WHERE price IS NOT NULL), 0),
+       sum(quantity * price - paid_usd),
+       coalesce(sum(quantity) FILTER (WHERE price IS NOT NULL), 0),
        coalesce(sum(quantity), 0), count(DISTINCT oracle_id),
        count(*) FILTER (WHERE mine.user_id IS NOT NULL AND price IS NULL)
 FROM (SELECT user_id FROM inventory_items UNION SELECT user_id FROM collection_values) AS player
 LEFT JOIN (
-    SELECT i.user_id, p.oracle_id, i.quantity, i.paid_copies, i.paid_usd,
+    SELECT i.user_id, p.oracle_id, i.quantity, {paid_for("i")} AS paid_usd,
            CASE i.finish WHEN 'foil' THEN p.usd_foil WHEN 'etched' THEN p.usd_etched
                 ELSE p.usd END AS price
     FROM inventory_items i JOIN printings p USING (scryfall_id)

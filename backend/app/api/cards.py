@@ -108,6 +108,9 @@ IDENTITY = Annotated[
         description="cards of only these colors, e.g. UB; add C for colorless ones too",
     ),
 ]
+ALL_COLORS = Annotated[
+    bool, Query(description="with identity: a card must have all of these colors, not just some")
+]
 TYPE = Annotated[str | None, Query(alias="type", max_length=50)]
 MAX_CMC = Annotated[float | None, Query(ge=0, le=20)]
 MAX_PRICE = Annotated[float | None, Query(ge=0)]
@@ -168,6 +171,7 @@ def card_filters(
     rarity: str | None,
     *,
     printings: bool,
+    identity_all: bool = False,
 ) -> tuple[list[str], dict[str, Any]]:
     """WHERE fragments (fixed text only) and their bound values, shared by both listings and, for
     what describes a card, the collection.
@@ -195,6 +199,10 @@ def card_filters(
         params["identity"] = colors  # a "C" matches no card's colors, so it does no harm here
         if colors and "C" not in colors:  # no letters at all also means colorless
             where.append("c.color_identity <> '{}'")
+        if identity_all and (needed := [c for c in colors if c != "C"]):
+            every = "c.color_identity @> %(identity_all)s::text[]"
+            where.append(f"({every} OR c.color_identity = '{{}}')" if "C" in colors else every)
+            params["identity_all"] = needed
     if type_line:
         where.append(r"c.type_line ILIKE %(type_line)s ESCAPE '\'")
         params["type_line"] = f"%{escape_like(type_line)}%"
@@ -258,6 +266,7 @@ def list_cards(
     text: TEXT = None,
     fmt: FMT = None,
     identity: IDENTITY = None,
+    identity_all: ALL_COLORS = False,
     type_line: TYPE = None,
     max_cmc: MAX_CMC = None,
     max_price: MAX_PRICE = None,
@@ -269,7 +278,16 @@ def list_cards(
     if sort not in SORTS:
         raise HTTPException(422, f"Unknown sort; use one of: {', '.join(SORTS)}.")
     where, params = card_filters(
-        q, text, fmt, identity, type_line, max_cmc, max_price, rarity, printings=False
+        q,
+        text,
+        fmt,
+        identity,
+        type_line,
+        max_cmc,
+        max_price,
+        rarity,
+        printings=False,
+        identity_all=identity_all,
     )
     key = ("cards", _cache_key(params), sort, limit, offset)
     if (hit := listing_cache.get(key)) is not None:
@@ -296,6 +314,7 @@ def list_printings(
     text: TEXT = None,
     fmt: FMT = None,
     identity: IDENTITY = None,
+    identity_all: ALL_COLORS = False,
     type_line: TYPE = None,
     max_cmc: MAX_CMC = None,
     max_price: MAX_PRICE = None,
@@ -310,7 +329,16 @@ def list_printings(
     if sort not in PRINTING_SORTS:
         raise HTTPException(422, f"Unknown sort; use one of: {', '.join(PRINTING_SORTS)}.")
     where, params = card_filters(
-        q, text, fmt, identity, type_line, max_cmc, max_price, rarity, printings=True
+        q,
+        text,
+        fmt,
+        identity,
+        type_line,
+        max_cmc,
+        max_price,
+        rarity,
+        printings=True,
+        identity_all=identity_all,
     )
     key = ("printings", _cache_key(params), sort, limit, offset)
     if (hit := listing_cache.get(key)) is not None:

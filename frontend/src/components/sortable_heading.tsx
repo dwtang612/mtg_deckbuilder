@@ -19,13 +19,13 @@ export function SortableHeading({
     <th aria-sort={direction} className={`p-0 font-normal whitespace-nowrap ${className}`}>
       <button
         onClick={() => onSort(nextSort(orders, sort))}
-        className={`group min-h-10 px-3 hover:text-ink ${direction ? "text-ink" : ""}`}
+        className={`group relative min-h-10 px-2 hover:text-ink ${direction ? "text-ink" : ""}`}
       >
         {label}
-        {/* Always takes its space, so a column never shifts when it is chosen. */}
+        {/* In the gap between columns, on the side with room, so the words stay in line with the cells. */}
         <span
           aria-hidden
-          className={`ml-1 inline-block w-3 text-brass ${direction ? "" : "opacity-0 group-hover:opacity-60"}`}
+          className={`absolute w-3 text-brass ${className.includes("text-right") ? "right-full -mr-2" : "left-full -ml-2"} ${direction ? "" : "opacity-0 group-hover:opacity-60"}`}
         >
           {direction === "descending" ? "↓" : "↑"}
         </span>

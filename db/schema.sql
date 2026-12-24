@@ -188,8 +188,9 @@ CREATE TABLE IF NOT EXISTS inventory_items (
 );
 
 -- What the player paid (2026-12-22). paid_usd is the total for paid_copies of the entry's
--- copies; the rest have no known price, which is not the same as free. An ALTER, so a
--- database created before these columns existed gets them too.
+-- copies; the rest have none here, and are counted as cards from a pack when read
+-- (services/inventory.py). An ALTER, so a database created before these columns
+-- existed gets them too.
 ALTER TABLE inventory_items
     ADD COLUMN IF NOT EXISTS paid_copies INTEGER NOT NULL DEFAULT 0
         CHECK (paid_copies >= 0 AND paid_copies <= quantity),
@@ -247,8 +248,8 @@ CREATE TABLE IF NOT EXISTS collection_values (
     user_id          UUID           NOT NULL,
     day              DATE           NOT NULL,             -- UTC
     value_usd        NUMERIC(16, 2) NOT NULL,
-    paid_usd         NUMERIC(16, 2) NOT NULL,             -- total of the known costs
-    gain_usd         NUMERIC(16, 2),                      -- NULL: no copy has a cost and a price
+    paid_usd         NUMERIC(16, 2) NOT NULL,             -- unpriced copies at a pack's price since 2026-12-24
+    gain_usd         NUMERIC(16, 2),                      -- NULL: no copy has a price
     gain_copies      BIGINT         NOT NULL,             -- the copies the gain covers
     copies           BIGINT         NOT NULL,
     cards            INTEGER        NOT NULL,             -- distinct cards

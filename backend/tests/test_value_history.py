@@ -73,14 +73,14 @@ def test_the_saved_day_is_what_the_collection_page_shows(owned, db_url):
             saved = values(owned, user)[MONDAY]
             for column in ("value_usd", "paid_usd", "copies", "cards", "unpriced_entries"):
                 assert float(saved[column]) == shown[column], column
-            gain = saved["gain_usd"]
-            assert (None if gain is None else float(gain)) == shown["gain_usd"]
+            assert float(saved["gain_usd"]) == shown["gain_usd"]
             assert saved["gain_copies"] == shown["gain_copies"]
     mine = values(owned, ME)[MONDAY]
-    # 3 x 1.50 + 4.00 + 5 x 0.80; the unpriced card is counted as such, never as $0 of gain
-    assert (mine["value_usd"], mine["gain_usd"]) == (Decimal("12.50"), Decimal("0.00"))
+    # 3 x 1.50 + 4.00 + 5 x 0.80; the unpriced card is counted as such, never as $0 of gain.
+    # They cost 1.40 (one from a pack), 0.40 and 6.00
+    assert (mine["value_usd"], mine["gain_usd"]) == (Decimal("12.50"), Decimal("4.70"))
     assert (mine["copies"], mine["cards"], mine["unpriced_entries"]) == (11, 2, 1)
-    assert values(owned, YOU)[MONDAY]["gain_usd"] is None
+    assert values(owned, YOU)[MONDAY]["gain_usd"] == Decimal("0.40")
 
 
 def test_a_second_run_on_one_day_adds_no_rows_and_keeps_the_latest_totals(owned):

@@ -1,6 +1,40 @@
+import type { Page } from "@playwright/test";
 import { RELEASES, VERSION } from "@/lib/releases";
 import { SITE } from "./addresses";
 import { expect, expectFits, signIn, test } from "./stand_ins";
+
+/** How far each heading's words are from the edge its column lines up on, and what sticks out. */
+const columns = (page: Page) =>
+  page.getByRole("table").evaluate(async (table: HTMLTableElement) => {
+    await document.fonts.ready;
+    const words = (cell: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode()!);
+      return range.getBoundingClientRect();
+    };
+    const cells = [...table.tBodies[0]!.rows[0]!.cells].filter((cell) => cell.innerText.trim());
+    const off = cells.map((cell) => {
+      const [head, body] = [words(table.tHead!.rows[0]!.cells[cell.cellIndex]!), words(cell)];
+      return getComputedStyle(cell).textAlign === "right" ? head.right - body.right : head.left - body.left;
+    });
+    const box = table.parentElement!;
+    return { off: Math.max(...off.map(Math.abs)), spill: box.scrollWidth - box.clientWidth };
+  });
+
+test("headings stand over their columns, and a wide screen shows every column", async ({ page, site }) => {
+  site.own(0, 1, { quantity: 1000, finish: "foil", condition: "MP", paid_each: "1.00" });
+  await signIn(page);
+  await page.getByRole("button", { name: "Table" }).click();
+  for (const sort of ["Paid each", "Card"]) {
+    await page.getByRole("columnheader", { name: sort }).getByRole("button").click();
+    await expect.poll(async () => (await columns(page)).off, sort).toBeLessThanOrEqual(1);
+    expect((await columns(page)).spill, sort).toBe(0);
+  }
+  await page.goto("/cards/?view=printings");
+  await expect(page.getByRole("table")).toBeVisible();
+  await expect.poll(async () => (await columns(page)).off, "printings").toBeLessThanOrEqual(1);
+  expect((await columns(page)).spill, "printings").toBe(0);
+});
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 360, height: 740 } });

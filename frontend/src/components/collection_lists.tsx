@@ -71,10 +71,10 @@ export function CollectionTable<E extends SharedEntry>({
     />
   );
   const own = items.some(isOwn);
-  const cell = "px-3 py-1.5 whitespace-nowrap tabular-nums";
+  const cell = "px-2 py-1.5 whitespace-nowrap tabular-nums";
   return (
     <div className="mt-6 overflow-x-auto border-y border-line">
-      <table className="w-full text-sm [&_td]:px-2 [&_th]:px-2">
+      <table className="w-full text-sm">
         <thead className="border-b border-line text-left text-muted">
           <tr>
             {heading("name", "Card")}
@@ -96,7 +96,7 @@ export function CollectionTable<E extends SharedEntry>({
               onClick={selected ? () => onOpen(e) : undefined}
               className={`border-b border-line last:border-0 ${selected?.has(entryId(e)) ? "bg-raised" : "hover:bg-panel"} ${selected ? "cursor-pointer select-none" : ""}`}
             >
-              <td className="min-w-36 px-3 py-1.5">
+              <td className="min-w-36 px-2 py-1.5">
                 <button
                   className="min-h-8 text-left hover:text-brass"
                   aria-pressed={selected?.has(entryId(e))}

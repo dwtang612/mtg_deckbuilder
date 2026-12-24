@@ -5,6 +5,7 @@ import {
   FORMATS,
   MANA_VALUES,
   RARITIES,
+  severalColors,
   toggleColor,
   type Filters,
 } from "@/lib/card_search";
@@ -53,6 +54,17 @@ export function CardFilters({
             </button>
           ))}
         </div>
+        {severalColors(filters.colors) && (
+          <label className="mt-3 flex items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1 accent-brass"
+              checked={filters.some === "1"}
+              onChange={(e) => choose({ some: e.target.checked ? "1" : "" })}
+            />
+            Also cards with only some of them
+          </label>
+        )}
       </fieldset>
       <Field label="Type contains">
         <input

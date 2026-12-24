@@ -40,6 +40,29 @@ test("copies and prices can be changed, down to the last copy", async ({ page, s
   expect(site.owned.map((e) => e.name)).toEqual(["Test Bolt"]);
 });
 
+test("a card counts as from a pack until it is given a price of its own", async ({ page, site }) => {
+  site.own(0, 0, { quantity: 2 });
+  await signIn(page);
+  await expect(page.getByRole("main")).toContainText("+$2.20 against what you paid");
+  await page.getByRole("button", { name: /^Test Ring/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Test Ring" });
+  const source = dialog.getByLabel("How you got it");
+  const save = dialog.getByRole("button", { name: "Save price" });
+  await expect(source).toHaveValue("pack");
+  await expect(save).toBeDisabled();
+  await source.selectOption("Bought single");
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("Enter a price in dollars");
+  await dialog.getByLabel("What you paid for each").fill("1.00");
+  await save.click();
+  await expect(dialog).toContainText("+$1.00");
+  expect(site.owned[0]!.paid_copies).toBe(2);
+  await source.selectOption("From a pack");
+  await save.click();
+  await expect(dialog).toContainText("+$2.20");
+  expect(site.owned[0]!.paid_copies).toBe(0);
+});
+
 test("the table sorts by any column, and an edited card stays open", async ({ page, site }) => {
   site.own(0, 0, { quantity: 1, paid_each: "1.00" });
   site.own(1, 0, { quantity: 1, paid_each: "3.00" });

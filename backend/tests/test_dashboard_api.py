@@ -154,7 +154,7 @@ def test_players_never_see_each_others_history_or_cards(client, other, conn):  #
 def test_averages_top_cards_and_buys(client):  # noqa: F811
     add(client, set="C21", number="263", quantity=2, paid_each="1.00")  # worth 3.00, up 1.00
     add(client, set="C21", number="263", finish="foil", paid_each="6.00")  # worth 4.00, down 2.00
-    add(client, set="CMM", number="400", quantity=4)  # worth 3.56, cost unknown
+    add(client, set="CMM", number="400", quantity=4)  # worth 3.56, from packs: up 1.96
     add(client, set="ISD", number="51", finish="foil", paid_each="9.00")  # no price: left out
     body = get(client)
     assert [(c["code"], c["finish"], c["value_usd"]) for c in body["top_cards"]] == [
@@ -162,12 +162,15 @@ def test_averages_top_cards_and_buys(client):  # noqa: F811
         ("CMM 400", "nonfoil", 3.56),
         ("C21 263", "nonfoil", 3.0),
     ]
-    assert body["top_cards"][1]["paid_each_usd"] is None
-    assert [(b["gain_usd"], b["paid_each_usd"]) for b in body["best_buys"]] == [(1.0, 1.0)]
+    assert body["top_cards"][1]["paid_each_usd"] == 0.4
+    assert [(b["gain_usd"], b["paid_each_usd"]) for b in body["best_buys"]] == [
+        (1.96, 0.4),
+        (1.0, 1.0),
+    ]
     assert [(b["gain_usd"], b["paid_each_usd"]) for b in body["worst_buys"]] == [(-2.0, 6.0)]
     stats = body["stats"]
     assert (stats["average_usd"], stats["median_usd"], stats["top_share"]) == (1.51, 0.89, 1.0)
-    assert stats["gain_percent"] == -12.5  # 1.00 lost on the 8.00 paid for priced copies
+    assert round(stats["gain_percent"], 2) == 10  # 0.96 gained on 9.60, the unpriced card left out
 
 
 def test_concentration_is_the_share_of_the_dearest_copies():

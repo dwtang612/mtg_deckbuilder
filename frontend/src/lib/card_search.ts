@@ -56,12 +56,13 @@ export interface Filters {
   type: string;
   format: string;
   colors: string; // letters in WUBRGC order; "C" is colorless
+  some: string; // "1": of several colors, a card may have only some
   mana: string;
   price: string;
   rarity: string;
 }
 export const NO_FILTERS: Filters = {
-  text: "", type: "", format: "", colors: "", mana: "", price: "", rarity: "",
+  text: "", type: "", format: "", colors: "", some: "", mana: "", price: "", rarity: "",
 };
 
 export interface Search extends Filters {
@@ -81,6 +82,9 @@ export const toggleColor = (colors: string, color: string): string => {
   return inOrder(next);
 };
 
+/** Whether there is a choice between all of the colors and some: colorless is not one of them. */
+export const severalColors = (colors: string) => colors.replace("C", "").length > 1;
+
 /** Reads the page's address. Anything it does not recognize is dropped, never sent on. */
 export function readSearch(params: URLSearchParams): Search {
   const words = (key: string, max: number) => (params.get(key) ?? "").slice(0, max);
@@ -96,6 +100,7 @@ export function readSearch(params: URLSearchParams): Search {
     type: words("type", 50),
     format: oneOf("format", Object.keys(FORMATS)),
     colors: inOrder(params.get("colors") ?? ""),
+    some: oneOf("some", ["1"]),
     mana: oneOf("mana", MANA_VALUES),
     price: parsePrice(params.get("price") ?? "") ?? "",
     rarity: oneOf("rarity", RARITIES),
@@ -137,6 +142,7 @@ export function addFilters(params: URLSearchParams, filters: Filters): void {
   set("max_price", parsePrice(filters.price));
   set("rarity", filters.rarity);
   set("identity", filters.colors);
+  if (severalColors(filters.colors) && !filters.some) params.set("identity_all", "true");
 }
 
 /** How many of these filters are on. */

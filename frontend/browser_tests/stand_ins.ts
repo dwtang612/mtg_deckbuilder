@@ -93,6 +93,7 @@ const PRINTINGS: Record<string, Printing[]> = {
   [CARDS[2]!.oracle_id]: [printing(4, "NEW 56", { images: CARDS[2]!.images })],
 };
 
+const PACK_CARD = 0.4; // what the API counts for a copy without a price of its own
 const PRICE = { nonfoil: "usd", foil: "usd_foil", etched: "usd_etched" } as const;
 const base64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
@@ -191,8 +192,12 @@ const CHECK = `
 `;
 
 /** The color filter. Every stand-in card is red or colorless. */
-const ofColors = (card: { mana_cost: string | null }, identity: string | null) =>
-  identity === null || identity.includes(card.mana_cost?.includes("{R}") ? "R" : "C");
+const ofColors = (card: { mana_cost: string | null }, query: URLSearchParams) => {
+  const [identity, all] = [query.get("identity"), query.get("identity_all") === "true"];
+  if (identity === null) return true;
+  if (!card.mana_cost?.includes("{R}")) return identity.includes("C");
+  return identity.includes("R") && !(all && /[WUBG]/.test(identity));
+};
 
 export class StandIns {
   owned: Entry[] = [];
@@ -282,16 +287,14 @@ export class StandIns {
       this.owned.push(entry);
     }
     entry.quantity += copies.quantity;
-    if (copies.paid_each !== null) {
-      entry.paid_copies += copies.quantity;
-      entry.paid_usd = (entry.paid_usd ?? 0) + Number(copies.paid_each) * copies.quantity;
-    }
+    if (copies.paid_each !== null) entry.paid_copies += copies.quantity;
+    entry.paid_usd = (entry.paid_usd ?? 0) + Number(copies.paid_each ?? PACK_CARD) * copies.quantity;
     return this.reprice(entry);
   }
 
   private reprice(entry: Entry): Entry {
-    const { price_usd: price, paid_usd: paid, paid_copies: copies } = entry;
-    entry.value_usd = price === null ? null : price * entry.quantity;
+    const { price_usd: price, paid_usd: paid, quantity: copies } = entry;
+    entry.value_usd = price === null ? null : price * copies;
     entry.paid_each_usd = paid === null ? null : paid / copies;
     entry.gain_usd = price === null || paid === null ? null : price * copies - paid;
     return entry;
@@ -308,7 +311,6 @@ export class StandIns {
 
   /** One page of a collection, or null for an order these stand-ins do not know. */
   private listing(owned: Entry[], query: URLSearchParams): CollectionPage | null {
-    const identity = query.get("identity");
     const items = owned.filter((e) => {
       const card = CARDS.find((c) => c.oracle_id === e.oracle_id)!;
       const holds = (key: string, value: string) =>
@@ -317,7 +319,7 @@ export class StandIns {
         matches(e.name, e.code, query.get("q")) &&
         holds("text", card.oracle_text ?? "") &&
         holds("type", card.type_line) &&
-        ofColors(card, identity) &&
+        ofColors(card, query) &&
         (query.get("finish") ?? e.finish) === e.finish &&
         (query.get("condition") ?? e.condition) === e.condition
       );
@@ -353,7 +355,7 @@ export class StandIns {
       paid_usd: sum((e) => e.paid_usd ?? 0),
       paid_copies: sum((e) => e.paid_copies),
       gain_usd: gains.length ? sum((e) => e.gain_usd ?? 0) : null,
-      gain_copies: gains.reduce((n, e) => n + e.paid_copies, 0),
+      gain_copies: gains.reduce((n, e) => n + e.quantity, 0),
     };
   }
 
@@ -546,13 +548,12 @@ export class StandIns {
       const id = /^\/api\/cards\/([0-9a-f-]{36})\/printings$/.exec(url.pathname)?.[1];
       if (id) return reply(200, { printings: PRINTINGS[id] ?? [] });
       this.searches.push(query);
-      const identity = query.get("identity");
       const found = CARDS.filter(
         (c) =>
           (matches(c.name, "", query.get("q")) ||
             PRINTINGS[c.oracle_id]!.some((p) => matches("", p.code, query.get("q")))) &&
           c.type_line.toLowerCase().includes((query.get("type") ?? "").toLowerCase()) &&
-          ofColors(c, identity),
+          ofColors(c, query),
       );
       if (path === "GET /api/cards") return reply(200, { total: found.length, cards: found });
       if (path !== "GET /api/cards/printings") return null;
@@ -639,6 +640,7 @@ export class StandIns {
       case "POST /api/inventory/remove": {
         const entry = this.find(request.postDataJSON());
         if (!entry) return reply(409, { detail: "You own only 0 of that." });
+        entry.paid_usd! -= entry.paid_each_usd!;
         entry.quantity -= 1;
         entry.paid_copies = Math.min(entry.paid_copies, entry.quantity);
         if (entry.quantity === 0) this.owned = this.owned.filter((e) => e !== entry);
@@ -650,7 +652,7 @@ export class StandIns {
         const entry = this.find(key);
         if (!entry) return reply(404, { detail: "You do not own that." });
         entry.paid_copies = each === null ? 0 : entry.quantity;
-        entry.paid_usd = each === null ? null : Number(each) * entry.quantity;
+        entry.paid_usd = Number(each ?? PACK_CARD) * entry.quantity;
         this.reprice(entry);
         return reply(200, {});
       }
