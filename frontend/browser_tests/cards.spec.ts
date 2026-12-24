@@ -30,6 +30,20 @@ test("a visitor searches, filters, reloads and clears", async ({ page, site }) =
   await expect(page).toHaveURL("/cards/");
 });
 
+test("without Scryfall's pictures, cards and symbols are drawn plainly", async ({ page, site }) => {
+  site.picturesAreDown = true;
+  await page.goto("/cards/");
+  const bolt = page.getByRole("button", { name: /^Test Bolt/ });
+  await expect(bolt.locator(".plain_card")).toContainText("Test Bolt deals 3 damage to any target.");
+  await expect(page.getByRole("button", { name: "Red" }).locator(".plain_symbol")).toHaveText("R");
+  await expect(page.locator("main img")).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Day Side/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("img", { name: "Day Side // Night Side", exact: true })).toHaveText("Day SideCreature");
+  await expect(dialog.getByRole("img", { name: "Day Side // Night Side, other side" })).toHaveText("Night SideCreature");
+});
+
 test("a set code finds that set's cards", async ({ page }) => {
   await page.goto("/cards/?view=printings");
   await page.getByLabel("Card name or set code").fill("old 7");

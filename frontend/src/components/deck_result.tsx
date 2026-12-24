@@ -41,6 +41,7 @@ export function DeckResult({ report, children }: { report: DeckReport; children?
                       <CardTile
                         name={c.name}
                         image={c.card.images[0]}
+                        card={c.card}
                         label={describe(c, flags.get(c.name))}
                         badge={c.quantity > 1 ? `×${c.quantity}` : undefined}
                         detail={

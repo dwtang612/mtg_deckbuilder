@@ -115,6 +115,37 @@
   html:not([data-player]) .players_only {
     display: none;
   }
+  /* Our own plain card and symbol, for when Scryfall's picture cannot be loaded. Sized by the
+     card's width (cqw), so they work on a wall as in a window. */
+  .plain_card {
+    @apply block aspect-[488/680] overflow-hidden rounded-[4.5%] border border-line bg-raised text-left text-ink;
+    container-type: inline-size;
+  }
+  .plain_card_words {
+    @apply flex h-full flex-col overflow-hidden leading-snug;
+    gap: 4cqw;
+    padding: 7cqw;
+    font-size: max(0.6875rem, 4.4cqw);
+  }
+  .plain_card_name {
+    font-family: var(--font-sign);
+    font-size: max(0.9375rem, 7cqw);
+    @apply leading-tight font-semibold;
+  }
+  .plain_card_type {
+    @apply border-y border-line text-muted;
+    padding-block: 2cqw;
+  }
+  .plain_card_words > * {
+    @apply shrink-0;
+  }
+  .plain_symbol {
+    @apply mx-px inline-flex items-center justify-center rounded-full border border-muted bg-bench px-[0.25em] align-[-0.1em] font-semibold text-ink;
+    font-size: 0.8em;
+    height: 1.45em;
+    min-width: 1.45em;
+    line-height: 1;
+  }
   .link {
     @apply text-brass underline-offset-4 hover:underline;
   }

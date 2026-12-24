@@ -210,6 +210,7 @@ export class StandIns {
   checkErrors = 1000; // how many times, before it passes
   passwordChanges = 0;
   leakListIsDown = false;
+  picturesAreDown = false;
   private tokensUsed = new Set<string>();
   private signedIn = false;
 
@@ -313,7 +314,8 @@ export class StandIns {
     }
     if (url.origin === SITE || url.protocol === "data:") return route.fallback();
     if (["https://cards.scryfall.io", "https://svgs.scryfall.io"].includes(url.origin))
-      return route.fulfill({
+      if (this.picturesAreDown) return route.abort("connectionrefused");
+      else return route.fulfill({
         contentType: "image/svg+xml",
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"/>',
       });

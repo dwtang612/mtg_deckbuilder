@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import type { CardText } from "@/lib/card_face";
+import { CardPicture } from "./card_picture";
 
 /** The grid a wall of cards sits in: one to a row on a phone, where two are too small to read. */
 export const WALL =
@@ -8,6 +10,7 @@ export const WALL =
 export function CardTile({
   name,
   image,
+  card,
   label,
   badge,
   detail,
@@ -17,6 +20,8 @@ export function CardTile({
 }: {
   name: string;
   image: string | null | undefined;
+  /** Its words, drawn if the picture cannot be loaded; without them, only the name. */
+  card?: CardText;
   label: string;
   badge?: string;
   detail: ReactNode;
@@ -33,18 +38,7 @@ export function CardTile({
       className="group block w-full text-left"
     >
       <span className="relative block aspect-[488/680] overflow-hidden rounded-[4.5%] bg-raised group-aria-pressed:outline-3 group-aria-pressed:outline-offset-3 group-aria-pressed:outline-brass">
-        {image ? (
-          <img
-            src={image}
-            alt=""
-            loading="lazy"
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <span className="flex h-full items-center justify-center p-4 text-center text-sm">
-            {name}
-          </span>
-        )}
+        <CardPicture lazy src={image} card={card ?? { name }} alt="" className="h-full w-full object-cover" />
         {/* Over the art: the name above it and the artist's credit below stay in view. */}
         {badge && (
           <span className="absolute top-[14%] right-[8%] rounded bg-bench px-2 py-0.5 text-sm font-medium tabular-nums">
