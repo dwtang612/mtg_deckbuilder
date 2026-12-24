@@ -17,8 +17,12 @@ declare global {
 const SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const PATIENCE = 30_000;
 
-/** The check could not be made at all, for example because the browser blocks it. */
-export class CheckFailed extends Error {}
+/** The check could not be made. `code` is Cloudflare's, if its script got far enough to give one. */
+export class CheckFailed extends Error {
+  constructor(readonly code?: string) {
+    super("The check that a visitor is a person could not be made.");
+  }
+}
 
 let loading: Promise<Turnstile> | null = null;
 /** Fetched only where somebody can sign in, and once. After a failure the next try starts afresh. */
@@ -75,8 +79,8 @@ export function useHumanCheck() {
         },
         "before-interactive-callback": () => (asked.current = true),
         "expired-callback": () => (token.current = null), // Turnstile gets another by itself
-        "error-callback": () => {
-          settle(new CheckFailed());
+        "error-callback": (code: unknown) => {
+          settle(new CheckFailed(String(code)));
           return true; // dealt with: nothing for the browser's log
         },
       });

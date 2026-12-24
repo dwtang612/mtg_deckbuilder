@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { SITE } from "./addresses";
-import { expect, PLAYER, signedOut, signIn, signOut, test } from "./stand_ins";
+import { expect, LEAKED_PASSWORD, PLAYER, signedOut, signIn, signOut, test } from "./stand_ins";
 
 const expectNothingSaved = (page: Page) =>
   expect.poll(() => page.evaluate(() => Object.keys(localStorage).length)).toBe(0);
@@ -60,6 +60,47 @@ test("a blocked check is explained, and can be tried again", async ({ page, site
   site.checkIsBlocked = false;
   await submit.click();
   await expect(page).toHaveURL("/");
+});
+
+for (const [code, words] of [
+  ["110200", "Signing in works at mtgdeckwright.com, not at this address."],
+  ["600010", "Cloudflare could not check that you are a person (code 600010)."],
+] as const)
+  test(`a check that fails with code ${code} says what is wrong`, async ({ page, site }) => {
+    site.checkError = code;
+    await page.goto("/sign_in/");
+    await page.getByLabel("Email").fill(PLAYER.email);
+    await page.getByLabel("Password").fill(PLAYER.password);
+    await page.getByRole("main").getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByText(words)).toBeVisible();
+    expect(site.humans).toEqual([]);
+  });
+
+test("a leaked password is refused, for a new account and for a new password", async ({ page, site }) => {
+  const refusal = page.getByText("That password has appeared in a data leak");
+  await page.goto("/sign_in/");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByLabel("Email").fill(PLAYER.email);
+  await page.getByLabel("Password").fill(LEAKED_PASSWORD);
+  const create = page.getByRole("button", { name: "Create account", exact: true });
+  await create.click();
+  await expect(refusal).toBeVisible();
+  expect(site.humans).toEqual([]); // nothing was sent to Supabase
+  await page.getByLabel("Password").fill(PLAYER.password);
+  await create.click();
+  await expect(page.getByText("Check your email and open the link we sent")).toBeVisible();
+
+  await signIn(page);
+  await page.getByRole("link", { name: "Account" }).click();
+  await page.getByLabel("New password").fill(LEAKED_PASSWORD);
+  const change = page.getByRole("button", { name: "Change password" });
+  await change.click();
+  await expect(refusal).toBeVisible();
+  expect(site.passwordChanges).toBe(0);
+  site.leakListIsDown = true; // nobody is kept out because the list cannot be reached
+  await change.click();
+  await expect(page.getByText("Your password is changed.")).toBeVisible();
+  expect(site.passwordChanges).toBe(1);
 });
 
 test("signing out leaves nothing behind", async ({ page, site }) => {

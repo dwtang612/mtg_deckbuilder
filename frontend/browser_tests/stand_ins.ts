@@ -1,6 +1,7 @@
 // Stand-ins for the API and Supabase, kept in memory for one test. They answer inside the
 // browser, so nothing leaves the machine and no account or secret is needed. Their answers use
 // the site's own types: if those change, this file stops compiling until it matches.
+import { createHash } from "node:crypto";
 import { test as base, expect, type Page, type Request, type Route } from "@playwright/test";
 import type {
   Card,
@@ -27,6 +28,8 @@ export const NOW = new Date("2026-12-23T12:00:00Z");
  *  of step. A test that only passes on a quick machine fails here first. */
 const SLOW = process.env.SLOW_MACHINE === "1";
 
+/** The one password the stand-in list of leaked passwords holds. */
+export const LEAKED_PASSWORD = "password123";
 export const PLAYER = { email: "player@example.test", password: "made up password" };
 
 const image = (name: string) => `https://cards.scryfall.io/normal/front/${name}.jpg`;
@@ -156,7 +159,13 @@ const COUNTER = `
  *  allow) and hands out tokens, a new one after each reset. */
 const CHECK = `
   const boxes = {};
-  const give = (id) => setTimeout(() => boxes[id]?.options.callback("human_" + crypto.randomUUID()), 50);
+  // An error comes back every so often, as Turnstile keeps trying.
+  const give = (id) => setTimeout(() => {
+    if (!boxes[id]) return;
+    if (!ERROR) return boxes[id].options.callback("human_" + crypto.randomUUID());
+    boxes[id].options["error-callback"](ERROR);
+    give(id);
+  }, 50);
   window.turnstile = {
     render(box, options) {
       const id = "w" + Object.keys(boxes).length;
@@ -193,6 +202,9 @@ export class StandIns {
   humans: string[] = [];
   checkIsBlocked = false;
   checkRefuses = false;
+  checkError: string | null = null;
+  passwordChanges = 0;
+  leakListIsDown = false;
   private tokensUsed = new Set<string>();
   private signedIn = false;
 
@@ -300,11 +312,20 @@ export class StandIns {
         contentType: "image/svg+xml",
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"/>',
       });
+    if (url.origin === "https://api.pwnedpasswords.com") {
+      if (this.leakListIsDown) return route.abort("connectionrefused");
+      const hash = createHash("sha1").update(LEAKED_PASSWORD).digest("hex").toUpperCase();
+      const found = url.pathname === `/range/${hash.slice(0, 5)}` ? `${hash.slice(5)}:9` : "";
+      return route.fulfill({
+        headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Add-Padding" },
+        body: `${"0".repeat(35)}:0\r\n${found}`,
+      });
+    }
     if (url.origin === "https://challenges.cloudflare.com") {
       if (this.checkIsBlocked) return route.abort("blockedbyclient");
       return url.pathname === "/frame"
         ? route.fulfill({ contentType: "text/html", body: "" })
-        : route.fulfill({ contentType: "text/javascript", body: CHECK });
+        : route.fulfill({ contentType: "text/javascript", body: `const ERROR = ${JSON.stringify(this.checkError)};${CHECK}` });
     }
     const reply = (status: number, body?: unknown, headers: Record<string, string> = {}) =>
       route.fulfill({
@@ -338,6 +359,10 @@ export class StandIns {
         return reply(403, { error_code: "otp_expired", msg: "raw provider text" });
       this.emailCode = null; // works once
       return this.startSession(PLAYER.email, reply);
+    }
+    if (path === "PUT /auth/v1/user") {
+      this.passwordChanges++;
+      return reply(200, { id: PLAYER.email, email: PLAYER.email });
     }
     const signingIn =
       path === "POST /auth/v1/token" && url.searchParams.get("grant_type") === "password";

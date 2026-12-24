@@ -22,4 +22,13 @@ export function authMessage(error: { code?: string; status?: number }): string {
   return "That did not work. Try again shortly.";
 }
 
+/** Why Cloudflare's check could not be made, from its error code. */
+export function checkMessage(code?: string): string {
+  if (!code)
+    return "Cloudflare could not check that you are a person. Allow challenges.cloudflare.com in your ad blocker if you use one, then try again.";
+  // The widget works only at the addresses listed for it: not on Vercel's copies of the site.
+  if (code === "110200") return "Signing in works at mtgdeckwright.com, not at this address.";
+  return `Cloudflare could not check that you are a person (code ${code}). Try again, or use another browser.`;
+}
+
 export const MIN_PASSWORD = 10;

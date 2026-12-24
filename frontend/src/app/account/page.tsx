@@ -6,6 +6,7 @@ import { Notice } from "@/components/notice";
 import { SignedInOnly } from "@/components/signed_in_only";
 import { ApiError, deleteAccount } from "@/lib/api";
 import { authMessage, MIN_PASSWORD } from "@/lib/auth_message";
+import { isLeaked, LEAKED } from "@/lib/leaked_password";
 import { forgetKey } from "@/lib/provider_key";
 import { supabase } from "@/lib/supabase";
 
@@ -49,6 +50,11 @@ function ChangePassword() {
     event.preventDefault();
     if (!supabase || busy) return;
     setBusy(true);
+    if (await isLeaked(password)) {
+      setNotice({ tone: "error", text: LEAKED });
+      setBusy(false);
+      return;
+    }
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
     setNotice(
@@ -74,7 +80,8 @@ function ChangePassword() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <span className="block text-muted">At least {MIN_PASSWORD} characters.</span>
+          <span className="block text-muted">At least {MIN_PASSWORD} characters. Your browser checks it against known data leaks at Have I
+            Been Pwned without sending it.</span>
         </label>
         {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
         <button className="button" disabled={busy}>

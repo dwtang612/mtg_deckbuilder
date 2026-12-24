@@ -30,7 +30,7 @@ for (const page of pages) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https://cards.scryfall.io https://svgs.scryfall.io",
     "font-src 'self'",
-    `connect-src 'self' ${api} ${auth}`.trim(),
+    `connect-src 'self' ${api} ${auth}`.trim() + " https://api.pwnedpasswords.com", // leaked_password.ts
     "manifest-src 'self'",
     "base-uri 'none'",
     "form-action 'self'",
