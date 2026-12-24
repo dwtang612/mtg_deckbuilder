@@ -15,7 +15,7 @@ from uuid import UUID
 
 import psycopg
 
-from app.services.inventory import collection_totals
+from app.services.inventory import collection_totals, paid_for
 
 MOVERS = 5  # shown each way
 TOP_CARDS = 10
@@ -67,7 +67,6 @@ class Holding:
     condition: str
     language: str
     quantity: int
-    paid_copies: int
     paid_usd: Decimal
     price: Decimal
 
@@ -76,14 +75,15 @@ class Holding:
         return self.price * self.quantity
 
     @property
-    def gain(self) -> Decimal | None:
-        return self.price * self.paid_copies - self.paid_usd if self.paid_copies else None
+    def gain(self) -> Decimal:
+        return self.value - self.paid_usd
 
 
 # At most 20,000 small rows (MAX_ROWS_PER_USER); names are looked up only for the cards shown.
-_HOLDINGS = """
+_HOLDINGS = f"""
 SELECT * FROM (
-    SELECT i.scryfall_id, i.finish, i.condition, i.language, i.quantity, i.paid_copies, i.paid_usd,
+    SELECT i.scryfall_id, i.finish, i.condition, i.language, i.quantity,
+           {paid_for("i")} AS paid_usd,
            CASE i.finish WHEN 'foil' THEN p.usd_foil WHEN 'etched' THEN p.usd_etched
                 ELSE p.usd END AS price
     FROM inventory_items i JOIN printings p USING (scryfall_id)
@@ -115,18 +115,17 @@ def _shape(e: Holding, names: dict[UUID, tuple[str, str]]) -> dict[str, Any]:
         "copies": e.quantity,
         "price_usd": float(e.price),
         "value_usd": float(e.value),
-        "paid_each_usd": round(float(e.paid_usd / e.paid_copies), 2) if e.paid_copies else None,
-        "gain_usd": float(e.gain) if e.gain is not None else None,
+        "paid_each_usd": round(float(e.paid_usd / e.quantity), 2),
+        "gain_usd": float(e.gain),
     }
 
 
 def _stats(entries: list[Holding]) -> dict[str, float | None]:
-    """Figures about copies with a price today. `gain_percent` compares only copies with a
-    known cost too, as the gain itself does."""
+    """Figures about copies with a price today, the only ones a gain can be known for."""
     copies = sum(e.quantity for e in entries)
     value = sum(e.value for e in entries)
     cost = sum(e.paid_usd for e in entries)
-    gain = sum(e.gain or 0 for e in entries)
+    gain = sum(e.gain for e in entries)
     return {
         "average_usd": round(float(value / copies), 2) if copies else None,
         "median_usd": _median(entries, copies),

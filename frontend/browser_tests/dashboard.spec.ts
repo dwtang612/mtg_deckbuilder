@@ -52,7 +52,7 @@ test("the first days say what is still to come, instead of an empty chart", asyn
   await page.reload();
   await expect(main).toContainText("The first day appears here after the next daily update.");
   await expect(main).toContainText("We save the prices of your cards once a week");
-  await expect(main).toContainText("Enter what you paid for your cards");
+  await expect(main).toContainText("every other counts as $0.40, from a pack");
   site.history = [day(0, 12.5)];
   site.movers["7"] = { days: 7, first_day: "2026-12-23", gainers: [], losers: [] };
   await page.reload();

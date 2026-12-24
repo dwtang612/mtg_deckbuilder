@@ -24,6 +24,15 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.3.2",
+    day: "2026-12-24",
+    title: "Cards from packs",
+    improved: [
+      "A card now counts as coming from a pack, at $0.40: 1/15 of a $6 pack. Choose \"Bought single\" to enter its own price instead.",
+      "This includes the cards you already have and the ones you import without a price, so your paid and gain totals now cover all of them. Prices you entered stay as they are.",
+    ],
+  },
+  {
     version: "1.3.1",
     day: "2026-12-24",
     title: "A quieter Friends window",

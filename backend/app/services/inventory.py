@@ -29,6 +29,11 @@ Language = Literal[
 
 MAX_ROWS_PER_USER = 20_000  # distinct (printing, finish, condition, language) rows
 MAX_QUANTITY = 100_000  # copies in one row; also a CHECK in the schema
+# A copy without a price of its own counts as one card of a pack (Dennis, 2026-12-24). It is
+# worked out when read and never stored, so what a player typed is never mixed with a guess.
+PACK_USD = Decimal(6)
+CARDS_PER_PACK = 15
+PACK_CARD_USD = round(PACK_USD / CARDS_PER_PACK, 2)
 PRICE_COLUMN = {"nonfoil": "usd", "foil": "usd_foil", "etched": "usd_etched"}
 
 
@@ -192,11 +197,17 @@ def price_of(entry: str, printing: str) -> str:
     )
 
 
+def paid_for(entry: str) -> str:
+    """SQL for what all copies of an entry cost: those with a price of their own, and the rest
+    at a pack's price per card. `entry` is a table name of ours."""
+    return f"({entry}.paid_usd + ({entry}.quantity - {entry}.paid_copies) * {PACK_CARD_USD})"
+
+
 _PRICE = price_of("i", "p")
 _ITEMS = f"""
     SELECT i.scryfall_id::text, p.oracle_id::text, c.name, p.set_code, p.set_name,
            p.collector_number, p.image_uris, i.finish, i.condition, i.language, i.quantity,
-           i.paid_copies, i.paid_usd, {_PRICE} AS price
+           i.paid_copies, {paid_for("i")} AS paid_usd, {_PRICE} AS price
     FROM inventory_items i
     JOIN printings p USING (scryfall_id)
     JOIN cards c ON c.oracle_id = p.oracle_id
@@ -205,7 +216,7 @@ _ITEMS = f"""
 
 
 # Every column of the collection, both ways. Fixed SQL chosen by key, never built from input.
-# An empty cell (no price today, or no price paid) is last in either direction.
+# An empty cell (no price today) is last in either direction.
 _BY_NAME = "name, set_code, collector_number, finish, condition, language, scryfall_id"
 _NUMBER = "substring(collector_number FROM '[0-9]+')::numeric"  # 9 before 10
 _COLUMNS = {
@@ -216,8 +227,8 @@ _COLUMNS = {
     "copies": ("quantity",),
     "price": ("price",),
     "value": ("price * quantity",),
-    "paid": ("paid_usd / nullif(paid_copies, 0)",),
-    "gain": ("price * nullif(paid_copies, 0) - paid_usd",),
+    "paid": ("paid_usd / quantity",),
+    "gain": ("price * quantity - paid_usd",),
 }
 SORTS = {
     f"{column}_{way}": ", ".join(f"{e} {way.upper()} NULLS LAST" for e in exprs) + f", {_BY_NAME}"
@@ -328,19 +339,18 @@ def shared_collection(conn: psycopg.Connection, owner_id: UUID, **listing: Any) 
 def collection_totals(conn: psycopg.Connection, user_id: UUID) -> dict[str, Any]:
     """What the whole collection holds, cost and is worth at today's prices."""
     totals = conn.execute(
-        """
+        f"""
         SELECT count(*) AS entries, coalesce(sum(quantity), 0) AS copies,
                count(DISTINCT oracle_id) AS cards,
                coalesce(sum(quantity * price), 0) AS value_usd,
                count(*) FILTER (WHERE price IS NULL) AS unpriced_entries,
                coalesce(sum(paid_copies), 0) AS paid_copies,
                coalesce(sum(paid_usd), 0) AS paid_usd,
-               coalesce(sum(paid_copies) FILTER (WHERE price IS NOT NULL), 0) AS gain_copies,
-               sum(paid_copies * price - paid_usd) FILTER (WHERE paid_copies > 0) AS gain_usd
+               coalesce(sum(quantity) FILTER (WHERE price IS NOT NULL), 0) AS gain_copies,
+               sum(quantity * price - paid_usd) AS gain_usd
         FROM (
-            SELECT p.oracle_id, i.quantity, i.paid_copies, i.paid_usd,
-                   CASE i.finish WHEN 'foil' THEN p.usd_foil WHEN 'etched' THEN p.usd_etched
-                        ELSE p.usd END AS price
+            SELECT p.oracle_id, i.quantity, i.paid_copies, {paid_for("i")} AS paid_usd,
+                   {_PRICE} AS price
             FROM inventory_items i JOIN printings p USING (scryfall_id)
             WHERE i.user_id = %s
         ) AS mine
@@ -355,7 +365,7 @@ def collection_totals(conn: psycopg.Connection, user_id: UUID) -> dict[str, Any]
         "unpriced_entries": totals["unpriced_entries"],
         "paid_usd": float(totals["paid_usd"]),
         "paid_copies": totals["paid_copies"],
-        # Only copies with both a known cost and a price today can be compared.
+        # Only copies with a price today can be compared.
         "gain_usd": _money(totals["gain_usd"]),
         "gain_copies": totals["gain_copies"],
     }
@@ -431,8 +441,7 @@ def _money(amount: Decimal | None) -> float | None:
 
 def _shape(r: dict[str, Any]) -> dict[str, Any]:
     price: Decimal | None = r["price"]
-    paid, paid_copies = r["paid_usd"], r["paid_copies"]
-    gain = price * paid_copies - paid if paid_copies and price is not None else None
+    paid, copies = r["paid_usd"], r["quantity"]
     return {
         "scryfall_id": r["scryfall_id"],
         "oracle_id": r["oracle_id"],
@@ -445,9 +454,9 @@ def _shape(r: dict[str, Any]) -> dict[str, Any]:
         "quantity": r["quantity"],
         "price_usd": float(price) if price is not None else None,
         "value_usd": float(price * r["quantity"]) if price is not None else None,
-        "paid_copies": paid_copies,  # how many copies the two amounts below cover
-        "paid_usd": float(paid) if paid_copies else None,
-        "paid_each_usd": round(float(paid / paid_copies), 2) if paid_copies else None,
-        "gain_usd": _money(gain),
+        "paid_copies": r["paid_copies"],  # with a price of their own; the rest are from a pack
+        "paid_usd": float(paid),
+        "paid_each_usd": round(float(paid / copies), 2),
+        "gain_usd": float(price * copies - paid) if price is not None else None,
         **first_images(r["image_uris"]),
     }

@@ -136,6 +136,10 @@ test("a player adds copies, and they reach the collection", async ({ page, site 
   await dialog.getByLabel("Finish").selectOption("Foil");
   await dialog.getByLabel("Condition").selectOption("Lightly played");
   await dialog.getByLabel("Copies").fill("2");
+  await expect(dialog).toContainText("Counts as $0.40 paid for each: 1/15 of a $6 pack.");
+  await dialog.getByLabel("How you got it").selectOption("Bought single");
+  await dialog.getByRole("button", { name: "Add to collection" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Enter a price in dollars"); // none yet
   await dialog.getByLabel("What you paid for each").fill("cheap");
   await dialog.getByRole("button", { name: "Add to collection" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Enter a price in dollars");
@@ -145,10 +149,13 @@ test("a player adds copies, and they reach the collection", async ({ page, site 
   await dialog.getByRole("button", { name: "Add to collection" }).click();
   await expect(dialog.getByRole("status")).toHaveText("Added 2 copies. You now own 2 of this version.");
   await expect(dialog).toContainText("2 × OLD 7, foil, lightly played");
-  await expect(dialog.getByLabel("What you paid for each")).toHaveValue("");
+  // The next copies never take over a price unnoticed.
+  await expect(dialog.getByLabel("How you got it")).toHaveValue("pack");
+  await dialog.getByRole("button", { name: "Add to collection" }).click();
+  await expect(dialog.getByRole("status")).toContainText("Added 1 copy.");
 
   await dialog.getByRole("button", { name: "Close" }).click();
   await page.getByRole("link", { name: "Collection" }).click();
-  await expect(page.getByRole("main")).toContainText("$19.00");
-  await expect(page.getByRole("main")).toContainText("+$10.00 against what you paid");
+  await expect(page.getByRole("main")).toContainText("$28.50");
+  await expect(page.getByRole("main")).toContainText("+$19.10 against what you paid");
 });

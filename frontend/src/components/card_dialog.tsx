@@ -24,9 +24,11 @@ import {
   plural,
   usd,
 } from "@/lib/format";
+import type { Source } from "@/lib/pack";
 import { CardPicture } from "./card_picture";
 import { Dialog } from "./dialog";
 import { Notice } from "./notice";
+import { PaidFields } from "./paid_fields";
 import { useSession } from "./session";
 import { Symbols } from "./symbols";
 
@@ -195,6 +197,7 @@ function AddForm({
   const [condition, setCondition] = useState("NM");
   const [language, setLanguage] = useState(printing.lang in LANGUAGES ? printing.lang : "en");
   const [quantity, setQuantity] = useState("1");
+  const [source, setSource] = useState<Source>("pack");
   const [paid, setPaid] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ tone: "error" | "info"; text: string } | null>(null);
@@ -206,8 +209,8 @@ function AddForm({
       setResult({ tone: "error", text: "Add between 1 and 1,000 copies." });
       return;
     }
-    const price = parsePrice(paid);
-    if (paid.trim() && price === null) {
+    const price = source === "single" ? parsePrice(paid) : null;
+    if (source === "single" && price === null) {
       setResult({ tone: "error", text: "Enter a price in dollars, such as 1.29." });
       return;
     }
@@ -227,6 +230,7 @@ function AddForm({
         text: `Added ${plural(copies, "copy", "copies")}. You now own ${owned} of this version.`,
       });
       setQuantity("1");
+      setSource("pack");
       setPaid(""); // so the next copies never inherit this price unnoticed
       onAdded();
     } catch (e) {
@@ -311,21 +315,16 @@ function AddForm({
               />
             </label>
           </div>
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="min-w-36 flex-1">
-              <span className="mb-1.5 block">What you paid for each</span>
-              <input
-                className="field"
-                inputMode="decimal"
-                placeholder="Leave empty if unknown"
-                value={paid}
-                onChange={(e) => setPaid(e.target.value)}
-              />
-            </label>
-            <button className="button button_primary" disabled={busy}>
-              {busy ? "Adding..." : "Add to collection"}
-            </button>
-          </div>
+          <PaidFields
+            source={source}
+            onSource={setSource}
+            price={paid}
+            onPrice={setPaid}
+            label="What you paid for each"
+          />
+          <button className="button button_primary" disabled={busy}>
+            {busy ? "Adding..." : "Add to collection"}
+          </button>
         </>
       ) : (
         <p className="text-muted">

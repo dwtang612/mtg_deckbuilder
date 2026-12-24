@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ApiError, importCollection, type ImportMode, type ImportReport } from "@/lib/api";
 import { count, plural } from "@/lib/format";
 import { fade } from "@/lib/fade";
+import { PACK_CARD } from "@/lib/pack";
 import { Dialog } from "./dialog";
 import { Notice } from "./notice";
 
@@ -152,6 +153,8 @@ function Report({ report, done }: { report: ImportReport; done: boolean }) {
       <p className="text-sm text-muted">
         {plural(importing.copies, "copy", "copies")} across {plural(importing.entries, "entry", "entries")}
         ; {count(importing.copies_with_price)} with a purchase price.
+        {importing.copies > importing.copies_with_price &&
+          ` The rest count as from a pack, at ${PACK_CARD} each.`}
       </p>
       <Rows title={`${plural(skipped.rows, "row")} skipped`} report={skipped} />
       <Rows title={`${plural(prices.rows, "price")} left out (the cards still count)`} report={prices} />

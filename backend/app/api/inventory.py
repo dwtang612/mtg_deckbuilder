@@ -60,11 +60,11 @@ class CopyRequest(EntryRequest):
 
 
 class AddRequest(CopyRequest):
-    paid_each: Price | None = None  # leave out if you do not know
+    paid_each: Price | None = None  # leave out for a card from a pack
 
 
 class PriceRequest(EntryRequest):
-    paid_each: Price | None  # required; null forgets the price
+    paid_each: Price | None  # required; null: from a pack
 
 
 class OwnedEntry(BaseModel):
@@ -138,8 +138,8 @@ def list_collection(user: CurrentUser, listing: Listing) -> dict[str, Any]:
 
 @router.post("/add")
 def add(user: CurrentUser, body: AddRequest) -> dict[str, Any]:
-    """Add copies of a printing, with `paid_each` in USD if you know it. Returns how many of
-    that entry you now own."""
+    """Add copies of a printing, with `paid_each` in USD for single purchases. Without it they count
+    as cards of a pack: 1/15 of $6. Returns how many of that entry you now own."""
 
     def go(conn) -> dict[str, Any]:
         key = _key(conn, body)
@@ -171,7 +171,7 @@ def delete_entries(user: CurrentUser, body: DeleteRequest) -> dict[str, Any]:
 
 @router.post("/price")
 def price(user: CurrentUser, body: PriceRequest) -> dict[str, Any]:
-    """Set what each copy of an entry you own cost, in USD. `null` forgets the price."""
+    """Set what each copy of an entry you own cost, in USD. `null`: they came from a pack."""
 
     def go(conn) -> dict[str, Any]:
         key = _key(conn, body)

@@ -29,7 +29,8 @@ below and in code comments, as history only.
 - [x] Version 1.2.1, private collections, 2026-12-24 (see "Friends"). Live
 - [x] Version 1.2.2, friends in a window, 2026-12-24 (see "Friends"). Live
 - [x] Version 1.3, trade offers, 2026-12-24 (see "Trades"). Live
-- [x] Version 1.3.1, the friends window no longer reopens at every refresh, 2026-12-24. Awaiting review
+- [x] Version 1.3.1, the friends window no longer reopens at every refresh, 2026-12-24. Live
+- [x] Version 1.3.2, cards without a price count as from a pack, 2026-12-24 (see "Purchase prices"). Awaiting review
 - [ ] **Next: version 1.4**, swapping the cards of an agreed trade
 - [ ] Version 2.0, paid AI deck upgrades
 - [ ] No version yet: a more flavorful home page, the phone layout in detail, the hosted MCP server
@@ -461,9 +462,9 @@ Request flow for `/deck/suggest`:
 | `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `max_cmc`, and the copy's own `rarity` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
 | `GET /api/inventory/movers?days=7` | sign-in | free | your five cards up the most and five down the most over about a week, month, three months or a year (`days` 7, 30, 90 or 365), and the first day we have prices for |
-| `POST /api/inventory/add` | sign-in | free | add copies: `{scryfall_id}` or `{set, number}`, plus `finish`, `condition`, `language`, `quantity` (1 to 1,000) and `paid_each` (USD per copy, optional); returns the entry's new count |
+| `POST /api/inventory/add` | sign-in | free | add copies: `{scryfall_id}` or `{set, number}`, plus `finish`, `condition`, `language`, `quantity` (1 to 1,000) and `paid_each` (USD per copy; without it, from a pack at $0.40); returns the entry's new count |
 | `POST /api/inventory/remove` | sign-in | free | same body; removing more than you own is 409, reaching 0 deletes the entry |
-| `POST /api/inventory/price` | sign-in | free | set what every copy of one entry cost: the same body with `paid_each` (required; `null` forgets it) and no `quantity`; 404 if you do not own it |
+| `POST /api/inventory/price` | sign-in | free | set what every copy of one entry cost: the same body with `paid_each` (required; `null`: from a pack) and no `quantity`; 404 if you do not own it |
 | `GET /api/inventory/cards/{oracle_id}` | sign-in | free | every copy you own of one card, across printings |
 | `POST /api/inventory/delete` | sign-in | free | delete chosen entries with all their copies, together or not at all: `{"entries": [{scryfall_id, finish, condition, language}, ...]}`, 1 to 1,000; entries you do not own are passed over |
 | `DELETE /api/inventory?confirm=everything` | sign-in | free | delete your whole collection |
@@ -792,7 +793,7 @@ Data quirks seen in the live file (relevant to Phase 2):
 - Price changes: today's price against the last one recorded a period ago (up to 31 days older, since
   old prices are monthly), times the copies owned now, each finish against its own past price.
 - Average, median, concentration, top cards and buys count only copies with a price today; best and
-  worst buys also need a recorded cost.
+  worst buys count a card from a pack at $0.40.
 - Breakdowns read `browse_cards`, not `cards`, so they stay in memory on the hosted database. The
   whole page takes 0.04 s in the database for 2,400 entries locally.
 
@@ -961,10 +962,16 @@ references `printings` with `ON DELETE RESTRICT`.
   (starting with `=`, `+`, `-`, `@`, tab or return; "+2 Mace" is a real card) gets a leading
   apostrophe, which the import removes.
 - **Purchase prices (4c-5).** An entry stores `paid_usd`, the total for `paid_copies` of its
-  copies. The rest have no known price, which is never treated as free (0 is a real price: a
-  gift). The average is total over priced copies; single purchases are not kept.
-  - Gain is today's price times the priced copies, minus what they cost. Totals count only
-    copies with both a cost and a price today, and say how many (`gain_copies`).
+  copies, the ones with a price of their own (0 is a real price: a gift). Single purchases are not
+  kept apart: the average is.
+  - **Every other copy counts as from a pack** (Dennis, 2026-12-24): $0.40, 1/15 of a $6 pack
+    (`PACK_USD`, `CARDS_PER_PACK`; the site's words are in `lib/pack.ts`, change both together). New,
+    imported and older copies alike. `paid_for` in `services/inventory.py` works it out when read, for
+    the collection, the dashboard and the daily record; it is never stored or exported, so it
+    cannot be mistaken later for what a player typed, and changing it needs no migration.
+  - Days recorded before that hold only the typed prices, so "Paid" steps up once in the chart.
+  - Gain is today's price minus what was paid. Totals leave out copies without a price today, and
+    say how many are counted (`gain_copies`).
   - Removing copies takes unpriced ones first, then priced ones at the average.
   - Import: USD only. Another currency or an unreadable price is listed in `unused_prices`
     and the card is imported without it. A file with a price column decides prices, blanks

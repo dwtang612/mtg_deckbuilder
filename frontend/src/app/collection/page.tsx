@@ -294,7 +294,7 @@ function Summary({ totals }: { totals: Totals }) {
           <span className="text-muted">
             against what you paid
             {totals.gain_copies < totals.copies &&
-              `, on the ${plural(totals.gain_copies, "copy", "copies")} with both prices`}
+              `, on the ${plural(totals.gain_copies, "copy", "copies")} with a price today`}
           </span>
         </p>
       )}

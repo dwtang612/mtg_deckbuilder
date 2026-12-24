@@ -13,6 +13,7 @@ import {
 } from "@/lib/api";
 import { dayNumber, everyYear, longest, PERIODS, shorten, within, type Period } from "@/lib/chart";
 import { conditionName, count, finishName, gain, gainColor, longDay, percent, plural, shortDay, usd } from "@/lib/format";
+import { PACK_CARD } from "@/lib/pack";
 import { Choice } from "./choice";
 import { Notice } from "./notice";
 import { BarTable, Concentration, PriceBands, YearColumns } from "./share_charts";
@@ -156,8 +157,8 @@ function Panels({ data, period }: { data: DashboardData; period: Period }) {
         <Panel title="Best and worst buys" className="md:col-span-2 xl:col-span-4">
           {data.best_buys.length + data.worst_buys.length === 0 ? (
             <p className="leading-relaxed text-muted">
-              Enter what you paid for your cards, and the ones that rose and fell the most since you
-              bought them appear here.
+              The cards worth the most above and below what they cost you appear here. One bought
+              single needs its own price; every other counts as {PACK_CARD}, from a pack.
             </p>
           ) : (
             <Changes
@@ -219,7 +220,7 @@ function Figures({ data: { totals, stats, history }, period }: { data: Dashboard
         color={totals.gain_usd === null ? "text-muted" : gainColor(totals.gain_usd)}
         note={
           totals.gain_usd === null
-            ? "Enter what you paid"
+            ? "No card has a price today"
             : stats.gain_percent === null
               ? "Against what you paid"
               : `${signed(stats.gain_percent)} on what you paid`
@@ -228,7 +229,7 @@ function Figures({ data: { totals, stats, history }, period }: { data: Dashboard
       <Figure
         name="Paid"
         value={usd(totals.paid_usd)}
-        note={totals.paid_copies === totals.copies ? "For every copy" : `For ${count(totals.paid_copies)} of ${plural(totals.copies, "copy", "copies")}`}
+        note={totals.paid_copies === totals.copies ? "Every copy bought single" : `${count(totals.copies - totals.paid_copies)} from packs, at ${PACK_CARD}`}
       />
       <Figure name="Copies" value={count(totals.copies)} note={`Of ${plural(totals.cards, "card")}`} />
       <Figure name="Average copy" value={usd(stats.average_usd)} note="Among priced copies" />

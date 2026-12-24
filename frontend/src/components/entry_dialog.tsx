@@ -13,9 +13,11 @@ import {
   usd,
 } from "@/lib/format";
 import { fade } from "@/lib/fade";
+import type { Source } from "@/lib/pack";
 import { CardPicture } from "./card_picture";
 import { Dialog } from "./dialog";
 import { Notice } from "./notice";
+import { PaidFields } from "./paid_fields";
 
 /** One entry: its details, how many copies you own, and what you paid. */
 export function EntryDialog({
@@ -28,7 +30,10 @@ export function EntryDialog({
   /** Brings the entry up to date; the buttons stay off until it is. */
   onChanged: () => Promise<void>;
 }) {
-  const [price, setPriceText] = useState(entry.paid_each_usd?.toFixed(2) ?? "");
+  const unpriced = entry.quantity - entry.paid_copies; // from packs
+  const [source, setSource] = useState<Source>(entry.paid_copies > 0 ? "single" : "pack");
+  // Empty when only some copies have a price of their own: their average is not theirs.
+  const [price, setPriceText] = useState(unpriced === 0 ? (entry.paid_each_usd?.toFixed(2) ?? "") : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,8 +53,8 @@ export function EntryDialog({
 
   function savePrice(event: FormEvent) {
     event.preventDefault();
-    const parsed = parsePrice(price);
-    if (price.trim() && parsed === null) {
+    const parsed = source === "single" ? parsePrice(price) : null;
+    if (source === "single" && parsed === null) {
       setError("Enter a price in dollars, such as 1.29.");
       return;
     }
@@ -64,9 +69,11 @@ export function EntryDialog({
     ["Price today", usd(entry.price_usd)],
   ];
   const last = entry.quantity === 1;
-  const unpriced = entry.quantity - entry.paid_copies;
   // The field shows a rounded average, so saving it untouched would alter the true total.
-  const unchanged = unpriced === 0 && price === entry.paid_each_usd?.toFixed(2);
+  const unchanged =
+    source === "pack"
+      ? entry.paid_copies === 0
+      : unpriced === 0 && price === entry.paid_each_usd?.toFixed(2);
 
   return (
     <Dialog wide title={entry.name} onClose={onClose}>
@@ -90,7 +97,6 @@ export function EntryDialog({
                 <dt className="text-muted">Gain</dt>
                 <dd className={gainColor(entry.gain_usd)}>
                   {gain(entry.gain_usd)}
-                  {unpriced > 0 && ` on ${plural(entry.paid_copies, "copy", "copies")}`}
                 </dd>
               </div>
             )}
@@ -120,29 +126,24 @@ export function EntryDialog({
             </div>
           </div>
           <form onSubmit={savePrice}>
-            <label className="block text-sm" htmlFor="paid_each">
-              {entry.quantity === 1 ? "What you paid" : "What you paid for each copy"}
-            </label>
-            <div className="mt-2 flex gap-3">
-              <input
-                id="paid_each"
-                className="field max-w-36"
-                inputMode="decimal"
-                placeholder="Not recorded"
-                value={price}
-                onChange={(e) => setPriceText(e.target.value)}
-              />
-              <button className="button" disabled={busy || unchanged}>
-                Save price
-              </button>
-            </div>
-            <p className="mt-2 text-sm text-muted">
-              {unpriced > 0 && entry.paid_copies > 0
-                ? `${plural(unpriced, "copy has", "copies have")} no price yet. Saving sets all ${entry.quantity}.`
-                : entry.quantity > 1
-                  ? `Saving sets all ${entry.quantity} copies. Leave it empty if you do not know.`
-                  : "Leave it empty if you do not know."}
-            </p>
+            <PaidFields
+              source={source}
+              onSource={setSource}
+              price={price}
+              onPrice={setPriceText}
+              label={entry.quantity === 1 ? "What you paid" : "What you paid for each"}
+            />
+            {entry.quantity > 1 && (
+              <p className="mt-2 text-sm text-muted">
+                {unpriced > 0 &&
+                  entry.paid_copies > 0 &&
+                  `${plural(unpriced, "copy counts", "copies count")} as from a pack. `}
+                Saving sets all {entry.quantity} copies.
+              </p>
+            )}
+            <button className="button mt-3" disabled={busy || unchanged}>
+              Save price
+            </button>
           </form>
           {error && <Notice tone="error">{error}</Notice>}
         </div>
