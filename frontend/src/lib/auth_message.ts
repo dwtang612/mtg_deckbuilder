@@ -10,6 +10,7 @@ const MESSAGES: Record<string, string> = {
   same_password: "That is already your password. Choose a different one.",
   email_address_invalid: "That email address does not look right.",
   email_address_not_authorized: "We cannot send email to that address yet.",
+  captcha_failed: "The check that you are a person did not pass. Try again.",
   signup_disabled: "New accounts are closed for now.",
   over_email_send_rate_limit: "Too many emails were sent. Try again in an hour.",
   over_request_rate_limit: "Too many tries. Wait a few minutes.",

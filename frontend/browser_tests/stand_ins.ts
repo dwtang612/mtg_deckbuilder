@@ -152,6 +152,27 @@ const COUNTER = `
   (window.vaq || []).forEach((call) => window.va(...call));
 `;
 
+/** Does what Turnstile's script does: opens a frame from Cloudflare (which the security policy must
+ *  allow) and hands out tokens, a new one after each reset. */
+const CHECK = `
+  const boxes = {};
+  const give = (id) => setTimeout(() => boxes[id]?.options.callback("human_" + crypto.randomUUID()), 50);
+  window.turnstile = {
+    render(box, options) {
+      const id = "w" + Object.keys(boxes).length;
+      const frame = document.createElement("iframe");
+      frame.src = "https://challenges.cloudflare.com/frame";
+      frame.hidden = true;
+      box.append(frame);
+      boxes[id] = { frame, options };
+      give(id);
+      return id;
+    },
+    reset: give,
+    remove(id) { boxes[id].frame.remove(); delete boxes[id]; },
+  };
+`;
+
 export class StandIns {
   owned: Entry[] = [];
   /** Every search the API was asked for. */
@@ -168,6 +189,11 @@ export class StandIns {
   accountDeleted = false;
   emailCode: string | null = null; // the one unused code in an email link
   linksUsed: string[] = [];
+  /** Requests that passed the check, and what else to do with it. */
+  humans: string[] = [];
+  checkIsBlocked = false;
+  checkRefuses = false;
+  private tokensUsed = new Set<string>();
   private signedIn = false;
 
   /** Copies of one version, as if added before the test began. */
@@ -274,6 +300,12 @@ export class StandIns {
         contentType: "image/svg+xml",
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"/>',
       });
+    if (url.origin === "https://challenges.cloudflare.com") {
+      if (this.checkIsBlocked) return route.abort("blockedbyclient");
+      return url.pathname === "/frame"
+        ? route.fulfill({ contentType: "text/html", body: "" })
+        : route.fulfill({ contentType: "text/javascript", body: CHECK });
+    }
     const reply = (status: number, body?: unknown, headers: Record<string, string> = {}) =>
       route.fulfill({
         status,
@@ -307,8 +339,17 @@ export class StandIns {
       this.emailCode = null; // works once
       return this.startSession(PLAYER.email, reply);
     }
-    if (path !== "POST /auth/v1/token" || url.searchParams.get("grant_type") !== "password") return null;
-    const { email, password } = request.postDataJSON();
+    const signingIn =
+      path === "POST /auth/v1/token" && url.searchParams.get("grant_type") === "password";
+    if (!signingIn && !["POST /auth/v1/signup", "POST /auth/v1/recover"].includes(path)) return null;
+    // As Supabase does for these three once the check is on. A token works once.
+    const { email, password, gotrue_meta_security: security } = request.postDataJSON();
+    const token = security?.captcha_token ?? "";
+    if (this.checkRefuses || !token.startsWith("human_") || this.tokensUsed.has(token))
+      return reply(400, { error_code: "captcha_failed", msg: "raw provider text" });
+    this.tokensUsed.add(token);
+    this.humans.push(path);
+    if (!signingIn) return reply(200, path.endsWith("recover") ? {} : { id: email, email });
     if (email !== PLAYER.email || password !== PLAYER.password)
       return reply(400, { error_code: "invalid_credentials", msg: "raw provider text" });
     return this.startSession(email, reply);

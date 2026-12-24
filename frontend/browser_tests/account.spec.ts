@@ -21,6 +21,47 @@ test("creating an account says what is kept", async ({ page }) => {
   await expect(page.getByRole("main")).toContainText("Resend delivers our emails");
 });
 
+test("every form passes the check that you are a person, each time anew", async ({ page, site }) => {
+  await page.goto("/sign_in/");
+  const main = page.getByRole("main");
+  await expect(main).toContainText("Cloudflare checks this form using your IP address");
+  await page.getByLabel("Email").fill(PLAYER.email);
+  await page.getByLabel("Password").fill("not the password");
+  const submit = main.getByRole("button", { name: "Sign in", exact: true });
+  await submit.click();
+  await expect(main).toContainText("do not match an account");
+  await page.getByRole("button", { name: "Forgot your password?" }).click();
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(main).toContainText("a reset link is on its way");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByLabel("Password").fill(PLAYER.password);
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(main).toContainText("Check your email and open the link we sent");
+  expect(site.humans).toEqual(["token", "recover", "signup"].map((p) => `POST /auth/v1/${p}`));
+
+  site.checkRefuses = true;
+  await page.getByRole("button", { name: "Sign in instead" }).click();
+  await page.getByLabel("Password").fill(PLAYER.password);
+  await submit.click();
+  await expect(main).toContainText("The check that you are a person did not pass.");
+  site.checkRefuses = false;
+  await submit.click();
+  await expect(page).toHaveURL("/");
+});
+
+test("a blocked check is explained, and can be tried again", async ({ page, site }) => {
+  site.checkIsBlocked = true;
+  await page.goto("/sign_in/");
+  await page.getByLabel("Email").fill(PLAYER.email);
+  await page.getByLabel("Password").fill(PLAYER.password);
+  const submit = page.getByRole("main").getByRole("button", { name: "Sign in" });
+  await submit.click();
+  await expect(page.getByText("Cloudflare could not check that you are a person.")).toBeVisible();
+  site.checkIsBlocked = false;
+  await submit.click();
+  await expect(page).toHaveURL("/");
+});
+
 test("signing out leaves nothing behind", async ({ page, site }) => {
   site.own(0, 0);
   await signIn(page);

@@ -5,6 +5,10 @@ export const API_URL = clean(process.env.NEXT_PUBLIC_API_URL) || "http://localho
 export const SUPABASE_URL = clean(process.env.NEXT_PUBLIC_SUPABASE_URL);
 export const SUPABASE_KEY = (process.env.NEXT_PUBLIC_SUPABASE_KEY ?? "").trim();
 
+/** Cloudflare Turnstile's site key, for the check that a visitor is a person. Without one there is no
+ *  check, and signing in works only while Supabase does not ask for it. */
+export const TURNSTILE_KEY = (process.env.NEXT_PUBLIC_TURNSTILE_KEY ?? "").trim();
+
 /** Claude's advice on decks: built, and off until the site takes it up again. */
 export const DECK_ADVICE = process.env.NEXT_PUBLIC_DECK_ADVICE === "on";
 
