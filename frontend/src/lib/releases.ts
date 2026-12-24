@@ -24,6 +24,14 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.3.1",
+    day: "2026-12-24",
+    title: "A quieter Friends window",
+    fixed: [
+      "The Friends window could open again at every refresh, even after you had closed it. It now stays closed until you ask for it.",
+    ],
+  },
+  {
     version: "1.3.0",
     day: "2026-12-24",
     title: "Trade offers",
