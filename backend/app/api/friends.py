@@ -13,7 +13,7 @@ from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.api.account import CurrentUser
 from app.api.inventory import Listing
@@ -39,30 +39,44 @@ class PlayerRequest(BaseModel):
     username: Annotated[str, Field(pattern=USERNAME)]
 
 
-def _lists(conn: psycopg.Connection, me: UUID) -> dict[str, list[dict[str, Any]]]:
+class PrivacyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    private: StrictBool
+
+
+def _lists(conn: psycopg.Connection, me: UUID) -> dict[str, Any]:
+    """The four lists, and whether your own collection is private. Only of a friend is it said that
+    theirs is: somebody who merely asked, or was blocked, learns nothing."""
     rows = conn.execute(
         """
         SELECT CASE WHEN f.accepted_at IS NOT NULL THEN 'friends'
                     WHEN f.addressee = %(me)s THEN 'received' ELSE 'sent' END AS list,
-               p.username, (coalesce(f.accepted_at, f.created_at) AT TIME ZONE 'UTC')::date AS since
+               p.username,
+               (coalesce(f.accepted_at, f.created_at) AT TIME ZONE 'UTC')::date AS since,
+               p.collection_private AS private
         FROM friendships f
         JOIN players p ON p.user_id = CASE WHEN f.addressee = %(me)s THEN f.requester
                                            ELSE f.addressee END
         WHERE %(me)s IN (f.requester, f.addressee)
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker = %(me)s AND b.blocked = p.user_id)
         UNION ALL
-        SELECT 'blocked', p.username, (b.created_at AT TIME ZONE 'UTC')::date
+        SELECT 'blocked', p.username, (b.created_at AT TIME ZONE 'UTC')::date, NULL
         FROM blocks b JOIN players p ON p.user_id = b.blocked WHERE b.blocker = %(me)s
         ORDER BY 2
         """,
         {"me": me},
     ).fetchall()
-    lists: dict[str, list[dict[str, Any]]] = {
-        name: [] for name in ("friends", "received", "sent", "blocked")
-    }
+    lists: dict[str, Any] = {name: [] for name in ("friends", "received", "sent", "blocked")}
     for row in rows:
-        lists[row["list"]].append({"username": row["username"], "since": row["since"]})
-    return lists
+        person = {"username": row["username"], "since": row["since"]}
+        if row["list"] == "friends":
+            person["private"] = row["private"]
+        lists[row["list"]].append(person)
+    mine = conn.execute(
+        "SELECT collection_private FROM players WHERE user_id = %s", (me,)
+    ).fetchone()
+    return lists | {"collection_private": bool(mine and mine["collection_private"])}
 
 
 def _find(conn: psycopg.Connection, me: UUID, username: str) -> dict[str, UUID]:
@@ -90,7 +104,8 @@ def _blocked(conn: psycopg.Connection, blocker: UUID, blocked: UUID) -> bool:
 
 @router.get("")
 def friends(user: CurrentUser) -> dict[str, Any]:
-    """Your friends, the requests you received and sent, and the players you blocked."""
+    """Your friends (and whose collection is private), the requests you received and sent, the
+    players you blocked, and whether your own collection is private."""
     with get_pool().connection() as conn:
         return _lists(conn, user.id)
 
@@ -103,11 +118,11 @@ def friend_collection(
     What they paid, their gains and their history are never in the answer, and cannot be sorted by.
 
     404 for anyone who is not your friend now, in the same words whether they never were, ended it,
-    blocked you, or do not exist."""
+    blocked you, or do not exist. 403 for a friend who keeps their collection private."""
     with get_pool().connection() as conn:
         friend = conn.execute(
             """
-            SELECT p.user_id, p.username
+            SELECT p.user_id, p.username, p.collection_private
             FROM players p
             JOIN friendships f ON (f.requester, f.addressee)
                  IN ((%(me)s, p.user_id), (p.user_id, %(me)s))
@@ -119,11 +134,26 @@ def friend_collection(
         ).fetchone()
         if friend is None:
             raise HTTPException(404, "You are not friends with this player.")
+        if friend["collection_private"]:
+            raise HTTPException(403, f"{friend['username']} keeps their collection private.")
         try:
             shared = inv.shared_collection(conn, friend["user_id"], **listing)
         except inv.InventoryError as exc:
             raise HTTPException(exc.status, exc.message) from None
     return {"username": friend["username"], **shared}
+
+
+@router.post("/privacy")
+def set_privacy(body: PrivacyRequest, user: CurrentUser) -> dict[str, Any]:
+    """Close your collection to your friends, or open it again. You stay friends, they see that it
+    is private, and you can still see theirs."""
+    with get_pool().connection() as conn:
+        saved = conn.execute(
+            "UPDATE players SET collection_private = %s WHERE user_id = %s", (body.private, user.id)
+        ).rowcount
+        if not saved:
+            raise HTTPException(409, "Choose a username first.")
+        return _lists(conn, user.id)
 
 
 @router.post("/request")

@@ -48,7 +48,7 @@ function Collection({ player }: { player: string }) {
         if (leaving.signal.aborted) return;
         const failure = e instanceof ApiError ? e : new ApiError(0, "This collection could not be loaded.");
         setError(failure);
-        // No longer friends, perhaps since this page was opened: nothing of theirs stays on it.
+        // No longer friends, or private, perhaps since this page was opened: nothing of theirs stays.
         if (closed(failure)) {
           setPage(null);
           setOpen(null);
@@ -68,10 +68,11 @@ function Collection({ player }: { player: string }) {
     return (
       <div className="max-w-md">
         {back}
-        <h1 className="title mt-3">Not open to you</h1>
+        <h1 className="title mt-3">{error.status === 403 ? "Private" : "Not open to you"}</h1>
         <p className="mt-3 text-muted">
-          Only friends can see each other&apos;s collections. You are not friends with this player, or
-          no player has this username.
+          {error.status === 403
+            ? `${error.message} You are still friends.`
+            : "Only friends can see each other's collections. You are not friends with this player, or no player has this username."}
         </p>
       </div>
     );
@@ -142,8 +143,8 @@ function Collection({ player }: { player: string }) {
   );
 }
 
-/** Not a friend, or not a username at all. */
-const closed = (e: ApiError) => e.status === 404 || e.status === 422;
+/** A friend who keeps it private, not a friend, or not a username at all. */
+const closed = (e: ApiError) => [403, 404, 422].includes(e.status);
 
 function Details({ entry, onClose }: { entry: SharedEntry; onClose: () => void }) {
   const facts: [string, string][] = [

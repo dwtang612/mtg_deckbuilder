@@ -280,6 +280,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS players_username_idx ON players (lower(usernam
 ALTER TABLE players
     ADD COLUMN IF NOT EXISTS previous_username TEXT,
     ADD COLUMN IF NOT EXISTS changed_on DATE;             -- NULL: still the first one
+-- A private collection is closed to friends too (version 1.2.1).
+ALTER TABLE players ADD COLUMN IF NOT EXISTS collection_private BOOLEAN NOT NULL DEFAULT false;
 
 -- Friends (Phase 10b): one row per pair, a request until accepted_at is set. Both tables point at
 -- players, so a deleted account takes its friendships and blocks along, on either side.
@@ -323,7 +325,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON cards, printings, inventory_items, sync_
 GRANT SELECT, INSERT ON legality_changes TO mtg_app;  -- history: written by the trigger, never edited
 GRANT SELECT, INSERT, UPDATE ON collection_values TO mtg_app;  -- deleted only with the account
 GRANT SELECT, INSERT, DELETE ON owned_prices TO mtg_app;       -- old records are thinned out
-GRANT SELECT, INSERT, UPDATE (username, previous_username, changed_on) ON players TO mtg_app;
+GRANT SELECT, INSERT, UPDATE (username, previous_username, changed_on, collection_private)
+    ON players TO mtg_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (accepted_at) ON friendships TO mtg_app;
 GRANT SELECT, INSERT, DELETE ON blocks TO mtg_app;
 GRANT USAGE, SELECT ON SEQUENCE sync_runs_id_seq TO mtg_app;

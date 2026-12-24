@@ -5,7 +5,15 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Notice } from "@/components/notice";
 import type { SignedIn } from "@/components/session";
 import { SignedInOnly } from "@/components/signed_in_only";
-import { ApiError, changeFriends, getFriends, type FriendChange, type FriendLists } from "@/lib/api";
+import {
+  ApiError,
+  changeFriends,
+  getFriends,
+  setCollectionPrivate,
+  type FriendChange,
+  type FriendLists,
+  type Person,
+} from "@/lib/api";
 import { longDay } from "@/lib/format";
 
 export default function FriendsRoute() {
@@ -14,7 +22,7 @@ export default function FriendsRoute() {
 }
 
 const said = (e: unknown) => (e instanceof ApiError ? e.message : "That did not work. Try again.");
-const has = (people: FriendLists["friends"], name: string) =>
+const has = (people: Person[], name: string) =>
   people.find((p) => p.username.toLowerCase() === name.toLowerCase())?.username;
 
 function Friends({ session }: { session: SignedIn }) {
@@ -37,12 +45,12 @@ function Friends({ session }: { session: SignedIn }) {
   }, [onFriendRequests]);
 
   /** Every change answers with the new lists. */
-  async function change(what: FriendChange, username: string, done?: (now: FriendLists) => string) {
+  async function change(send: () => Promise<FriendLists>, done?: (now: FriendLists) => string) {
     if (busy) return false;
     setBusy(true);
     setNotice(null);
     try {
-      const now = await changeFriends(what, username);
+      const now = await send();
       setLists(now);
       onFriendRequests(now.received.length);
       if (done) setNotice({ tone: "info", text: done(now) });
@@ -57,7 +65,7 @@ function Friends({ session }: { session: SignedIn }) {
 
   async function ask(event: FormEvent) {
     event.preventDefault();
-    const sent = await change("request", name, (now) => {
+    const sent = await change(() => changeFriends("request", name), (now) => {
       const friend = has(now.friends, name);
       return friend
         ? `You and ${friend} are friends.`
@@ -80,11 +88,11 @@ function Friends({ session }: { session: SignedIn }) {
             <Row
               key={p.username}
               name={p.username}
-              note={`${when} ${longDay(p.since)}`}
+              note={`${when} ${longDay(p.since)}${p.private ? ". Their collection is private." : ""}`}
               actions={actions}
               busy={busy}
-              open={people === lists?.friends}
-              onAct={(what) => change(what, p.username)}
+              open={people === lists?.friends && !p.private}
+              onAct={(what) => change(() => changeFriends(what, p.username))}
             />
           ))}
         </ul>
@@ -131,6 +139,28 @@ function Friends({ session }: { session: SignedIn }) {
         {notice && (
           <div className="mt-4 max-w-md">
             <Notice tone={notice.tone}>{notice.text}</Notice>
+          </div>
+        )}
+        {lists?.collection_private !== undefined && (
+          <div className="mt-8 max-w-md border-t border-line pt-6">
+            <label className="flex cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-brass"
+                aria-describedby="private_note"
+                checked={lists.collection_private}
+                onChange={(e) => {
+                  const closed = e.target.checked;
+                  void change(() => setCollectionPrivate(closed));
+                }}
+              />
+              Keep my collection private
+            </label>
+            <p id="private_note" className="mt-1 pl-7 text-sm text-muted">
+              {lists.collection_private
+                ? "Your friends see that it is private, and none of your cards. You can still see theirs."
+                : "Now, every friend can see your cards."}
+            </p>
           </div>
         )}
       </section>
@@ -186,7 +216,7 @@ function Row({
   note: string;
   actions: Action[];
   busy: boolean;
-  /** Whether their collection can be opened: only a friend's can. */
+  /** Whether their collection can be opened: only a friend's can, unless it is private. */
   open: boolean;
   onAct: (what: FriendChange) => Promise<boolean>;
 }) {

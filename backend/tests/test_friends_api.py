@@ -42,6 +42,7 @@ def act(client, supa, conn):  # noqa: F811
         body = resp.json()
         if expect != 200:
             return body["detail"]
+        del body["collection_private"]
         return {key: [p["username"] for p in people] for key, people in body.items()}
 
     run.waiting = lambda who: client.get("/api/me", headers=headers[who]).json()["friend_requests"]
@@ -152,6 +153,7 @@ def test_every_route_needs_sign_in(client):  # noqa: F811
     for what in ("request", "accept", "remove", "block", "unblock"):
         resp = client.post(f"/api/friends/{what}", json={"username": "Ann"})
         assert resp.status_code == 401
+    assert client.post("/api/friends/privacy", json={"private": True}).status_code == 401
 
 
 def test_a_deleted_account_leaves_everyones_lists(act, conn):
@@ -269,3 +271,58 @@ def test_a_friends_collection_needs_sign_in_and_a_username(see, client):  # noqa
     assert client.get("/api/friends/collection?username=Ann").status_code == 401
     bad = see("Ben", "a@b.example")
     assert bad.status_code == 422 and "a@b.example" not in bad.text
+
+
+@pytest.fixture
+def hide(client, supa):  # noqa: F811
+    """hide("Ann") makes Ann's collection private; hide("Ann", False) opens it again."""
+
+    def run(who: str, private: object = True, expect: int = 200, **extra):
+        headers = {"Authorization": f"Bearer {supa.token(sub=IDS.get(who, USER_ID))}"}
+        resp = client.post(
+            "/api/friends/privacy", json={"private": private, **extra}, headers=headers
+        )
+        assert resp.status_code == expect, resp.text
+        return resp.json()
+
+    return run
+
+
+def test_a_private_collection_is_closed_to_friends_until_it_is_opened(see, hide):
+    assert hide("Ann")["collection_private"] is True
+    resp = see("Ben", "aNN")
+    assert (resp.status_code, resp.json()) == (
+        403, {"detail": "Ann keeps their collection private."},
+    )  # fmt: skip
+    assert see("Ann", "Ben").status_code == 200  # hers alone is closed
+    assert hide("Ann")["collection_private"] is True  # the same again changes nothing
+    assert hide("Ann", False)["collection_private"] is False
+    assert see("Ben", "Ann").json()["totals"]["copies"] == 3
+
+
+def test_only_friends_learn_that_a_collection_is_private(see, act, hide, client, supa):  # noqa: F811
+    def lists(who):
+        headers = {"Authorization": f"Bearer {supa.token(sub=IDS[who])}"}
+        return client.get("/api/friends", headers=headers).json()
+
+    hide("Ann")
+    assert [(p["username"], p["private"]) for p in lists("Ben")["friends"]] == [("Ann", True)]
+    assert lists("Ben")["collection_private"] is False
+    assert [(p["username"], p["private"]) for p in lists("Ann")["friends"]] == [("Ben", False)]
+    refused = {"detail": "You are not friends with this player."}
+    act("Cat", "request", "Ann")
+    assert see("Cat", "Ann").json() == refused
+    assert set(lists("Cat")["sent"][0]) == {"username", "since"}
+    act("Ann", "block", "Ben")
+    act("Ben", "block", "Ann")
+    assert see("Ben", "Ann").json() == refused
+    assert set(lists("Ben")["blocked"][0]) == {"username", "since"}
+
+
+def test_privacy_is_set_for_oneself_only_and_never_by_accident(see, hide):
+    hide("Ann", True, 422, username="Ben")
+    hide("Ann", True, 422, user_id=IDS["Ben"])
+    for unclear in (None, "no", 1):
+        hide("Ann", unclear, 422)
+    assert see("Ben", "Ann").status_code == see("Ann", "Ben").status_code == 200
+    assert hide("Somebody without a username", True, 409)["detail"] == "Choose a username first."

@@ -453,11 +453,18 @@ export async function getMe(signal: AbortSignal): Promise<Username & { friend_re
   return (await send("/api/me", { signal })).json();
 }
 
+export interface Person {
+  username: string;
+  since: string;
+}
 export interface FriendLists {
-  friends: { username: string; since: string }[];
-  received: FriendLists["friends"];
-  sent: FriendLists["friends"];
-  blocked: FriendLists["friends"];
+  /** `private`: they keep their collection closed to friends. */
+  friends: (Person & { private?: boolean })[];
+  received: Person[];
+  sent: Person[];
+  blocked: Person[];
+  /** Whether the player's own collection is closed. Absent: the server cannot do that yet. */
+  collection_private?: boolean;
 }
 /** "remove" also declines a request, and takes back one's own. */
 export type FriendChange = "request" | "accept" | "remove" | "block" | "unblock";
@@ -478,6 +485,11 @@ export async function getFriendCollection(
 
 export async function changeFriends(what: FriendChange, username: string): Promise<FriendLists> {
   return (await post(`/api/friends/${what}`, { username })).json();
+}
+
+/** Closes the player's own collection to friends, or opens it again. */
+export async function setCollectionPrivate(closed: boolean): Promise<FriendLists> {
+  return (await post("/api/friends/privacy", { private: closed })).json();
 }
 
 /** The first one, or a change. */
