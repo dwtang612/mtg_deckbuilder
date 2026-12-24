@@ -26,7 +26,8 @@ says what each one holds. Before that it was planned in phases; their numbers st
 below and in code comments, as history only.
 
 - [x] Version 1.2, a friend's collection, 2026-12-24 (see "Friends"). Live
-- [x] Version 1.2.1, private collections, 2026-12-24 (see "Friends"). Awaiting review
+- [x] Version 1.2.1, private collections, 2026-12-24 (see "Friends"). Live
+- [x] Version 1.2.2, friends in a window, 2026-12-24 (see "Friends"). Awaiting review
 - [ ] **Next: version 1.3**, trade offers
 - [ ] Version 1.4, agreeing on a trade and swapping the cards
 - [ ] Version 2.0, paid AI deck upgrades
@@ -218,7 +219,7 @@ and use no AI. **Proposed** marks a choice Dennis has not confirmed yet.
   collection's search and filters. What they paid, their gains and their value history are never sent,
   not merely hidden (Dennis, 2026-12-24). Sorting by paid or gain is refused too, since the
   order alone would tell.
-- Page: opened from the Friends page; the collection's wall and table, with nothing to edit.
+- Page: opened from the friends window; the collection's wall and table, with nothing to edit.
 - The privacy note says that friends see your cards, in the same change.
 - Done when: tests prove that strangers, former friends and blocked players get nothing, and that no
   answer holds what a friend paid.
@@ -712,8 +713,14 @@ Data quirks seen in the live file (relevant to Phase 2):
 - `mtg_app` cannot move a name to another player. Deleting the account frees both. In every backup.
 - If the server does not say whether there is a username, the site carries on without asking.
 
-### Friends (Phase 10b, `api/friends.py`, `app/friends/page.tsx`)
+### Friends (Phase 10b, `api/friends.py`, `components/friends_window.tsx`)
 
+- **A window, not a page** (Dennis, 2026-12-24: "like how steam games work with friends"). Docked in the
+  bottom right corner, moved by its title bar, opened from the header, over whatever page the player is
+  on, which keeps working behind it. It is held in the root layout, so it stays open from page to page,
+  and asks for the lists again on each. On a phone it fills the screen below the header, and closes when
+  a page is opened. `/friends/` still works: the dashboard with the window open. A friend's collection
+  stays a page.
 - `friendships`: one row per pair, a request until `accepted_at` is set; a unique index over both orders
   means two players can never hold two. `blocks`: who blocked whom. Both point at `players`, so
   deleting an account removes them on either side.
@@ -732,7 +739,7 @@ Data quirks seen in the live file (relevant to Phase 2):
   the gain or the history (Dennis, 2026-12-24), nor an order by them, which would tell. A test holds
   the list written out.
 - **Private collections** (version 1.2.1, `players.collection_private`, off unless the player turns it on:
-  a switch on the Friends page). Friends then get a 403 that says so, and their list shows it; anyone who
+  a switch in the friends window). Friends then get a 403 that says so, and their list shows it; anyone who
   is not a friend still gets the 404 and learns nothing. It works one way: a player with a private
   collection still sees those of friends.
 - `shared_collection` is the one function there whose user is not the caller. Anything else shown to

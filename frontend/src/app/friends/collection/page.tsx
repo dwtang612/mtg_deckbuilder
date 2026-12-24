@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CardPicture } from "@/components/card_picture";
@@ -59,15 +58,13 @@ function Collection({ player }: { player: string }) {
   }, [player, query, version]);
 
   const items = page?.items ?? [];
-  const back = (
-    <Link href="/friends/" className="link text-sm">
-      Friends
-    </Link>
+  const above = (
+    <p className="text-sm text-muted">Friend&apos;s collection</p>
   );
   if (error && closed(error))
     return (
       <div className="max-w-md">
-        {back}
+        {above}
         <h1 className="title mt-3">{error.status === 403 ? "Private" : "Not open to you"}</h1>
         <p className="mt-3 text-muted">
           {error.status === 403
@@ -78,7 +75,7 @@ function Collection({ player }: { player: string }) {
     );
   return (
     <>
-      {back}
+      {above}
       <h1 className="title mt-3 break-all">{page?.username ?? "Collection"}</h1>
       {error && (
         <div className="mt-6 flex flex-wrap items-center gap-3">

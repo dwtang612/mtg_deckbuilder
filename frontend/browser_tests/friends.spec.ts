@@ -4,7 +4,7 @@ const since = "2026-12-20";
 
 test("a request is sent, taken back, and refused for a name nobody has", async ({ page, site }) => {
   await signIn(page);
-  await page.getByRole("navigation").getByRole("link", { name: "Friends" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Friends" }).click();
   await expect(page.getByText("Nobody yet.")).toBeVisible();
   const field = page.getByLabel("Username");
   const send = page.getByRole("button", { name: "Send request" });
@@ -24,16 +24,16 @@ test("a request is sent, taken back, and refused for a name nobody has", async (
 test("requests are announced, and accepted or declined", async ({ page, site }) => {
   site.friends.received = [{ username: "Ann", since }, { username: "Ben", since }];
   await signIn(page);
-  const link = page.getByRole("navigation").getByRole("link", { name: /^Friends/ });
-  await expect(link).toHaveAccessibleName("Friends, 2 waiting for your answer");
-  await link.click();
+  const button = page.getByRole("navigation").getByRole("button", { name: /^Friends/ });
+  await expect(button).toHaveAccessibleName("Friends, 2 waiting for your answer");
+  await button.click();
   await expect(page.getByText("Asked Dec 20, 2026").first()).toBeVisible();
   await page.getByRole("button", { name: "Accept Ann" }).click();
   await expect(page.getByRole("region", { name: "Your friends" })).toContainText("Ann");
-  await expect(link).toHaveAccessibleName("Friends, 1 waiting for your answer");
+  await expect(button).toHaveAccessibleName("Friends, 1 waiting for your answer");
   await page.getByRole("button", { name: "Decline Ben" }).click();
   await expect(page.getByRole("region", { name: "Requests for you" })).toHaveCount(0);
-  await expect(link).toHaveAccessibleName("Friends");
+  await expect(button).toHaveAccessibleName("Friends");
   expect(site.friends).toMatchObject({ friends: [{ username: "Ann" }], received: [] });
 });
 
@@ -51,10 +51,12 @@ test("removing and blocking a friend are asked about first", async ({ page, site
   site.friends.friends = [{ username: "Ann", since }, { username: "Ben", since }];
   await signIn(page);
   await page.goto("/friends/");
+  await page.getByRole("button", { name: "More for Ann" }).click();
   await page.getByRole("button", { name: "Remove Ann" }).click();
   await expect(page.getByText("You will not be friends any more. They are not told.")).toBeVisible();
   await page.getByRole("button", { name: "Keep" }).click();
   expect(site.friends.friends).toHaveLength(2);
+  await page.getByRole("button", { name: "More for Ben" }).click();
   for (const what of ["Remove Ann", "Block Ben"]) {
     await page.getByRole("button", { name: what }).click();
     await expect(page.getByRole("button", { name: "Keep" })).toBeVisible();
@@ -67,7 +69,7 @@ test("removing and blocking a friend are asked about first", async ({ page, site
   expect(site.friends).toEqual({ friends: [], received: [], sent: [], blocked: [] });
 });
 
-test("the page needs a sign-in, and returns to itself", async ({ page, site }) => {
+test("the address needs a sign-in, and opens the window", async ({ page, site }) => {
   site.friends.friends = [{ username: "Ann", since }];
   await page.goto("/friends/");
   await expect(page.getByRole("heading", { name: "Sign in first" })).toBeVisible();
@@ -90,6 +92,7 @@ test("a friend's cards are shown with today's prices, and nothing of what was pa
   await page.goto("/friends/");
   await page.getByRole("link", { name: "See the collection of Ann" }).click();
   await expect(page).toHaveURL("/friends/collection/?player=Ann");
+  await page.getByRole("button", { name: "Close friends" }).click();
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Ann");
   await expect(main).toContainText("3 copies of 2 cards, worth");
@@ -140,7 +143,7 @@ test("a collection is made private and opened again", async ({ page, site }) => 
   await page.goto("/friends/");
   const box = page.getByRole("checkbox", { name: "Keep my collection private" });
   await expect(box).not.toBeChecked(); // open to friends unless the player says otherwise
-  await expect(box).toHaveAccessibleDescription("Now, every friend can see your cards.");
+  await expect(box).toHaveAccessibleDescription(/^Now, every friend can see your cards/);
   await box.click();
   await expect(box).toBeChecked();
   await expect(box).toHaveAccessibleDescription(/none of your cards/);
@@ -161,7 +164,7 @@ test("a friend's private collection says so, and closes while it is open", async
   site.friends.friends = [{ username: "Ann", since, private: true }, { username: "Ben", since }];
   await signIn(page);
   await page.goto("/friends/");
-  await expect(page.getByText("Their collection is private.")).toHaveCount(1);
+  await expect(page.getByText("Private collection")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "See the collection of Ann" })).toHaveCount(0);
   await page.getByRole("link", { name: "See the collection of Ben" }).click();
   await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeVisible();
@@ -178,4 +181,100 @@ test("no switch is offered until the server has one", async ({ page, site }) => 
   await page.goto("/friends/");
   await expect(page.getByText("Nobody yet.")).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
+});
+
+test("the window stays open from page to page, and closes when asked", async ({ page, site }) => {
+  site.friends.friends = [{ username: "Ann", since }];
+  await signIn(page);
+  const button = page.getByRole("navigation").getByRole("button", { name: /^Friends/ });
+  const friends = page.getByRole("dialog", { name: "Friends" });
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await button.click();
+  await expect(page).toHaveURL("/collection/"); // over the page, not in place of it
+  await expect(friends.getByText("Ann", { exact: true })).toBeVisible();
+  await friends.getByLabel("Add a friend").fill("half_typed");
+  site.friends.received = [{ username: "Ben", since }]; // asked while the window was open
+  await page.getByRole("navigation").getByRole("link", { name: "Cards" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Cards" })).toBeVisible();
+  await expect(friends.getByLabel("Add a friend")).toHaveValue("half_typed");
+  await expect(friends.getByRole("button", { name: "Accept Ben" })).toBeVisible();
+  // The page beside it still works.
+  await page.getByRole("main").getByRole("searchbox").or(page.getByRole("main").getByRole("textbox")).first().fill("bolt");
+  await expect(page).toHaveURL(/q=bolt/);
+
+  await friends.getByLabel("Add a friend").press("Escape");
+  await expect(friends).toHaveCount(0);
+  await button.click();
+  await friends.getByRole("button", { name: "Close friends" }).click();
+  await expect(friends).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await button.click();
+  await expect(friends).toBeVisible();
+  await button.click();
+  await expect(friends).toHaveCount(0);
+});
+
+test("the window is moved by its title, and never out of reach", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("navigation").getByRole("button", { name: "Friends" }).click();
+  const friends = page.getByRole("dialog", { name: "Friends" });
+  const box = async () => (await friends.boundingBox())!;
+  const header = (await page.getByRole("banner").boundingBox())!;
+  const { width, height } = page.viewportSize()!;
+  const start = await box();
+  const drag = async (x: number, y: number) => {
+    const from = await box();
+    await page.mouse.move(from.x + 150, from.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 150 + x, from.y + 20 + y, { steps: 4 });
+    await page.mouse.up();
+  };
+  await drag(-200, 0);
+  await expect.poll(async () => (await box()).x).toBeCloseTo(start.x - 200, 0);
+  await page.mouse.move(5, 300); // let go of: it no longer follows
+  expect((await box()).x).toBeCloseTo(start.x - 200, 0);
+  await drag(-5000, -5000);
+  await expect.poll(async () => (await box()).x).toBeCloseTo(0, 0);
+  expect((await box()).y).toBeCloseTo(header.height, 0);
+  await drag(5000, 5000);
+  await expect.poll(async () => (await box()).x).toBeGreaterThan(start.x);
+  expect((await box()).x + start.width).toBeLessThanOrEqual(width + 1);
+  expect((await box()).y + start.height).toBeCloseTo(height, 0);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect.poll(async () => 900 - (await box()).x - (await box()).width).toBeLessThan(40);
+});
+
+test("the window closes with the sign-in", async ({ page, site }) => {
+  site.friends.friends = [{ username: "Ann", since }];
+  await signIn(page);
+  await page.getByRole("navigation").getByRole("button", { name: "Friends" }).click();
+  await expect(page.getByText("Ann", { exact: true })).toBeVisible();
+  await signOut(page);
+  const friends = page.getByRole("dialog", { name: "Friends" });
+  await expect(friends).toHaveCount(0);
+  await signIn(page);
+  await expect(page.getByRole("navigation").getByRole("button", { name: "Friends" })).toBeVisible();
+  await expect(friends).toHaveCount(0); // the next player opens their own
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test("the window gives way to the page that is asked for", async ({ page, site }) => {
+    site.friendCards = [site.own(0, 0)];
+    site.friends.friends = [{ username: "Ann", since }];
+    await signIn(page);
+    const nav = page.getByRole("navigation");
+    const friends = page.getByRole("dialog", { name: "Friends" });
+    await nav.getByRole("button", { name: "Friends" }).click();
+    await friends.getByRole("link", { name: "See the collection of Ann" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Ann" })).toBeVisible();
+    await expect(friends).toHaveCount(0);
+    await nav.getByRole("link", { name: "Collection" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Collection" })).toBeVisible();
+    await nav.getByRole("button", { name: "Friends" }).click();
+    await expect(friends).toBeVisible();
+    await nav.getByRole("link", { name: "Collection" }).click(); // the page right behind it
+    await expect(friends).toHaveCount(0);
+  });
 });

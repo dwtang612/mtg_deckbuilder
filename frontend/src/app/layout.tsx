@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Hanken_Grotesk, Zilla_Slab } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { FriendsProvider } from "@/components/friends_window";
 import { Header } from "@/components/header";
 import { SessionProvider } from "@/components/session";
 import { VisitCounter } from "@/components/visit_counter";
@@ -46,8 +47,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="flex min-h-dvh flex-col antialiased">
         <SessionProvider>
-          <Header />
-          <main className="page_width flex-1 px-4 py-8 sm:px-6 sm:py-12">{children}</main>
+          <FriendsProvider>
+            <Header />
+            <main className="page_width flex-1 px-4 py-8 sm:px-6 sm:py-12">{children}</main>
+          </FriendsProvider>
         </SessionProvider>
         <footer className="border-t border-line">
           <div className="page_width flex flex-col items-start gap-4 px-4 py-6 text-xs leading-relaxed text-muted sm:flex-row sm:justify-between sm:gap-10 sm:px-6">
