@@ -9,6 +9,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.limits import free_rate_limit, require_https
 from app.auth import SIGN_IN_REQUIRED, AuthError, AuthUser, verify_token
@@ -48,8 +49,50 @@ router = APIRouter(
 
 @router.get("/api/me")
 def me(user: CurrentUser) -> dict[str, Any]:
-    """Who the token belongs to. The frontend calls it to confirm sign-in worked."""
-    return {"user_id": str(user.id), "email": user.email}
+    """You: your username (null until you choose one) and your own email address, which comes
+    from your token. No route ever returns another player's: our database does not hold them."""
+    with get_pool().connection() as conn:
+        row = conn.execute("SELECT username FROM players WHERE user_id = %s", (user.id,)).fetchone()
+    return {
+        "user_id": str(user.id),
+        "email": user.email,
+        "username": row["username"] if row else None,
+    }
+
+
+# Names that would pass for ours. Compared without underscores or capitals.
+RESERVED = frozenset(
+    "admin administrator deckwright help mod moderator mtgdeckwright null official owner staff"
+    " support system undefined".split()
+)
+
+
+class UsernameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{3,20}$")]
+
+
+@router.post("/api/me/username")
+def choose_username(body: UsernameRequest, user: CurrentUser) -> dict[str, str]:
+    """Choose the name other players see, once: 3 to 20 letters, digits or underscores, unique
+    whatever the capitals. 409 if it is not available, or if you already have another."""
+    if body.username.replace("_", "").lower() in RESERVED:
+        raise HTTPException(409, "That username is not available. Try another.")
+    with get_pool().connection() as conn:
+        # The database decides who was first, so two players asking at once cannot both get it.
+        conn.execute(
+            "INSERT INTO players (user_id, username) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (user.id, body.username),
+        )
+        mine = conn.execute(
+            "SELECT username FROM players WHERE user_id = %s", (user.id,)
+        ).fetchone()
+    if mine is None:
+        raise HTTPException(409, "That username is not available. Try another.")
+    if mine["username"] != body.username:
+        raise HTTPException(409, "You already have a username, and it cannot be changed.")
+    return {"username": body.username}
 
 
 CONFIRM_DELETE = "delete-my-account"
@@ -60,7 +103,7 @@ def delete_account(
     user: CurrentUser,
     confirm: Annotated[str, Query(description=f'Must be "{CONFIRM_DELETE}"')],
 ) -> dict[str, Any]:
-    """Delete your account: your whole collection and your sign-in. Cannot be undone.
+    """Delete your account: your whole collection, your username and your sign-in. Cannot be undone.
 
     One call to `app_private.delete_account`, the only privileged act the backend has, with
     the user ID from your verified token. `account_deleted` is false where there is no

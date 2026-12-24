@@ -58,6 +58,7 @@ def full(auth_users):  # noqa: F811
         " (%s, '2026-12-23', 12, 10.55, 1.45, 2, 5, 1, 1)",
         (ME, ME),
     )
+    conn.execute("INSERT INTO players VALUES (%s, 'Card_Shark7', '2026-12-23')", (ME,))
     conn.execute(
         "INSERT INTO owned_prices SELECT scryfall_id, '2026-12-21', 1.25, NULL, 0.1"
         " FROM printings WHERE set_code = 'c21'"
@@ -75,7 +76,8 @@ def contents(conn) -> dict[str, list]:
         t: sorted(
             r[0] for r in conn.execute(f"SELECT (to_jsonb(x) - 'id')::text FROM {t} x").fetchall()
         )
-        for t in ("inventory_items", "collection_values", "owned_prices", "legality_changes")
+        for t in TABLES
+        if t not in ("cards", "printings")
     }
 
 
@@ -97,7 +99,7 @@ def test_everything_comes_back_exactly(full, tmp_path):
         rows = write_backup(full, tmp_path / "b.tar.gz", NOW)
     assert rows == {
         "cards": 1, "printings": 1, "inventory_items": 3, "collection_values": 2,
-        "owned_prices": 1, "legality_changes": 1, "accounts": 2,
+        "owned_prices": 1, "legality_changes": 1, "players": 1, "accounts": 2,
     }  # fmt: skip
     empty(full)
     assert restore_backup(full, tmp_path / "b.tar.gz") == rows
@@ -117,6 +119,15 @@ def test_a_backup_holds_no_passwords_and_nothing_else_of_supabases(full, tmp_pat
         "id,email", f"{ME},me@example.com", f"{YOU},you@example.com"
     ]  # fmt: skip
     assert SECRET.encode() not in b"".join(data.values())
+
+
+def test_a_backup_from_before_usernames_can_still_be_restored(full, tmp_path, monkeypatch):
+    with monkeypatch.context() as before:
+        before.delitem(TABLES, "players")
+        write_backup(full, tmp_path / "old.tar.gz")
+    empty(full)
+    assert restore_backup(full, tmp_path / "old.tar.gz")["inventory_items"] == 3
+    assert full.execute("SELECT count(*) FROM players").fetchone()[0] == 0
 
 
 def test_a_restore_never_touches_a_database_that_holds_anything(full, tmp_path):
@@ -183,7 +194,10 @@ def test_players_who_sign_up_again_get_their_own_collection_back(full, tmp_path)
         " (%s, 'you@example.com', NULL)",  # has not shown that the address is theirs
         (new_me, impostor),
     )
+    full.execute("INSERT INTO players VALUES (%s, 'A_New_Name')", (new_me,))
     assert match_accounts(full) == 1
+    names = full.execute("SELECT user_id::text, username FROM players").fetchall()
+    assert names == [(new_me, "Card_Shark7")]
     owners = full.execute("SELECT DISTINCT user_id::text FROM inventory_items").fetchall()
     assert {o for (o,) in owners} == {new_me, YOU}
     assert full.execute("SELECT DISTINCT user_id::text FROM collection_values").fetchall() == [

@@ -267,6 +267,15 @@ CREATE TABLE IF NOT EXISTS owned_prices (
     PRIMARY KEY (scryfall_id, day)
 );
 
+-- Usernames (Phase 10a): what other players see instead of an email address, which stays with
+-- Supabase and is in none of our tables. One each, never changed, unique whatever the capitals.
+CREATE TABLE IF NOT EXISTS players (
+    user_id    UUID        PRIMARY KEY,
+    username   TEXT        NOT NULL CHECK (username ~ '^[A-Za-z0-9_]{3,20}$'),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS players_username_idx ON players (lower(username));
+
 -- ---------------------------------------------------------------- least privilege (Phase 4c)
 -- The deployed backend logs in as mtg_app, never as the database owner. mtg_app can use our
 -- own tables and nothing else: on Supabase it cannot read or change Supabase's auth schema
@@ -286,6 +295,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON cards, printings, inventory_items, sync_
 GRANT SELECT, INSERT ON legality_changes TO mtg_app;  -- history: written by the trigger, never edited
 GRANT SELECT, INSERT, UPDATE ON collection_values TO mtg_app;  -- deleted only with the account
 GRANT SELECT, INSERT, DELETE ON owned_prices TO mtg_app;       -- old records are thinned out
+GRANT SELECT, INSERT ON players TO mtg_app;     -- never changed; deleted only with the account
 GRANT USAGE, SELECT ON SEQUENCE sync_runs_id_seq TO mtg_app;
 
 -- Row-level security on, here and on Supabase alike (where this project also turns it on for
@@ -297,7 +307,7 @@ DECLARE
     t TEXT;
 BEGIN
     FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'sync_runs', 'legality_changes',
-                             'collection_values', 'owned_prices'] LOOP
+                             'collection_values', 'owned_prices', 'players'] LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('DROP POLICY IF EXISTS mtg_app_all ON %I', t);
         EXECUTE format(
@@ -338,6 +348,7 @@ BEGIN
     DELETE FROM public.inventory_items WHERE user_id = target;
     GET DIAGNOSTICS entries = ROW_COUNT;
     DELETE FROM public.collection_values WHERE user_id = target;
+    DELETE FROM public.players WHERE user_id = target;
     IF to_regclass('auth.users') IS NOT NULL THEN
         -- Supabase removes the user's sessions and identities with it (foreign keys)
         EXECUTE 'DELETE FROM auth.users WHERE id = $1' USING target;
@@ -474,7 +485,7 @@ BEGIN
         CREATE ROLE mtg_backup NOLOGIN;
     END IF;
     FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'legality_changes',
-                             'collection_values', 'owned_prices'] LOOP
+                             'collection_values', 'owned_prices', 'players'] LOOP
         EXECUTE format('GRANT SELECT ON %I TO mtg_backup', t);
         EXECUTE format('DROP POLICY IF EXISTS mtg_backup_read ON %I', t);
         EXECUTE format('CREATE POLICY mtg_backup_read ON %I FOR SELECT TO mtg_backup USING (true)', t);

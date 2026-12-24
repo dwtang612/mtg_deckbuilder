@@ -157,6 +157,7 @@ that retired design; nothing in it reflects the current system.
       tests, 6 website unit tests and 7 browser tests. Awaiting review, and a look with real history
   - [ ] Phase 9: open registration
   - [ ] Phase 10: friends
+    - [x] 10a, usernames, 2026-12-23, before opening registration (see "Usernames"). Awaiting review
   - [ ] Phase 11: trades
 - [ ] After those, Phase 12: AI deck upgrades as a paid service, and the advice back on the website
   (`NEXT_PUBLIC_DECK_ADVICE=on`); see "Paid AI upgrades" below
@@ -233,7 +234,7 @@ in to an account that exists works for anyone (Dennis, 2026-12-23). Opening mean
 
 **Phase 10: friends.**
 - 10a, usernames: unique, chosen by the player, shown instead of the email address, which no
-  other player ever sees.
+  other player ever sees. Built 2026-12-23, ahead of Phase 9's opening; see "Usernames".
 - 10b, requests: by exact username (no public directory); accept, decline, remove, block.
 - 10c, a friend's collection: read only, friends only. What they paid, their gains and their
   history are never sent, not merely hidden (**proposed**).
@@ -378,7 +379,7 @@ like passwords.
   account was created and confirmed through it, 2026-12-23.*
 - [x] **Backups** enabled on the hosted DB. *Daily (see "Backups"); a stored one was downloaded and
   restored in a practice run, 2026-12-23.*
-- [x] **Privacy note**: the create-account form says what is kept: email and collection with
+- [x] **Privacy note**: the create-account form says what is kept: email, username and collection with
   its daily value, the password with Supabase, Resend's delivery logs, backups kept 30 days, and the hosts' request logs, which include IP addresses.
 
 ## AI architecture
@@ -432,7 +433,8 @@ Request flow for `/deck/suggest`:
 | `GET /api/cards/printings` | none | free | every paper printing of the matching cards (same filters; price, `max_price` and `rarity` are the printing's own), with set, number and rarity. Sorts by any column, both ways: the card sorts plus `type_`, `rarity_`, `set_` (name) and `code_` with `asc` or `desc` |
 | `GET /api/printings?set=C21&number=263` | none | free | one printing by its code (set case-insensitive); 404 if none |
 | `GET /api/cards/{oracle_id}/printings` | none | free | every paper printing of a card, newest first; 404 for an unknown card |
-| `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID and email; 401 without a valid token, 503 if sign-in is not configured |
+| `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID, own email and username (null until chosen); 401 without a valid token, 503 if sign-in is not configured |
+| `POST /api/me/username` | sign-in | free | choose your username, once: `{"username": "..."}`, 3 to 20 letters, digits or underscores; 409 if it is not available or you already have another |
 | `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `max_cmc`, and the copy's own `rarity` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
 | `GET /api/inventory/movers?days=7` | sign-in | free | your five cards up the most and five down the most over about a week, month, three months or a year (`days` 7, 30, 90 or 365), and the first day we have prices for |
@@ -444,7 +446,7 @@ Request flow for `/deck/suggest`:
 | `DELETE /api/inventory?confirm=everything` | sign-in | free | delete your whole collection |
 | `POST /api/inventory/import?mode=replace&dry_run=true` | sign-in | free | import a collection CSV sent as the body (`text/csv`, UTF-8, up to 8 MB and 40,000 rows); a preview unless `dry_run=false`; `mode=replace` (default) makes the collection match the file, `mode=add` adds to it; reports every skipped row with its line and reason |
 | `GET /api/inventory/export` | sign-in | free | download your whole collection as a CSV (name, set, number, finish, quantity, condition, language, purchase price, Scryfall ID); never cached |
-| `DELETE /api/me?confirm=delete-my-account` | sign-in | free | delete your account: collection and Supabase user; `account_deleted` is false locally, where there is no Supabase user table |
+| `DELETE /api/me?confirm=delete-my-account` | sign-in | free | delete your account: collection, username and Supabase user; `account_deleted` is false locally, where there is no Supabase user table |
 
 Listing speed (both `/api/cards` routes). Supabase's free database (Nano) has 0.5 GB of
 memory and a disk that drops to 5 MB/s once its daily burst (about 30 minutes) is used, so
@@ -551,7 +553,7 @@ Scryfall publishes only current status, so earlier bans cannot be backfilled. Go
 card when the card is pruned. `mtg_app` may insert and read it, never edit it.
 
 `sync_runs`: one row per ingestion run (card and printing counts, status, error). `printings`: one row per paper printing (Phase 4, below).
-`collection_values` and `owned_prices`: value history (Phase 8a, below).
+`collection_values` and `owned_prices`: value history (Phase 8a, below). `players`: usernames (below).
 
 ### Ingestion rules (Phase 1)
 
@@ -665,6 +667,24 @@ Data quirks seen in the live file (relevant to Phase 2):
   months: 7 MB for one player, 85 MB for 15 who share almost no cards (the worst case; about 120 MB
   was free on 2026-12-23). The space alarm sounds long before that; keeping fewer weeks is the first
   thing to cut.
+
+### Usernames (Phase 10a, `api/account.py`, `components/choose_username.tsx`)
+
+- `players`: user ID, username, when chosen. 3 to 20 letters, digits or underscores, unique whatever the
+  capitals. The database decides who was first. Names that would pass for ours (admin, support...) are
+  not available.
+- **Signing in stays by email** (Dennis, 2026-12-23): Supabase knows accounts by email only, so signing
+  in by username would mean passwords through our server, or a public way to turn a username into an
+  email address.
+- **No player's email address reaches another.** None of our tables holds one, `mtg_app` cannot read
+  Supabase's, and `GET /api/me` returns only the address in the caller's own token. A test asks every
+  signed-in route as a second player. On the site it shows only on the player's own Account page.
+- Chosen at the first sign-in, after the email is confirmed, so only real accounts can take a name or
+  learn that one is taken. The dashboard and collection wait for it; the Account page does not, so
+  anyone can sign out or delete the account.
+- Never changed, so a trade partner's name always means the same player; `mtg_app` can add names, not
+  edit them. Deleting the account frees the name. In every backup.
+- If the server does not say whether there is a username, the site carries on without asking.
 
 ### Dashboard (Phase 8b, `services/dashboard.py`, `components/dashboard.tsx`)
 
@@ -868,10 +888,10 @@ references `printings` with `ON DELETE RESTRICT`.
 **Least privilege and account deletion (4c-2, `db/schema.sql`).**
 
 - The deployed backend logs in as `mtg_app`, never as the database owner. `mtg_app` may
-  read and write our four tables, add to `legality_changes` (never edit it), record value
-  history (never delete a player's), make the
+  read and write our four tables, add to `legality_changes` and `players` (never edit them),
+  record value history (never delete a player's), make the
   temporary tables the sync uses, read the two browsing views, and nothing else, so on Supabase it cannot read emails or touch accounts in the `auth` schema.
-- Row-level security is on for our seven tables, locally and on Supabase (which this project
+- Row-level security is on for our eight tables, locally and on Supabase (which this project
   set to enable it on every new table; without a policy `mtg_app` would see empty tables).
   `mtg_app` has one allow-all policy, since the backend filters by user in SQL; the owner
   bypasses RLS; Supabase's `anon` and `authenticated` roles have no policy and see nothing.
@@ -939,7 +959,7 @@ references `printings` with `ON DELETE RESTRICT`.
 Supabase's free plan makes none (checked 2026-12-23; its paid plan does, from $25 a month). So
 `.github/workflows/backup_database.yml` makes one a day, free of charge.
 
-- **What is in it** (`services/backup.py`): collections, their value history, the prices and legality
+- **What is in it** (`services/backup.py`): collections, their value history, usernames, the prices and legality
   changes we recorded, and each player's ID with their email address. Scryfall's data is left out,
   except the cards and printings those rows point to. Never passwords: after losing Supabase itself,
   players sign up again.
@@ -964,7 +984,7 @@ Supabase's free plan makes none (checked 2026-12-23; its paid plan does, from $2
   3. For real: `RESTORE_DATABASE_URL=<owner login> ... restore_backup.py FILE`, then the sync with
      `--force`, which fills in every other card.
   4. In a new Supabase project: set the logins again, and `restore_backup.py --match-accounts` gives
-     each returning player, once their email is confirmed, their collection.
+     each returning player, once their email is confirmed, their collection and username.
 
 **One-time setup (by hand):** apply `db/schema.sql`, give `mtg_backup` its login (as for `mtg_app`
 below), add the secret `BACKUP_DATABASE_URL` (the sync's URL with that login), run `terraform apply`,
@@ -1365,7 +1385,7 @@ Test suites (`backend/tests/`):
 | `test_legality_api.py` | a card's status in every format and its history, recent changes (window, format, limit), 404s, 422s without echo, listings carry every status | test DB |
 | `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price, rarity and filters, every column's sort both ways, paging, totals), 404s, 422s, rate limit | test DB |
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
-| `test_account_api.py` | `/api/me`: user from the token only, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
+| `test_account_api.py` | `/api/me`: user from the token only, usernames (chosen once, unique, refused without echo), no route sends another player's email, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
 | `test_backup.py` | a backup comes back exactly and holds no passwords; a restore refuses a database with data and damaged files; what `mtg_backup` may do; accounts matched by confirmed email only; both scripts | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
 | `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, every filter, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |

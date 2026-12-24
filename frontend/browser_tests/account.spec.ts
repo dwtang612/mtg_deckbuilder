@@ -17,8 +17,9 @@ test("a wrong password is refused in plain words", async ({ page }) => {
 test("creating an account says what is kept", async ({ page }) => {
   await page.goto("/sign_in/");
   await page.getByRole("button", { name: "Create an account" }).click();
-  await expect(page.getByRole("main")).toContainText("We keep your email address and the collection");
+  await expect(page.getByRole("main")).toContainText("We keep your email address, your username and the collection");
   await expect(page.getByRole("main")).toContainText("Resend delivers our emails");
+  await expect(page.getByRole("main")).toContainText("Other players never see it");
 });
 
 test("every form passes the check that you are a person, each time anew", async ({ page, site }) => {
@@ -108,6 +109,50 @@ test("a leaked password is refused, for a new account and for a new password", a
   await change.click();
   await expect(page.getByText("Your password is changed.")).toBeVisible();
   expect(site.passwordChanges).toBe(1);
+});
+
+test("a player without a username chooses one first, and it stands in for the email", async ({ page, site }) => {
+  site.username = null;
+  await page.goto("/sign_in/?next=%2Fcollection%2F");
+  await page.getByLabel("Email").fill(PLAYER.email);
+  await page.getByLabel("Password").fill(PLAYER.password);
+  await page.getByRole("main").getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Choose a username" })).toBeVisible();
+  const field = page.getByLabel("Username");
+  const save = page.getByRole("button", { name: "Save username" });
+  await field.fill("no spaces");
+  await save.click();
+  expect(await field.evaluate((e: HTMLInputElement) => e.validity.patternMismatch)).toBe(true);
+  await field.fill("Taken_Name");
+  await save.click();
+  await expect(page.getByText("That username is not available. Try another.")).toBeVisible();
+  expect(site.username).toBeNull();
+  await field.fill("New_Name");
+  await save.click();
+  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
+  const account = page.getByRole("navigation").getByRole("link", { name: "New_Name, Account" });
+  await expect(account).toHaveText(/New_Name/);
+  await expect(page.locator("body")).not.toContainText(PLAYER.email);
+  await account.click();
+  await expect(page.getByRole("heading", { name: "New_Name" })).toBeVisible();
+  await expect(page.getByText(PLAYER.email)).toBeVisible(); // the one page that shows it
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible(); // asked only once
+  await expect(page.locator("body")).not.toContainText(PLAYER.email);
+});
+
+test("a player without a username can still sign out or delete the account", async ({ page, site }) => {
+  site.username = null;
+  await page.goto("/sign_in/");
+  await page.getByLabel("Email").fill(PLAYER.email);
+  await page.getByLabel("Password").fill(PLAYER.password);
+  await page.getByRole("main").getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Choose a username" })).toBeVisible();
+  await page.getByRole("link", { name: "Account" }).click();
+  await expect(page.getByRole("button", { name: "Delete my account" })).toBeVisible();
+  await expect(page.getByLabel("Username")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signedOut(page);
 });
 
 test("signing out leaves nothing behind", async ({ page, site }) => {

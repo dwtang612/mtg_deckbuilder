@@ -430,6 +430,15 @@ export async function deleteCollection(): Promise<void> {
   await send("/api/inventory?confirm=everything", { method: "DELETE" });
 }
 
+/** The signed-in player's own username, or null if they have not chosen one. */
+export async function getUsername(signal: AbortSignal): Promise<string | null> {
+  return (await (await send("/api/me", { signal })).json()).username;
+}
+
+export async function chooseUsername(username: string): Promise<string> {
+  return (await (await post("/api/me/username", { username })).json()).username;
+}
+
 export async function deleteAccount(): Promise<void> {
   await send("/api/me?confirm=delete-my-account", { method: "DELETE" });
 }

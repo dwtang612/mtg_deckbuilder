@@ -1,7 +1,7 @@
-"""Backups of what cannot be fetched again (Phase 9b): collections, their value history, the
-prices and legality changes we recorded, and which email address each player ID belongs to.
-Scryfall's data is left out, except the cards and printings those rows point to, so that a
-backup can be restored on its own. Passwords are never in it.
+"""Backups of what cannot be fetched again (Phase 9b): collections, their value history,
+usernames, the prices and legality changes we recorded, and which email address each player ID
+belongs to. Scryfall's data is left out, except the cards and printings those rows point to, so
+that a backup can be restored on its own. Passwords are never in it.
 
 One .tar.gz: a CSV per table and a manifest with the number of rows and a checksum of each. It is
 read in one transaction, so all of it is from the same moment.
@@ -34,7 +34,9 @@ TABLES = {
     "collection_values": "true",
     "owned_prices": "true",
     "legality_changes": "true",
+    "players": "true",
 }
+ADDED_LATER = {"players"}  # 2026-12-23; a backup made before then is still good without it
 _ORDER = {"legality_changes": "id", "inventory_items": "1, 2, 3, 4, 5"}  # else the first two
 ACCOUNTS = "accounts"  # not a table of ours: Supabase's users, ID and email only
 
@@ -110,6 +112,8 @@ def read_backup(path: Path) -> tuple[dict, dict[str, bytes]]:
         raise BackupError("this backup was made by another version of the project")
     data = {}
     for name in (*TABLES, ACCOUNTS):
+        if name in ADDED_LATER and name not in parts:
+            continue
         content = files.get(f"{name}.csv")
         if (
             content is None
@@ -142,6 +146,8 @@ def restore_backup(conn: psycopg.Connection, path: Path) -> dict[str, int]:
         targets = {t: sql.Identifier("public", t) for t in TABLES}
         targets[ACCOUNTS] = sql.Identifier("app_private", "restored_accounts")
         for name, target in targets.items():
+            if name not in data:
+                continue
             header = data[name].split(b"\n", 1)[0].decode()
             copying = sql.SQL("COPY {} ({}) FROM STDIN (FORMAT csv, HEADER)").format(
                 target, sql.SQL(", ").join(map(sql.Identifier, header.split(",")))
@@ -157,20 +163,26 @@ def restore_backup(conn: psycopg.Connection, path: Path) -> dict[str, int]:
 
 def match_accounts(conn: psycopg.Connection) -> int:
     """After moving to a new Supabase project, where everyone signs up again and gets a new ID:
-    give each restored collection to the confirmed account with the same email address. Returns
-    how many players were matched; safe to run again as more of them return."""
+    give each restored collection and username to the confirmed account with the same email
+    address. Returns how many players were matched; safe to run again as more of them return."""
     with conn.transaction():
         pairs = conn.execute(
             "SELECT r.id, u.id FROM app_private.restored_accounts r"
             " JOIN auth.users u ON lower(u.email) = lower(r.email)"
             " WHERE u.email_confirmed_at IS NOT NULL AND u.id <> r.id"
             " AND (EXISTS (SELECT 1 FROM public.inventory_items i WHERE i.user_id = r.id)"
-            "   OR EXISTS (SELECT 1 FROM public.collection_values v WHERE v.user_id = r.id))"
+            "   OR EXISTS (SELECT 1 FROM public.collection_values v WHERE v.user_id = r.id)"
+            "   OR EXISTS (SELECT 1 FROM public.players p WHERE p.user_id = r.id))"
             " AND NOT EXISTS (SELECT 1 FROM public.inventory_items i WHERE i.user_id = u.id)"
         ).fetchall()
         for old, new in pairs:
             conn.execute("DELETE FROM public.collection_values WHERE user_id = %s", (new,))
-            for table in ("inventory_items", "collection_values"):
+            conn.execute(  # a new name gives way to the old one, if there is an old one
+                "DELETE FROM public.players WHERE user_id = %s"
+                " AND EXISTS (SELECT 1 FROM public.players WHERE user_id = %s)",
+                (new, old),
+            )
+            for table in ("inventory_items", "collection_values", "players"):
                 move = sql.SQL("UPDATE {} SET user_id = %s WHERE user_id = %s")
                 conn.execute(move.format(sql.Identifier("public", table)), (new, old))
     return len(pairs)
