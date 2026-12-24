@@ -127,13 +127,16 @@ def test_list_defaults_to_popularity_with_unranked_last(client):
         ({"q": "INSECTILE"}, [DELVER_NAME]),  # case-insensitive, matches the back face
         ({"text": "damage divided"}, [FIRE]),  # oracle text of a split card's face
         ({"format": "legacy"}, [DELVER_NAME]),
-        ({"identity": "U"}, [SOL, DELVER_NAME]),  # colorless fits any identity
-        ({"identity": "ur"}, [SOL, DELVER_NAME, FIRE]),
-        ({"identity": ""}, [SOL]),  # colorless-only commander
+        ({"identity": "U"}, [DELVER_NAME]),  # colorless only when asked for
+        ({"identity": "ur"}, [DELVER_NAME, FIRE]),
+        ({"identity": "uc"}, [SOL, DELVER_NAME]),
+        ({"identity": "WUBRGC"}, [SOL, DELVER_NAME, FIRE]),
+        ({"identity": "C"}, [SOL]),
+        ({"identity": ""}, [SOL]),
         ({"type": "creature"}, [DELVER_NAME]),
         ({"max_cmc": 1}, [SOL, DELVER_NAME]),
         ({"max_price": 2}, [SOL]),  # unpriced cards are excluded by a price cap
-        ({"q": "o", "max_cmc": 1, "identity": "U"}, [SOL, DELVER_NAME]),  # filters combine
+        ({"q": "o", "max_cmc": 1, "identity": "UC"}, [SOL, DELVER_NAME]),  # filters combine
         ({"q": "no such card"}, []),
         ({"format": "vintage"}, [SOL]),  # restricted counts as playable
         # LIKE wildcards are literal characters, not "match anything"

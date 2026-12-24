@@ -20,7 +20,7 @@ describe("a search of the collection", () => {
         price: "1.5", rarity: "rare", finish: "foil", condition: "LP",
       }),
     ).toEqual({
-      ...page, q: "ring", text: "draw", type: "Artifact", format: "modern", identity: "",
+      ...page, q: "ring", text: "draw", type: "Artifact", format: "modern", identity: "C",
       max_cmc: "0", max_price: "1.5", rarity: "rare", finish: "foil", condition: "LP",
     }));
   it("leaves out a price it cannot read", () => expect(ask({ price: "cheap" })).toEqual(page));

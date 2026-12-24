@@ -59,8 +59,8 @@ describe("what is asked of the API", () => {
     }));
   it("turns pages into offsets", () => expect(api({ page: 3 }).get("offset")).toBe("120"));
   it("keeps a mana value of zero", () => expect(api({ mana: "0" }).get("max_cmc")).toBe("0"));
-  it("asks for colorless cards with an empty identity, and for any color with none", () => {
-    expect(api({ colors: "C" }).get("identity")).toBe("");
+  it("asks for the colors chosen, colorless among them, and for any with none", () => {
+    expect(api({ colors: "C" }).get("identity")).toBe("C");
     expect(api({ colors: "WB" }).get("identity")).toBe("WB");
     expect(api({}).has("identity")).toBe(false);
   });
@@ -74,10 +74,10 @@ describe("colors", () => {
   it("stay in order, whatever the order of clicks", () =>
     expect(["G", "W", "U"].reduce(toggleColor, "")).toBe("WUG"));
   it("switch off again", () => expect(toggleColor("WUG", "U")).toBe("WG"));
-  it("never mix with colorless", () => {
-    expect(toggleColor("WU", "C")).toBe("C");
-    expect(toggleColor("C", "R")).toBe("R");
-    expect(toggleColor("C", "C")).toBe("");
+  it("treat colorless like any other", () => {
+    expect(toggleColor("WU", "C")).toBe("WUC");
+    expect(toggleColor("C", "R")).toBe("RC");
+    expect(toggleColor("RC", "C")).toBe("R");
   });
 });
 
