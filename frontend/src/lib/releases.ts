@@ -24,6 +24,16 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.2.2",
+    day: "2026-12-24",
+    title: "A window for friends",
+    improved: [
+      "Friends open in a small window in the corner instead of on a page of their own, so you keep your place. Press Friends at the top to open or close it, and drag it by its title to move it.",
+      "More friends fit in view: Remove and Block are behind the three dots beside each name.",
+      "The window stays open while you look around the site, and picks up new requests as you go from page to page. On a phone it fills the screen, and steps aside when you open a page.",
+    ],
+  },
+  {
     version: "1.2.1",
     day: "2026-12-24",
     title: "Private collections",

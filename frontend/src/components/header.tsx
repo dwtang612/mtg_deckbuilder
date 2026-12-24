@@ -4,43 +4,37 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { fade } from "@/lib/fade";
 import { switchTheme } from "@/lib/theme";
+import { covers, useFriendsWindow } from "./friends_window";
 import { useSession } from "./session";
 import { SignInLink } from "./sign_in_link";
 import { Wheel } from "./wheel";
 
 const ITEM =
-  "rounded px-1 py-2.5 text-[0.8125rem] font-medium text-muted transition-colors duration-350 hover:text-ink sm:px-2 sm:text-[0.9375rem] aria-[current=page]:text-ink";
+  "rounded px-1 py-2.5 text-[0.8125rem] font-medium text-muted transition-colors duration-350 hover:text-ink sm:px-2 sm:text-[0.9375rem] aria-[current=page]:text-ink aria-expanded:text-ink";
 
 export function Header() {
   const session = useSession();
   const path = usePathname();
+  const friends = useFriendsWindow();
   const signedIn = session.status === "signed_in";
   const requests = session.status === "signed_in" ? session.friendRequests : 0;
   const item = (href: string, label: string, username?: string | null) => (
     <Link
       href={href}
-      aria-label={
-        username
-          ? `${username}, ${label}`
-          : href === "/friends/" && requests
-            ? `${label}, ${requests} waiting for your answer`
-            : undefined
-      }
+      aria-label={username ? `${username}, ${label}` : undefined}
       aria-current={path === href ? "page" : undefined}
       onClick={(e) => {
+        if (path === href && covers()) friends.setOpen(false); // the page is right behind it
         // "Cards" while looking at a search means a fresh page, not the same one again.
         if (path !== href || !window.location.search) return;
         e.preventDefault();
         window.location.assign(e.currentTarget.href);
       }}
-      className={`relative ${ITEM}`}
+      className={ITEM}
     >
       {/* A phone has no room for a name, and a small window none for the longest. */}
       {username && <span className="block max-w-22 truncate max-sm:hidden md:max-w-none">{username}</span>}
       <span className={username ? "sm:hidden" : undefined}>{label}</span>
-      {href === "/friends/" && requests > 0 && (
-        <span aria-hidden className="absolute top-1.5 right-0 size-1.5 rounded-full bg-brass sm:top-2" />
-      )}
     </Link>
   );
   return (
@@ -60,7 +54,20 @@ export function Header() {
           {item("/cards/", "Cards")}
           {item("/decks/", "Decks")}
           {signedIn && item("/collection/", "Collection")}
-          {signedIn && item("/friends/", "Friends")}
+          {signedIn && (
+            <button
+              aria-label={requests ? `Friends, ${requests} waiting for your answer` : undefined}
+              aria-haspopup="dialog"
+              aria-expanded={friends.open}
+              onClick={() => fade(() => friends.setOpen(!friends.open))}
+              className={`relative ${ITEM}`}
+            >
+              Friends
+              {requests > 0 && (
+                <span aria-hidden className="absolute top-1.5 right-0 size-1.5 rounded-full bg-brass sm:top-2" />
+              )}
+            </button>
+          )}
           {session.status === "signed_in" && item("/account/", "Account", session.username)}
           {session.status === "signed_out" && <SignInLink className={ITEM}>Sign in</SignInLink>}
           <button

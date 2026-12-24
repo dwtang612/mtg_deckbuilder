@@ -40,13 +40,23 @@ test.describe("on a phone", () => {
     for (const [path, last] of [
       ["/", "Release years"], ["/cards/", "Test Ring"], ["/decks/", "Test Ring"],
       ["/collection/", "Test Ring"], ["/account/", "Set a new password"],
-      ["/friends/", "Blocked"], [`/friends/collection/?player=${long.username}`, "Test Ring"],
+      [`/friends/collection/?player=${long.username}`, "Test Ring"],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
       await expect(page.getByRole("main").getByText(last).first()).toBeVisible();
       await expectFits(page, `${path} signed in`);
     }
+    await page.goto("/friends/");
+    const friends = page.getByRole("dialog", { name: "Friends" });
+    await expect(friends.getByRole("button", { name: /^Unblock/ })).toBeAttached();
+    await expectFits(page, "friends");
+    await friends.getByRole("button", { name: /^More for/ }).click();
+    const spill = () =>
+      friends.evaluate((e) =>
+        Math.max(...[e, ...e.querySelectorAll("div")].map((part) => part.scrollWidth - part.clientWidth)),
+      );
+    await expect.poll(spill, "inside the friends window").toBeLessThanOrEqual(0);
     await page.setViewportSize({ width: 640, height: 740 }); // the narrowest that shows the name
     await expect(page.getByRole("navigation").getByText(site.username)).toBeVisible();
     await expectFits(page, "a long username");
