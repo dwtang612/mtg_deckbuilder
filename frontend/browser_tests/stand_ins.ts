@@ -657,7 +657,7 @@ export class StandIns {
         return reply(200, {});
       }
       case "POST /api/inventory/import":
-        return reply(200, this.import(query.get("dry_run") !== "false"));
+        return reply(200, this.import(query.get("dry_run") !== "false", query.get("prices")));
       case "GET /api/inventory/export":
         return reply(200, "Name\nTest Ring\n", {
           "Content-Type": "text/csv",
@@ -669,6 +669,16 @@ export class StandIns {
         const gone = entries.map((key: Parameters<StandIns["find"]>[0]) => this.find(key));
         this.owned = this.owned.filter((e) => !gone.includes(e));
         return reply(200, { deleted_entries: gone.length });
+      }
+      case "POST /api/inventory/price/clear": {
+        if (query.get("confirm") !== "all-prices") return null;
+        const priced = this.owned.filter((e) => e.paid_copies > 0);
+        for (const entry of priced) {
+          entry.paid_copies = 0;
+          entry.paid_usd = PACK_CARD * entry.quantity;
+          this.reprice(entry);
+        }
+        return reply(200, { changed_entries: priced.length });
       }
       case "DELETE /api/inventory": {
         if (query.get("confirm") !== "everything") return null;
@@ -715,13 +725,16 @@ export class StandIns {
   }
 
   /** Any file means "three Test Rings, and one row nobody can place". */
-  private import(dryRun: boolean): ImportReport {
+  private import(dryRun: boolean, asked: string | null): ImportReport {
+    const prices = asked === "file" ? "file" : "pack";
     if (!dryRun) {
       this.owned = [];
-      this.own(0, 0, { quantity: 3, paid_each: "1.00" });
+      this.own(0, 0, { quantity: 3, paid_each: prices === "file" ? "1.00" : null });
     }
     return {
-      importing: { rows: 1, entries: 1, copies: 3, copies_with_price: 3 },
+      prices,
+      file_prices: 3,
+      importing: { rows: 1, entries: 1, copies: 3, copies_with_price: prices === "file" ? 3 : 0 },
       skipped: {
         rows: 1,
         items: [{ line: 3, name: "Goblin Token", code: "unknown_printing", message: "We do not know this printing." }],

@@ -190,6 +190,9 @@ export interface ImportReport {
   unused_prices: RowReport;
   changes: { added: number; changed: number; unchanged: number; removed: number };
   collection_after: { entries: number; copies: number };
+  /** Whether the file's prices were read, and how many copies it has one for. */
+  prices?: "pack" | "file";
+  file_prices?: number;
 }
 
 export type Section = "commander" | "companion" | "main" | "sideboard";
@@ -415,12 +418,17 @@ export async function setPrice(entry: Entry, paidEach: string | null): Promise<v
   await post("/api/inventory/price", { ...entryKey(entry), paid_each: paidEach });
 }
 
+/** "auto" leaves it to the server, which believes the prices of our own exports only. */
+export type ImportPrices = "auto" | "pack" | "file";
+
 export async function importCollection(
   file: File,
   mode: ImportMode,
+  prices: ImportPrices,
   dryRun: boolean,
 ): Promise<ImportReport> {
-  const response = await send(`/api/inventory/import?mode=${mode}&dry_run=${dryRun}`, {
+  const query = `mode=${mode}&prices=${prices}&dry_run=${dryRun}`;
+  const response = await send(`/api/inventory/import?${query}`, {
     method: "POST",
     headers: { "Content-Type": "text/csv" },
     body: file,
@@ -438,6 +446,11 @@ export async function exportCollection(): Promise<{ blob: Blob; filename: string
 export async function deleteEntries(entries: Entry[]): Promise<void> {
   for (let i = 0; i < entries.length; i += 1000)
     await post("/api/inventory/delete", { entries: entries.slice(i, i + 1000).map(entryKey) });
+}
+
+/** Forgets every price, so that all cards count as from packs. */
+export async function clearPrices(): Promise<void> {
+  await send("/api/inventory/price/clear?confirm=all-prices", { method: "POST" });
 }
 
 /** Every card in the collection. The account stays. */

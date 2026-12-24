@@ -12,8 +12,10 @@ importing the same export twice changes nothing. `add` adds the file's copies to
 there. Either way the import is one transaction: all of it or none of it. A dry run does
 every step, counts the changes, and rolls back.
 
-Purchase prices: a file with a price column decides them, blanks included. A file without
-one says nothing about prices, so `replace` keeps those of the entries it keeps.
+Purchase prices: other apps fill them in with the market price of the day, so by default only
+a file exported from this site is believed (`prices="auto"`); any other card counts as from a
+pack. With "file", the file's price column decides, blanks included. Where prices are not read,
+`replace` keeps those of the entries it keeps.
 
 `user_id` comes only from the verified sign-in token, as everywhere in the collection.
 """
@@ -46,6 +48,7 @@ from app.services.inventory import (
 )
 
 Mode = Literal["replace", "add"]
+Prices = Literal["auto", "pack", "file"]
 MAX_REPORTED_PROBLEMS = 1000  # every problem is counted; the first 1000 are listed
 
 MESSAGES = {
@@ -180,10 +183,12 @@ def import_collection(
     parsed: ParsedImport,
     *,
     mode: Mode = "replace",
+    prices: Prices = "auto",
     dry_run: bool = True,
 ) -> dict[str, Any]:
     """Resolve, count the changes, and (unless a dry run) write them, in one transaction."""
     resolved, problems = resolve_rows(conn, parsed.rows)
+    read_prices = prices == "file" or (prices == "auto" and parsed.own_export)
 
     entries: dict[CopyKey, int] = {}
     paid: dict[CopyKey, tuple[int, Decimal]] = {}  # copies with a known price, their total
@@ -193,7 +198,7 @@ def import_collection(
         entries[key] = entries.get(key, 0) + row.quantity
         first_line.setdefault(key, row)
         copies, total = paid.get(key, (0, Decimal(0)))
-        if row.price is not None:
+        if read_prices and row.price is not None:
             copies, total = copies + row.quantity, total + total_paid(row.price, row.quantity)
         paid[key] = (copies, total)
     for key, quantity in list(entries.items()):
@@ -207,7 +212,7 @@ def import_collection(
     unused_prices = [
         RowProblem(row.line, row.name, row.price_problem, PRICE_MESSAGES[row.price_problem])
         for row, p in resolved
-        if row.price_problem and _key(row, p) in entries
+        if read_prices and row.price_problem and _key(row, p) in entries
     ]
 
     with conn.transaction(force_rollback=dry_run):
@@ -227,7 +232,7 @@ def import_collection(
                 copy.write_row(
                     (key.scryfall_id, key.finish, key.condition, key.language, quantity, *paid[key])
                 )
-        if mode == "replace" and not parsed.has_prices:
+        if mode == "replace" and not (read_prices and parsed.has_prices):
             paid_copies, paid_usd = kept_paid("x.quantity")
             conn.execute(
                 f"UPDATE import_items x SET paid_copies = {paid_copies}, paid_usd = {paid_usd}"
@@ -235,6 +240,9 @@ def import_collection(
                 (user_id,),
             )
 
+        with_price = conn.execute(
+            "SELECT coalesce(sum(paid_copies), 0) AS n FROM import_items"
+        ).fetchone()["n"]
         changes = _changes(conn, user_id, mode)
         if changes["over_limit"]:
             raise InventoryError(
@@ -258,8 +266,12 @@ def import_collection(
             "entries": len(entries),
             "copies": sum(entries.values()),
             "merged_rows": importing_rows - len(entries),
-            "copies_with_price": sum(paid[key][0] for key in entries),
+            "copies_with_price": with_price,
         },
+        "prices": "file" if read_prices else "pack",
+        "file_prices": sum(  # copies the file has a price for, used or not
+            row.quantity for row, p in resolved if row.price is not None and _key(row, p) in entries
+        ),
         "skipped": _report(problems),
         "unused_prices": _report(unused_prices),  # imported, but without the file's price
         "changes": {

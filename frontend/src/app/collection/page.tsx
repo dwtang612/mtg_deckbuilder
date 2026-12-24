@@ -10,6 +10,7 @@ import { DeleteSelectedDialog } from "@/components/delete_selected_dialog";
 import { EntryDialog } from "@/components/entry_dialog";
 import { ImportDialog } from "@/components/import_dialog";
 import { Notice } from "@/components/notice";
+import { PackPriceDialog } from "@/components/pack_price_dialog";
 import { Pager } from "@/components/pager";
 import { SignedInOnly } from "@/components/signed_in_only";
 import {
@@ -39,6 +40,7 @@ function Collection() {
   const [view, setView] = useState<View>("wall");
   const [open, setOpen] = useState<Entry | null>(null);
   const [importing, setImporting] = useState(false);
+  const [repricing, setRepricing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState<"all" | "selected" | null>(null);
   // Cards being chosen, kept across pages and searches; null when nothing is being chosen.
@@ -132,6 +134,11 @@ function Collection() {
             <button className="button" onClick={download} disabled={exporting}>
               {exporting ? "Exporting..." : "Export"}
             </button>
+            {page.totals.paid_copies > 0 && (
+              <button className="button" onClick={() => setRepricing(true)}>
+                Set all to pack price
+              </button>
+            )}
             <button className="button button_danger" onClick={() => setDeleting("all")}>
               Delete all
             </button>
@@ -250,6 +257,18 @@ function Collection() {
           hasCollection={!empty}
           onClose={() => setImporting(false)}
           onImported={startOver}
+        />
+      )}
+      {repricing && page && (
+        <PackPriceDialog
+          totals={page.totals}
+          exporting={exporting}
+          onExport={download}
+          onClose={() => setRepricing(false)}
+          onDone={() => {
+            setRepricing(false);
+            refresh();
+          }}
         />
       )}
       {deleting === "all" && page && (

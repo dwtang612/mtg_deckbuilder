@@ -24,6 +24,18 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.3.3",
+    day: "2026-12-24",
+    title: "What you really paid",
+    improved: [
+      "Importing a file from another app now counts its cards as from packs, at $0.40 each, unless you choose to use the file's prices.",
+      "\"Set all to pack price\" on your collection page counts every card you have as from a pack, after showing what that does to your total.",
+    ],
+    fixed: [
+      "Paid prices looked far too high after importing from an app that fills in the market price of the day.",
+    ],
+  },
+  {
     version: "1.3.2",
     day: "2026-12-24",
     title: "Cards from packs",

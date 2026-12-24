@@ -175,6 +175,7 @@ class ParsedImport:
     problems: list[RowProblem]
     data_rows: int  # rows in the file, blank lines not counted
     has_prices: bool = False  # the file has a purchase price column
+    own_export: bool = False  # written by `write_collection_csv`: its prices were typed here
 
 
 MESSAGES = {
@@ -241,7 +242,9 @@ def parse_collection_csv(text: str) -> ParsedImport:
             "Collector number columns, or a Name column."
         )
 
-    parsed = ParsedImport([], [], 0, has_prices="price" in index)
+    titles = [normalize_header(title) for title in header]
+    own_export = titles == [normalize_header(title) for title in EXPORT_COLUMNS]
+    parsed = ParsedImport([], [], 0, has_prices="price" in index, own_export=own_export)
     try:
         for cells in reader:
             if not any(c.strip() for c in cells):

@@ -22,7 +22,7 @@ from app.core import collection_csv
 from app.db import get_pool
 from app.services import dashboard as dash
 from app.services import inventory as inv
-from app.services.collection_import import Mode, import_collection
+from app.services.collection_import import Mode, Prices, import_collection
 
 router = APIRouter(
     prefix="/api/inventory",
@@ -191,6 +191,18 @@ def price(user: CurrentUser, body: PriceRequest) -> dict[str, Any]:
     return _run(go)
 
 
+@router.post("/price/clear")
+def clear_prices(
+    user: CurrentUser,
+    confirm: Annotated[str, Query(description='Must be "all-prices"')],
+) -> dict[str, Any]:
+    """Count every card you own as from a pack, forgetting the prices of single purchases.
+    Cannot be undone; needs ?confirm=all-prices."""
+    if confirm != "all-prices":
+        raise HTTPException(400, "Add ?confirm=all-prices to forget what every card cost.")
+    return {"changed_entries": _run(lambda c: inv.clear_prices(c, user.id))}
+
+
 @router.get("/dashboard")
 def dashboard(user: CurrentUser) -> dict[str, Any]:
     """Everything about your collection's value at once: every recorded day (one that was not is
@@ -271,6 +283,7 @@ async def import_csv(
     user: CurrentUser,
     request: Request,
     mode: Mode = "replace",
+    prices: Prices = "auto",
     dry_run: bool = True,
 ) -> dict[str, Any]:
     """Import a collection CSV (ManaBox, Moxfield, Deckbox, Archidekt or your own sheet).
@@ -283,9 +296,11 @@ async def import_csv(
     export imported twice changes nothing. `mode=add` adds the file's copies to what you
     have. Either way it is all or nothing.
 
-    Purchase prices in USD are recorded. A price in another currency, or one that is not a
-    number, is listed in `unused_prices` and the card is imported without it. If the file
-    has no purchase price column, `replace` keeps the prices you already have.
+    `prices=pack` counts the cards as from packs, whatever prices the file has; `prices=file`
+    records its prices in USD. A price in another currency, or one that is not a number, is then
+    listed in `unused_prices` and the card imported without it. The default, `auto`, reads the
+    prices of a file exported from here only. Where prices are not read, `replace` keeps the
+    ones you already have.
     """
     data = await _read_capped(request)
 
@@ -294,6 +309,10 @@ async def import_csv(
             parsed = collection_csv.parse_collection_csv(collection_csv.decode(data))
         except collection_csv.ImportFileError as exc:
             raise HTTPException(422, str(exc)) from None
-        return _run(lambda c: import_collection(c, user.id, parsed, mode=mode, dry_run=dry_run))
+        return _run(
+            lambda c: import_collection(
+                c, user.id, parsed, mode=mode, prices=prices, dry_run=dry_run
+            )
+        )
 
     return await run_in_threadpool(go)

@@ -30,7 +30,8 @@ below and in code comments, as history only.
 - [x] Version 1.2.2, friends in a window, 2026-12-24 (see "Friends"). Live
 - [x] Version 1.3, trade offers, 2026-12-24 (see "Trades"). Live
 - [x] Version 1.3.1, the friends window no longer reopens at every refresh, 2026-12-24. Live
-- [x] Version 1.3.2, cards without a price count as from a pack, 2026-12-24 (see "Purchase prices"). Awaiting review
+- [x] Version 1.3.2, cards without a price count as from a pack, 2026-12-24 (see "Purchase prices"). Live
+- [x] Version 1.3.3, imports count as from packs, and one button resets every price, 2026-12-24. Awaiting review
 - [ ] **Next: version 1.4**, swapping the cards of an agreed trade
 - [ ] Version 2.0, paid AI deck upgrades
 - [ ] No version yet: a more flavorful home page, the phone layout in detail, the hosted MCP server
@@ -465,10 +466,11 @@ Request flow for `/deck/suggest`:
 | `POST /api/inventory/add` | sign-in | free | add copies: `{scryfall_id}` or `{set, number}`, plus `finish`, `condition`, `language`, `quantity` (1 to 1,000) and `paid_each` (USD per copy; without it, from a pack at $0.40); returns the entry's new count |
 | `POST /api/inventory/remove` | sign-in | free | same body; removing more than you own is 409, reaching 0 deletes the entry |
 | `POST /api/inventory/price` | sign-in | free | set what every copy of one entry cost: the same body with `paid_each` (required; `null`: from a pack) and no `quantity`; 404 if you do not own it |
+| `POST /api/inventory/price/clear?confirm=all-prices` | sign-in | free | count every card you own as from a pack, forgetting the prices of single purchases |
 | `GET /api/inventory/cards/{oracle_id}` | sign-in | free | every copy you own of one card, across printings |
 | `POST /api/inventory/delete` | sign-in | free | delete chosen entries with all their copies, together or not at all: `{"entries": [{scryfall_id, finish, condition, language}, ...]}`, 1 to 1,000; entries you do not own are passed over |
 | `DELETE /api/inventory?confirm=everything` | sign-in | free | delete your whole collection |
-| `POST /api/inventory/import?mode=replace&dry_run=true` | sign-in | free | import a collection CSV sent as the body (`text/csv`, UTF-8, up to 8 MB and 40,000 rows); a preview unless `dry_run=false`; `mode=replace` (default) makes the collection match the file, `mode=add` adds to it; reports every skipped row with its line and reason |
+| `POST /api/inventory/import?mode=replace&prices=auto&dry_run=true` | sign-in | free | import a collection CSV sent as the body (`text/csv`, UTF-8, up to 8 MB and 40,000 rows); a preview unless `dry_run=false`; `mode=replace` (default) makes the collection match the file, `mode=add` adds to it; reports every skipped row with its line and reason |
 | `GET /api/inventory/export` | sign-in | free | download your whole collection as a CSV (name, set, number, finish, quantity, condition, language, purchase price, Scryfall ID); never cached |
 | `DELETE /api/me?confirm=delete-my-account` | sign-in | free | delete your account: collection, username and Supabase user; `account_deleted` is false locally, where there is no Supabase user table |
 
@@ -973,9 +975,13 @@ references `printings` with `ON DELETE RESTRICT`.
   - Gain is today's price minus what was paid. Totals leave out copies without a price today, and
     say how many are counted (`gain_copies`).
   - Removing copies takes unpriced ones first, then priced ones at the average.
-  - Import: USD only. Another currency or an unreadable price is listed in `unused_prices`
-    and the card is imported without it. A file with a price column decides prices, blanks
-    included; a file without one leaves them as they are under `replace`.
+  - **Import: cards count as from packs unless the player chooses the file's prices**
+    (`prices=pack|file`; Dennis, 2026-12-24). ManaBox fills in the market price of the day for every
+    card, which nobody paid. The default, `auto`, reads prices only from our own export, known by
+    its header, so a backup still brings them back. Read prices are USD only: another currency or
+    an unreadable price is listed in `unused_prices`, and blanks count. Where prices are not read,
+    `replace` keeps the ones entries already have.
+  - `POST /api/inventory/price/clear` forgets them all ("Set all to pack price").
   - Export: the average, with as many decimals as the exact total needs. An entry with only
     some copies priced becomes two rows, which the import merges; hence the 40,000-row limit.
 - Decks saved in `localStorage` are offered for import on first sign-in.
