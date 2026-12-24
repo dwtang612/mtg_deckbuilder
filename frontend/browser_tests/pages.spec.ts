@@ -31,6 +31,7 @@ test.describe("on a phone", () => {
       await expect(page.getByRole("button", { name: view, exact: true })).toHaveAttribute("aria-pressed", "true");
       await expectFits(page, `deck, ${view}`);
     }
+    site.username = "W".repeat(20);
     await signIn(page);
     for (const [path, last] of [
       ["/", "Release years"], ["/cards/", "Test Ring"], ["/decks/", "Test Ring"],
@@ -41,6 +42,9 @@ test.describe("on a phone", () => {
       await expect(page.getByRole("main").getByText(last).first()).toBeVisible();
       await expectFits(page, `${path} signed in`);
     }
+    await page.setViewportSize({ width: 640, height: 740 }); // the narrowest that shows the name
+    await expect(page.getByRole("navigation").getByText(site.username)).toBeVisible();
+    await expectFits(page, "a long username");
   });
 
   test("cards stand one to a row, under filters that need no button", async ({ page }) => {

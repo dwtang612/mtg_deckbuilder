@@ -171,6 +171,21 @@ def test_the_app_role_records_legality_changes_but_cannot_rewrite_them(auth_user
                 conn.execute(sql)
 
 
+def test_the_app_role_records_usernames_but_cannot_change_them(auth_users):
+    with as_role(auth_users, "mtg_app") as conn:
+        conn.execute("INSERT INTO players VALUES (%s, 'Card_Shark7')", (ME,))
+        assert conn.execute("SELECT username FROM players").fetchall() == [("Card_Shark7",)]
+        for sql in ("UPDATE players SET username = 'Someone_Else'", "DELETE FROM players"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(sql)
+    auth_users.execute("GRANT SELECT ON players TO mtg_outsider")
+    try:
+        with as_role(auth_users, "mtg_outsider") as conn:  # row-level security: no policy
+            assert conn.execute("SELECT count(*) FROM players").fetchone()[0] == 0
+    finally:
+        auth_users.execute("REVOKE SELECT ON players FROM mtg_outsider")
+
+
 def test_other_roles_see_no_legality_history(auth_users):
     auth_users.execute(
         "UPDATE cards SET legalities = jsonb_set(legalities, '{commander}', '\"banned\"')"

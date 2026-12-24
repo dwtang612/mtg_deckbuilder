@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { ChooseUsername } from "@/components/choose_username";
 import { Notice } from "@/components/notice";
+import type { SignedIn } from "@/components/session";
 import { SignedInOnly } from "@/components/signed_in_only";
 import { ApiError, deleteAccount } from "@/lib/api";
 import { authMessage, MIN_PASSWORD } from "@/lib/auth_message";
@@ -11,10 +13,10 @@ import { forgetKey } from "@/lib/provider_key";
 import { supabase } from "@/lib/supabase";
 
 export default function AccountPage() {
-  return <SignedInOnly>{(session) => <Account email={session.email} />}</SignedInOnly>;
+  return <SignedInOnly anyone>{(session) => <Account session={session} />}</SignedInOnly>;
 }
 
-function Account({ email }: { email: string }) {
+function Account({ session }: { session: SignedIn }) {
   const router = useRouter();
 
   async function signOut() {
@@ -27,14 +29,16 @@ function Account({ email }: { email: string }) {
   return (
     <div className="max-w-md space-y-12">
       <section>
-        <h1 className="title">Account</h1>
+        <h1 className="title break-all">{session.username ?? "Account"}</h1>
         <p className="mt-3 text-muted">
-          Signed in as <span className="break-all text-ink">{email}</span>
+          You sign in with <span className="break-all text-ink">{session.email}</span>. Only you
+          can see this address.
         </p>
         <button className="button mt-5" onClick={signOut}>
           Sign out
         </button>
       </section>
+      {session.username === null && <ChooseUsername session={session} nested />}
       <ChangePassword />
       <DeleteAccount onDeleted={signOut} />
     </div>
@@ -115,7 +119,7 @@ function DeleteAccount({ onDeleted }: { onDeleted: () => Promise<void> }) {
     <section>
       <h2 className="text-xl font-semibold">Delete your account</h2>
       <p className="mt-3 text-sm leading-relaxed text-muted">
-        This removes your sign-in, your whole collection and the record of its value for good.
+        This removes your sign-in, your username, your whole collection and the record of its value for good.
         Our backup copies are gone 30 days later. Export your collection first if you want to keep
         a copy.
       </p>

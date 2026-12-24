@@ -30,7 +30,8 @@ const SLOW = process.env.SLOW_MACHINE === "1";
 
 /** The one password the stand-in list of leaked passwords holds. */
 export const LEAKED_PASSWORD = "password123";
-export const PLAYER = { email: "player@example.test", password: "made up password" };
+const PLAYER_ID = "20000000-0000-4000-8000-000000000001";
+export const PLAYER = { email: "player@example.test", password: "made up password", username: "Card_Shark7" };
 
 const image = (name: string) => `https://cards.scryfall.io/normal/front/${name}.jpg`;
 const card = (n: number, name: string, change: Partial<Card>): Card => ({
@@ -200,6 +201,7 @@ export class StandIns {
   aiFailure: { status: number; detail: string } | null = null;
   apiIsDown = false;
   accountDeleted = false;
+  username: string | null = PLAYER.username;
   emailCode: string | null = null; // the one unused code in an email link
   linksUsed: string[] = [];
   /** Requests that passed the check, and what else to do with it. */
@@ -390,7 +392,7 @@ export class StandIns {
   private startSession(email: string, reply: Reply): Promise<void> {
     this.signedIn = true;
     const now = NOW.getTime() / 1000;
-    const claims = { sub: "20000000-0000-4000-8000-000000000001", email, iat: now, exp: now + 3600 };
+    const claims = { sub: PLAYER_ID, email, iat: now, exp: now + 3600 };
     return reply(200, {
       access_token: `${base64({ alg: "ES256", typ: "JWT" })}.${base64(claims)}.${base64({})}`,
       token_type: "bearer",
@@ -554,6 +556,15 @@ export class StandIns {
         const deleted_entries = this.owned.length;
         this.owned = [];
         return reply(200, { deleted_entries });
+      }
+      case "GET /api/me":
+        return reply(200, { user_id: PLAYER_ID, email: PLAYER.email, username: this.username });
+      case "POST /api/me/username": {
+        const { username } = request.postDataJSON();
+        if (username.toLowerCase() === "taken_name")
+          return reply(409, { detail: "That username is not available. Try another." });
+        this.username = username;
+        return reply(200, { username });
       }
       case "DELETE /api/me":
         if (query.get("confirm") !== "delete-my-account") return null;

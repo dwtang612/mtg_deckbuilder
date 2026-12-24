@@ -103,7 +103,7 @@ def conn(db_url: str):
     with psycopg.connect(db_url, autocommit=True) as c:
         c.execute(
             "TRUNCATE cards, printings, inventory_items, sync_runs, legality_changes,"
-            " collection_values, owned_prices RESTART IDENTITY"
+            " collection_values, owned_prices, players RESTART IDENTITY"
         )
         c.execute("SELECT app_private.refresh_browse()")  # no rows left from another test
         yield c

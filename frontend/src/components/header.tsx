@@ -14,9 +14,10 @@ const ITEM =
 export function Header() {
   const session = useSession();
   const path = usePathname();
-  const item = (href: string, label: string) => (
+  const item = (href: string, label: string, username?: string | null) => (
     <Link
       href={href}
+      aria-label={username ? `${username}, ${label}` : undefined}
       aria-current={path === href ? "page" : undefined}
       onClick={(e) => {
         // "Cards" while looking at a search means a fresh page, not the same one again.
@@ -26,7 +27,9 @@ export function Header() {
       }}
       className={ITEM}
     >
-      {label}
+      {/* A phone has no room for a name, and a small window none for the longest. */}
+      {username && <span className="block max-w-32 truncate max-sm:hidden md:max-w-none">{username}</span>}
+      <span className={username ? "sm:hidden" : undefined}>{label}</span>
     </Link>
   );
   return (
@@ -43,7 +46,7 @@ export function Header() {
           {item("/cards/", "Cards")}
           {item("/decks/", "Decks")}
           {session.status === "signed_in" && item("/collection/", "Collection")}
-          {session.status === "signed_in" && item("/account/", "Account")}
+          {session.status === "signed_in" && item("/account/", "Account", session.username)}
           {session.status === "signed_out" && <SignInLink className={ITEM}>Sign in</SignInLink>}
           <button
             aria-label="Switch between light and dark"

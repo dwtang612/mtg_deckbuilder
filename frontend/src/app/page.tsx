@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { CardFan } from "@/components/card_fan";
+import { ChooseUsername } from "@/components/choose_username";
 import { Dashboard } from "@/components/dashboard";
 import { useSession } from "@/components/session";
 import { Wheel } from "@/components/wheel";
@@ -32,7 +33,12 @@ const COMING = [
 export default function Home() {
   const session = useSession();
   // Keyed by player, so nothing of one account is ever left on screen for the next.
-  if (session.status === "signed_in") return <Dashboard key={session.userId} />;
+  if (session.status === "signed_in")
+    return session.username === null ? (
+      <ChooseUsername session={session} />
+    ) : (
+      <Dashboard key={session.userId} />
+    );
   if (session.status !== "loading") return <Welcome />;
   // The built page holds the welcome, so visitors see it at once. A browser with a saved
   // sign-in hides it (lib/saved_sign_in.ts) instead of flashing it before the dashboard.
