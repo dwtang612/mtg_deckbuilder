@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ChooseUsername } from "@/components/choose_username";
+import { ChangeUsername, ChooseUsername } from "@/components/choose_username";
 import { Notice } from "@/components/notice";
 import type { SignedIn } from "@/components/session";
 import { SignedInOnly } from "@/components/signed_in_only";
@@ -39,6 +39,7 @@ function Account({ session }: { session: SignedIn }) {
         </button>
       </section>
       {session.username === null && <ChooseUsername session={session} nested />}
+      {session.username && <ChangeUsername session={session} />}
       <ChangePassword />
       <DeleteAccount onDeleted={signOut} />
     </div>

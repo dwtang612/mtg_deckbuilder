@@ -430,13 +430,20 @@ export async function deleteCollection(): Promise<void> {
   await send("/api/inventory?confirm=everything", { method: "DELETE" });
 }
 
-/** The signed-in player's own username, or null if they have not chosen one. */
-export async function getUsername(signal: AbortSignal): Promise<string | null> {
-  return (await (await send("/api/me", { signal })).json()).username;
+/** The signed-in player's own username: null if they have not chosen one. Locked until a day
+ *  if they changed it within the past year. */
+export interface Username {
+  username: string | null;
+  username_locked_until: string | null;
 }
 
-export async function chooseUsername(username: string): Promise<string> {
-  return (await (await post("/api/me/username", { username })).json()).username;
+export async function getUsername(signal: AbortSignal): Promise<Username> {
+  return (await send("/api/me", { signal })).json();
+}
+
+/** The first one, or a change. */
+export async function setUsername(username: string): Promise<Username> {
+  return (await post("/api/me/username", { username })).json();
 }
 
 export async function deleteAccount(): Promise<void> {

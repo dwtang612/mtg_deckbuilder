@@ -17,6 +17,7 @@ import type {
   Printing,
   PrintingRow,
   Totals,
+  Username,
 } from "@/lib/api";
 import { API, AUTH, SITE } from "./addresses";
 
@@ -202,6 +203,7 @@ export class StandIns {
   apiIsDown = false;
   accountDeleted = false;
   username: string | null = PLAYER.username;
+  usernameLockedUntil: string | null = null;
   emailCode: string | null = null; // the one unused code in an email link
   linksUsed: string[] = [];
   /** Requests that passed the check, and what else to do with it. */
@@ -353,6 +355,10 @@ export class StandIns {
     if (handled) return handled;
     this.unexpected.push(`${request.method()} ${request.url()}`);
     return route.abort();
+  }
+
+  private ownName(): Username {
+    return { username: this.username, username_locked_until: this.usernameLockedUntil };
   }
 
   private auth(request: Request, url: URL, reply: Reply): Promise<void> | null {
@@ -558,13 +564,15 @@ export class StandIns {
         return reply(200, { deleted_entries });
       }
       case "GET /api/me":
-        return reply(200, { user_id: PLAYER_ID, email: PLAYER.email, username: this.username });
+        return reply(200, { user_id: PLAYER_ID, email: PLAYER.email, ...this.ownName() });
       case "POST /api/me/username": {
         const { username } = request.postDataJSON();
         if (username.toLowerCase() === "taken_name")
           return reply(409, { detail: "That username is not available. Try another." });
+        if (this.usernameLockedUntil) return null; // the page must not offer it
+        if (this.username) this.usernameLockedUntil = "2027-12-23";
         this.username = username;
-        return reply(200, { username });
+        return reply(200, this.ownName());
       }
       case "DELETE /api/me":
         if (query.get("confirm") !== "delete-my-account") return null;

@@ -433,8 +433,8 @@ Request flow for `/deck/suggest`:
 | `GET /api/cards/printings` | none | free | every paper printing of the matching cards (same filters; price, `max_price` and `rarity` are the printing's own), with set, number and rarity. Sorts by any column, both ways: the card sorts plus `type_`, `rarity_`, `set_` (name) and `code_` with `asc` or `desc` |
 | `GET /api/printings?set=C21&number=263` | none | free | one printing by its code (set case-insensitive); 404 if none |
 | `GET /api/cards/{oracle_id}/printings` | none | free | every paper printing of a card, newest first; 404 for an unknown card |
-| `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID, own email and username (null until chosen); 401 without a valid token, 503 if sign-in is not configured |
-| `POST /api/me/username` | sign-in | free | choose your username, once: `{"username": "..."}`, 3 to 20 letters, digits or underscores; 409 if it is not available or you already have another |
+| `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID, own email, username (null until chosen) and the day it may next be changed (null: now); 401 without a valid token, 503 if sign-in is not configured |
+| `POST /api/me/username` | sign-in | free | choose your username, or change it, once a year: `{"username": "..."}`, 3 to 20 letters, digits or underscores; 409 if it is not available or too soon |
 | `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `max_cmc`, and the copy's own `rarity` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
 | `GET /api/inventory/movers?days=7` | sign-in | free | your five cards up the most and five down the most over about a week, month, three months or a year (`days` 7, 30, 90 or 365), and the first day we have prices for |
@@ -682,8 +682,11 @@ Data quirks seen in the live file (relevant to Phase 2):
 - Chosen at the first sign-in, after the email is confirmed, so only real accounts can take a name or
   learn that one is taken. The dashboard and collection wait for it; the Account page does not, so
   anyone can sign out or delete the account.
-- Never changed, so a trade partner's name always means the same player; `mtg_app` can add names, not
-  edit them. Deleting the account frees the name. In every backup.
+- Changed at most once a year (Dennis, 2026-12-23), counted in UTC days (`changed_on`). Choosing the
+  first one does not count, so a typo can be put right. The name before (`previous_username`) stays
+  its owner's until their next change, so nobody can take it over and pass for them. Changes go one at
+  a time, under a lock, since the unique index does not cover previous names.
+- `mtg_app` cannot move a name to another player. Deleting the account frees both. In every backup.
 - If the server does not say whether there is a username, the site carries on without asking.
 
 ### Dashboard (Phase 8b, `services/dashboard.py`, `components/dashboard.tsx`)
@@ -888,7 +891,7 @@ references `printings` with `ON DELETE RESTRICT`.
 **Least privilege and account deletion (4c-2, `db/schema.sql`).**
 
 - The deployed backend logs in as `mtg_app`, never as the database owner. `mtg_app` may
-  read and write our four tables, add to `legality_changes` and `players` (never edit them),
+  read and write our four tables, add to `legality_changes` (never edit it), set usernames,
   record value history (never delete a player's), make the
   temporary tables the sync uses, read the two browsing views, and nothing else, so on Supabase it cannot read emails or touch accounts in the `auth` schema.
 - Row-level security is on for our eight tables, locally and on Supabase (which this project
@@ -1385,7 +1388,7 @@ Test suites (`backend/tests/`):
 | `test_legality_api.py` | a card's status in every format and its history, recent changes (window, format, limit), 404s, 422s without echo, listings carry every status | test DB |
 | `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price, rarity and filters, every column's sort both ways, paging, totals), 404s, 422s, rate limit | test DB |
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
-| `test_account_api.py` | `/api/me`: user from the token only, usernames (chosen once, unique, refused without echo), no route sends another player's email, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
+| `test_account_api.py` | `/api/me`: user from the token only, usernames (changed once a year, old ones held, unique even when asked at once, refused without echo), no route sends another player's email, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
 | `test_backup.py` | a backup comes back exactly and holds no passwords; a restore refuses a database with data and damaged files; what `mtg_backup` may do; accounts matched by confirmed email only; both scripts | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
 | `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, every filter, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |

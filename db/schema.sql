@@ -268,13 +268,18 @@ CREATE TABLE IF NOT EXISTS owned_prices (
 );
 
 -- Usernames (Phase 10a): what other players see instead of an email address, which stays with
--- Supabase and is in none of our tables. One each, never changed, unique whatever the capitals.
+-- Supabase and is in none of our tables. One each, unique whatever the capitals.
 CREATE TABLE IF NOT EXISTS players (
     user_id    UUID        PRIMARY KEY,
     username   TEXT        NOT NULL CHECK (username ~ '^[A-Za-z0-9_]{3,20}$'),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS players_username_idx ON players (lower(username));
+-- Changed at most once a year (UTC days). The name before stays its owner's until the next change,
+-- so nobody can take it over and pass for them.
+ALTER TABLE players
+    ADD COLUMN IF NOT EXISTS previous_username TEXT,
+    ADD COLUMN IF NOT EXISTS changed_on DATE;             -- NULL: still the first one
 
 -- ---------------------------------------------------------------- least privilege (Phase 4c)
 -- The deployed backend logs in as mtg_app, never as the database owner. mtg_app can use our
@@ -295,7 +300,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON cards, printings, inventory_items, sync_
 GRANT SELECT, INSERT ON legality_changes TO mtg_app;  -- history: written by the trigger, never edited
 GRANT SELECT, INSERT, UPDATE ON collection_values TO mtg_app;  -- deleted only with the account
 GRANT SELECT, INSERT, DELETE ON owned_prices TO mtg_app;       -- old records are thinned out
-GRANT SELECT, INSERT ON players TO mtg_app;     -- never changed; deleted only with the account
+GRANT SELECT, INSERT, UPDATE (username, previous_username, changed_on) ON players TO mtg_app;
 GRANT USAGE, SELECT ON SEQUENCE sync_runs_id_seq TO mtg_app;
 
 -- Row-level security on, here and on Supabase alike (where this project also turns it on for

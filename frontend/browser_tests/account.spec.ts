@@ -141,6 +141,27 @@ test("a player without a username chooses one first, and it stands in for the em
   await expect(page.locator("body")).not.toContainText(PLAYER.email);
 });
 
+test("a username can be changed, then not again for a year", async ({ page, site }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: "Account" }).click();
+  const field = page.getByLabel("New username");
+  const change = page.getByRole("button", { name: "Change username" });
+  await field.fill(PLAYER.username);
+  await expect(change).toBeDisabled(); // nothing to change, so nothing is used up
+  await field.fill("Taken_Name");
+  await change.click();
+  await expect(page.getByText("That username is not available. Try another.")).toBeVisible();
+  await field.fill("New_Name");
+  await change.click();
+  await expect(page.getByText("Your username is changed.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New_Name" })).toBeVisible();
+  await expect(page.getByRole("navigation").getByRole("link", { name: "New_Name" })).toBeVisible();
+  expect(site.username).toBe("New_Name");
+  await page.reload();
+  await expect(page.getByText("You can change it again on Dec 23, 2027.")).toBeVisible();
+  await expect(field).toHaveCount(0);
+});
+
 test("a player without a username can still sign out or delete the account", async ({ page, site }) => {
   site.username = null;
   await page.goto("/sign_in/");
