@@ -24,6 +24,15 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.2.1",
+    day: "2026-12-24",
+    title: "Private collections",
+    improved: [
+      "Friends without sharing: tick \"Keep my collection private\" on the Friends page, and friends no longer see your cards. It starts unticked, and you can change it whenever you like.",
+      "Your friends see that your collection is private. You can still look through theirs.",
+    ],
+  },
+  {
     version: "1.2.0",
     day: "2026-12-24",
     title: "Your friends' collections",

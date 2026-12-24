@@ -134,3 +134,48 @@ test("a friend with no cards, and a collection that needs a sign-in", async ({ p
   await page.goto("/friends/collection/?player=Ann");
   await expect(page.getByText("Ann has no cards in their collection yet.")).toBeVisible();
 });
+
+test("a collection is made private and opened again", async ({ page, site }) => {
+  await signIn(page);
+  await page.goto("/friends/");
+  const box = page.getByRole("checkbox", { name: "Keep my collection private" });
+  await expect(box).not.toBeChecked(); // open to friends unless the player says otherwise
+  await expect(box).toHaveAccessibleDescription("Now, every friend can see your cards.");
+  await box.click();
+  await expect(box).toBeChecked();
+  await expect(box).toHaveAccessibleDescription(/none of your cards/);
+  expect(site.collectionPrivate).toBe(true);
+  await page.reload();
+  await expect(box).toBeChecked();
+  await page.getByLabel("Username").fill("Ann"); // other changes leave it as it is
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByText("Request sent to Ann.")).toBeVisible();
+  await expect(box).toBeChecked();
+  await box.click();
+  await expect(box).not.toBeChecked();
+  expect(site.collectionPrivate).toBe(false);
+});
+
+test("a friend's private collection says so, and closes while it is open", async ({ page, site }) => {
+  site.friendCards = [site.own(0, 0)];
+  site.friends.friends = [{ username: "Ann", since, private: true }, { username: "Ben", since }];
+  await signIn(page);
+  await page.goto("/friends/");
+  await expect(page.getByText("Their collection is private.")).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "See the collection of Ann" })).toHaveCount(0);
+  await page.getByRole("link", { name: "See the collection of Ben" }).click();
+  await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeVisible();
+  site.friends.friends[1]!.private = true; // Ben closes it while the page is open
+  await page.getByLabel("Finish").selectOption("nonfoil");
+  await expect(page.getByRole("heading", { name: "Private" })).toBeVisible();
+  await expect(page.getByText("Ben keeps their collection private. You are still friends.")).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText("Test Ring");
+});
+
+test("no switch is offered until the server has one", async ({ page, site }) => {
+  site.collectionPrivate = undefined;
+  await signIn(page);
+  await page.goto("/friends/");
+  await expect(page.getByText("Nobody yet.")).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+});

@@ -176,6 +176,7 @@ def test_the_app_role_changes_usernames_but_not_whose_they_are(auth_users):
         conn.execute("INSERT INTO players VALUES (%s, 'Card_Shark7')", (ME,))
         assert conn.execute("SELECT username FROM players").fetchall() == [("Card_Shark7",)]
         conn.execute("UPDATE players SET previous_username = username, username = 'New_Name'")
+        conn.execute("UPDATE players SET collection_private = true")
         for sql in (f"UPDATE players SET user_id = '{YOU}'", "DELETE FROM players"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(sql)

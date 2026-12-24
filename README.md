@@ -15,8 +15,9 @@ Free to use. Card search and deck checking need no account.
   printings, refreshed every day.
 - **Dashboard.** What your collection is worth against what you paid, recorded every day, with price
   changes, breakdowns and your best and worst buys.
-- **Friends.** Ask by exact username, and see each other's cards and today's prices. Email addresses
-  and what a player paid are never shown to anyone else.
+- **Friends.** Ask by exact username, and see each other's cards and today's prices,
+  unless you keep your collection private. Email addresses and what a player paid are never shown to
+  anyone else.
 - **Deck checking.** Paste a decklist to see it checked against its format's rules, priced, and laid
   out by type with its mana curve.
 

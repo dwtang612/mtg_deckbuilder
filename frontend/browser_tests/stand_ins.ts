@@ -211,6 +211,8 @@ export class StandIns {
   username: string | null = PLAYER.username;
   usernameLockedUntil: string | null = null;
   friends: FriendLists = { friends: [], received: [], sent: [], blocked: [] };
+  /** Whether the player's own is closed to friends. undefined: an API from before that existed. */
+  collectionPrivate: boolean | undefined = false;
   emailCode: string | null = null; // the one unused code in an email link
   linksUsed: string[] = [];
   /** Requests that passed the check, and what else to do with it. */
@@ -397,6 +399,10 @@ export class StandIns {
     return route.abort();
   }
 
+  private friendsAnswer(): FriendLists {
+    return { ...this.friends, collection_private: this.collectionPrivate };
+  }
+
   private changeFriends(what: string, username: string): void {
     const asked = this.friends.received.some((p) => p.username === username);
     for (const key of ["friends", "received", "sent", "blocked"] as const)
@@ -521,6 +527,8 @@ export class StandIns {
         const name = query.get("username")!.toLowerCase();
         const friend = this.friends.friends.find((p) => p.username.toLowerCase() === name);
         if (!friend) return reply(404, { detail: "You are not friends with this player." });
+        if (friend.private)
+          return reply(403, { detail: `${friend.username} keeps their collection private.` });
         const page = this.listing(this.friendCards, query);
         if (!page || /^(paid|gain)/.test(query.get("sort")!)) return null;
         const { entries, copies, cards, value_usd, unpriced_entries } = page.totals;
@@ -617,7 +625,10 @@ export class StandIns {
         return reply(200, this.ownName());
       }
       case "GET /api/friends":
-        return reply(200, this.friends);
+        return reply(200, this.friendsAnswer());
+      case "POST /api/friends/privacy":
+        this.collectionPrivate = request.postDataJSON().private;
+        return reply(200, this.friendsAnswer());
       case "POST /api/friends/request":
       case "POST /api/friends/accept":
       case "POST /api/friends/remove":
@@ -627,7 +638,7 @@ export class StandIns {
         if (username === "Nobody_Here")
           return reply(404, { detail: "No player has that username. Check the spelling." });
         this.changeFriends(path.split("/").pop()!, username);
-        return reply(200, this.friends);
+        return reply(200, this.friendsAnswer());
       }
       case "DELETE /api/me":
         if (query.get("confirm") !== "delete-my-account") return null;

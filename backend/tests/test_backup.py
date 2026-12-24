@@ -60,7 +60,8 @@ def full(auth_users):  # noqa: F811
         (ME, ME),
     )
     conn.execute(
-        "INSERT INTO players VALUES (%s, 'Card_Shark7', '2026-12-23', 'Old_Name', '2026-12-23')",
+        "INSERT INTO players"
+        " VALUES (%s, 'Card_Shark7', '2026-12-23', 'Old_Name', '2026-12-23', true)",
         (ME,),
     )
     conn.execute("INSERT INTO players VALUES (%s, 'Someone_Else', '2026-12-23')", (YOU,))
@@ -137,6 +138,23 @@ def test_a_backup_from_before_usernames_can_still_be_restored(full, tmp_path, mo
     empty(full)
     assert restore_backup(full, tmp_path / "old.tar.gz")["inventory_items"] == 3
     assert full.execute("SELECT count(*) FROM players").fetchone()[0] == 0
+
+
+def test_a_backup_from_before_private_collections_can_still_be_restored(
+    full, tmp_path, monkeypatch
+):
+    columns = backup._columns
+    with monkeypatch.context() as before:
+        before.setattr(
+            backup,
+            "_columns",
+            lambda conn, table: [c for c in columns(conn, table) if c != "collection_private"],
+        )
+        write_backup(full, tmp_path / "old.tar.gz")
+    empty(full)
+    assert restore_backup(full, tmp_path / "old.tar.gz")["players"] == 2
+    hidden = "SELECT count(*) FROM players WHERE collection_private"
+    assert full.execute(hidden).fetchone()[0] == 0
 
 
 def test_a_restore_never_touches_a_database_that_holds_anything(full, tmp_path):
