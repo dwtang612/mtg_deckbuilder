@@ -1078,7 +1078,8 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   public, the Supabase publishable key included; a secret never goes there.
 - **Security policy.** The browser holds the player's sign-in, so only our scripts and Cloudflare's check may run. A
   static host sends no headers of ours, so `scripts/add_csp.mjs` writes the policy into every
-  page after the build: scripts by hash, requests only to the API and Supabase, images only
+  page after the build: scripts by hash, requests only to the API, Supabase and the leaked
+  password lookup, images only
   from Scryfall (`cards.scryfall.io`, and `svgs.scryfall.io` for mana symbols).
   `npm run dev` has no policy; test the built site.
 - **CORS.** The API answers browsers only from the exact origins in `ALLOWED_ORIGINS` (unset:
@@ -1090,7 +1091,9 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
     three of the requests we make; staying signed in, email links, a new password and account
     deletion do not need it. Our API is not involved.
   - A token works once and for five minutes, so every try gets a new one. Nothing shows unless
-    Cloudflare wants a click. If the check cannot load, the form says so.
+    Cloudflare wants a click. If the check cannot be made, the form says why,
+    with Cloudflare's code. 110200 is an address missing from the widget's hostnames: signing in
+    works at `mtgdeckwright.com` and `localhost`, not at Vercel's own addresses (or 127.0.0.1).
   - Cloudflare's script must come from its own address, so the security policy allows
     `challenges.cloudflare.com` for scripts and frames. It is on every page's policy, since moving
     around the site keeps the first page's, but only the sign-in page loads it.
@@ -1099,6 +1102,11 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
     secret key in Supabase (Authentication, Bot and Abuse Protection). The other way round, nobody can
     sign in. If sign-in ever breaks, switching it off in Supabase restores it at once.
   - `localhost` is one of the widget's hostnames, since the local site uses the real Supabase.
+- **Leaked passwords** (2026-12-23, `src/lib/leaked_password.ts`) are refused for a new account and a
+  new password. Supabase's own check needs its paid plan, so the browser asks Have I Been Pwned's
+  free lookup: it sends five characters of the password's hash, never the password or the whole hash,
+  and compares the answers itself. If the lookup is down, the password is accepted. It runs in the
+  browser, so it guides honest players and is no lock. The real minimum length, 10, is also set in Supabase.
 - **Email links** (2026-12-23) open `/confirm/` (`src/app/confirm/`), in any browser. The code follows
   a `#`, so it reaches no server log, and is used only when the player presses the button: mail
   scanners that open every link would otherwise use it up. The emails are `docs/email_templates/`,

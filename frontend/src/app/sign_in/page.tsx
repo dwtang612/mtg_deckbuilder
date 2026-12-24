@@ -5,9 +5,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { CheckFailed, useHumanCheck } from "@/components/human_check";
 import { Notice } from "@/components/notice";
 import { useSession } from "@/components/session";
-import { authMessage, MIN_PASSWORD } from "@/lib/auth_message";
+import { authMessage, checkMessage, MIN_PASSWORD } from "@/lib/auth_message";
 import { ACCOUNTS, siteUrl, TURNSTILE_KEY } from "@/lib/config";
 import { fade } from "@/lib/fade";
+import { isLeaked, LEAKED } from "@/lib/leaked_password";
 import { returnPath } from "@/lib/return_path";
 import { supabase } from "@/lib/supabase";
 
@@ -47,6 +48,10 @@ export default function SignInPage() {
     setNotice(null);
     const address = email.trim();
     try {
+      if (mode === "create" && (await isLeaked(password))) {
+        setNotice({ tone: "error", text: LEAKED });
+        return;
+      }
       const captchaToken = await pass(); // Supabase refuses all three without it
       if (mode === "sign_in") {
         const { error } = await supabase.auth.signInWithPassword({
@@ -82,10 +87,7 @@ export default function SignInPage() {
       renew();
     } catch (e) {
       if (!(e instanceof CheckFailed)) throw e;
-      setNotice({
-        tone: "error",
-        text: "Cloudflare could not check that you are a person. Allow challenges.cloudflare.com in your ad blocker if you use one, then try again.",
-      });
+      setNotice({ tone: "error", text: checkMessage(e.code) });
     } finally {
       setBusy(false);
     }
@@ -132,7 +134,8 @@ export default function SignInPage() {
         {mode === "create" && (
           <p className="text-sm leading-relaxed text-muted">
             We keep your email address and the collection you enter, with a daily record of what it
-            is worth. Supabase runs our sign-in and holds your password, which we never see.
+            is worth. Supabase runs our sign-in and holds your password, which we never see. Your
+            browser checks it against known data leaks at Have I Been Pwned without sending it.
             Resend delivers our emails about your account. Resend and our hosting companies keep
             logs, including email and IP addresses, for a limited time. You can delete everything
             else at any time on the Account page; our backup copies of it are gone 30 days later.

@@ -22,7 +22,7 @@ it.each([
   ["NEXT_PUBLIC_SUPABASE_KEY", ""],
   ["NEXT_PUBLIC_SUPABASE_KEY", "sb_secret_made_up"],
   ["NEXT_PUBLIC_TURNSTILE_KEY", ""],
-  ["NEXT_PUBLIC_TURNSTILE_KEY", "0x4AAAAAAAmadeupmadeupmadeupmadeup1"], // as long as a secret key
+  ["NEXT_PUBLIC_TURNSTILE_KEY", `0x${"a".repeat(33)}`], // as long as a secret key
 ])("stops a Vercel build when %s is %j, without printing it", (name, value) => {
   const { status, stderr } = run({ ...GOOD, [name]: value });
   expect(status).toBe(1);
