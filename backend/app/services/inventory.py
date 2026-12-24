@@ -149,6 +149,16 @@ def set_price(
     return row["quantity"]
 
 
+def clear_prices(conn: psycopg.Connection, user_id: UUID) -> int:
+    """Forget every price of the user's copies, so all count as from packs; returns how many
+    entries had one."""
+    return conn.execute(
+        "UPDATE inventory_items SET paid_copies = 0, paid_usd = 0, updated_at = now()"
+        " WHERE user_id = %s AND paid_copies > 0",
+        (user_id,),
+    ).rowcount
+
+
 def kept_paid(new_quantity: str) -> tuple[str, str]:
     """SQL for (paid_copies, paid_usd) of an entry `i` whose copies become `new_quantity`.
     Copies without a known price leave first; priced ones leave at the entry's average."""

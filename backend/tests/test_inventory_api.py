@@ -77,6 +77,7 @@ def collection(client, headers=None, **params):
         ("DELETE", "/api/inventory?confirm=everything"),
         ("GET", "/api/inventory/export"),
         ("POST", "/api/inventory/price"),
+        ("POST", "/api/inventory/price/clear?confirm=all-prices"),
         ("POST", "/api/inventory/delete"),
     ],
 )
@@ -691,16 +692,16 @@ def test_import_records_prices_and_reports_the_ones_it_cannot_use(client):
             "Sol Ring,CMM,400,normal,1,,,,cheap,USD",
         ]
     )
-    report = upload(client, text, dry_run="false").json()
+    report = upload(client, text, prices="file", dry_run="false").json()
     assert report["skipped"]["rows"] == 0 and report["importing"]["copies"] == 4
     assert report["importing"]["copies_with_price"] == 2
     assert report["unused_prices"]["by_reason"] == {"bad_price": 1, "other_currency": 1}
     assert [i["line"] for i in report["unused_prices"]["items"]] == [4, 5]
     assert "cheap" not in str(report)
     assert (2, 2, 2.08, 1.04, 0.92) in paid(client)
-    again = upload(client, text, dry_run="false").json()["changes"]
+    again = upload(client, text, prices="file", dry_run="false").json()["changes"]
     assert again == {"added": 0, "changed": 0, "unchanged": 3, "removed": 0}
-    upload(client, text, mode="add", dry_run="false")
+    upload(client, text, mode="add", prices="file", dry_run="false")
     assert (4, 4, 4.16, 1.04, 1.84) in paid(client)
 
 
@@ -714,10 +715,46 @@ def test_replacing_from_a_file_without_prices_keeps_them(client):
     assert paid(client) == [(5, 2, 5.2, 1.04, 2.3)]
     # a file that has the column decides, blanks included; a price alone counts as a change
     blank = PRICED + "\nSol Ring,C21,263,normal,5,,,,,"
-    assert upload(client, blank).json()["changes"]["changed"] == 1
+    assert upload(client, blank, prices="file").json()["changes"]["changed"] == 1
     assert paid(client) == [(5, 2, 5.2, 1.04, 2.3)]  # that was the preview
-    upload(client, blank, dry_run="false")
+    upload(client, blank, prices="file", dry_run="false")
     assert paid(client) == [(5, 0, 2.0, 0.4, 5.5)]
+
+
+def test_another_apps_prices_are_read_only_when_asked(client):
+    """ManaBox fills in the market price of the day, which nobody paid."""
+    text = PRICED + "\nSol Ring,C21,263,normal,3,,,,61.42,USD\nSol Ring,CMM,400,normal,1,,,,x,USD"
+    report = upload(client, text, dry_run="false").json()
+    assert (report["prices"], report["file_prices"]) == ("pack", 3)
+    assert report["importing"]["copies_with_price"] == 0
+    assert report["unused_prices"]["rows"] == 0  # none was wanted
+    assert (3, 0, 1.2, 0.4, 3.3) in paid(client)
+    report = upload(client, text, prices="file", dry_run="false").json()
+    assert (report["prices"], report["file_prices"]) == ("file", 3)
+    assert (3, 3, 184.26, 61.42, -179.76) in paid(client)
+    # A price given here survives a later import that does not read prices, and is counted.
+    report = upload(client, text, prices="pack", dry_run="false").json()
+    assert report["importing"]["copies_with_price"] == 3
+    assert (3, 3, 184.26, 61.42, -179.76) in paid(client)
+    assert upload(client, text, prices="guess").status_code == 422
+
+
+def test_all_prices_are_forgotten_only_when_confirmed_and_only_mine(client, other):
+    add(client, **RING, quantity=2, paid_each="9")
+    add(client, set="cmm", number="400")
+    add(client, **RING, headers=other, paid_each="9")
+    url = "/api/inventory/price/clear"
+    assert client.post(url).status_code == 422
+    assert client.post(url, params={"confirm": "yes"}).status_code == 400
+    assert collection(client)["totals"]["paid_usd"] == 18.4
+    text = client.get("/api/inventory/export").text
+    done = client.post(url, params={"confirm": "all-prices"})
+    assert done.json() == {"changed_entries": 1}  # the other had no price to forget
+    totals = collection(client)["totals"]
+    assert (totals["paid_usd"], totals["paid_copies"], totals["copies"]) == (1.2, 0, 3)
+    assert paid(client, other) == [(1, 1, 9.0, 9.0, -7.5)]
+    assert upload(client, text, dry_run="false").json()["prices"] == "file"  # an export undoes it
+    assert collection(client)["totals"]["paid_usd"] == 18.4
 
 
 def test_a_pack_price_is_never_written_down(client, conn):

@@ -19,6 +19,44 @@ test("an import is previewed first, and saved only when applied", async ({ page,
   await expect(page.getByRole("button", { name: "Test Ring, NEW 12, Nonfoil, 3 copies" })).toBeVisible();
 });
 
+test("an import counts cards as from packs, or takes the file's prices when asked", async ({ page }) => {
+  await signIn(page);
+  for (const [choice, gain] of [[null, "+$3.30"], ["Use the file's prices", "+$1.50"]] as const) {
+    await page.getByRole("button", { name: /^Import/ }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("CSV file").setInputFiles(file);
+    await expect(dialog.getByLabel("Count these as from packs")).toBeChecked();
+    await expect(dialog).toContainText("0 with a price of their own. The rest count as from a pack, at $0.40 each.");
+    if (choice) {
+      await dialog.getByLabel(choice).check();
+      await expect(dialog).toContainText("3 with a price of their own.");
+    }
+    await dialog.getByRole("button", { name: "Import 3 copies" }).click();
+    await dialog.getByRole("button", { name: "See your collection" }).click();
+    await expect(page.getByRole("main")).toContainText(`${gain} against what you paid`);
+  }
+});
+
+test("every card is set to the pack price only after a look at the total", async ({ page, site }) => {
+  site.own(0, 0, { quantity: 2, paid_each: "9.00" });
+  site.own(1, 0);
+  await signIn(page);
+  const open = page.getByRole("button", { name: "Set all to pack price" });
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Set all to pack price?" });
+  await expect(dialog).toContainText("2 copies have a price of their own.");
+  await expect(dialog).toContainText("Paid now$18.40");
+  await expect(dialog).toContainText("Paid after$1.20");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  expect(site.owned[0]!.paid_copies).toBe(2); // closing changes nothing
+  await open.click();
+  await dialog.getByRole("button", { name: "Set all to $0.40" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText("+$2.50 against what you paid");
+  await expect(open).toHaveCount(0); // nothing left to set
+  expect(site.owned[0]!.paid_copies).toBe(0);
+});
+
 test("copies and prices can be changed, down to the last copy", async ({ page, site }) => {
   site.own(0, 0, { quantity: 2, paid_each: "1.00" });
   site.own(1, 0);

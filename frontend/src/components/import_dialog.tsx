@@ -1,7 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError, importCollection, type ImportMode, type ImportReport } from "@/lib/api";
+import {
+  ApiError,
+  importCollection,
+  type ImportMode,
+  type ImportPrices,
+  type ImportReport,
+} from "@/lib/api";
 import { count, plural } from "@/lib/format";
 import { fade } from "@/lib/fade";
 import { PACK_CARD } from "@/lib/pack";
@@ -22,16 +28,22 @@ export function ImportDialog({
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [mode, setMode] = useState<ImportMode>("replace");
+  const [prices, setPrices] = useState<ImportPrices>("auto");
   const [report, setReport] = useState<ImportReport | null>(null);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(nextFile: File, nextMode: ImportMode, dryRun: boolean) {
+  async function run(
+    nextFile: File,
+    nextMode: ImportMode,
+    nextPrices: ImportPrices,
+    dryRun: boolean,
+  ) {
     setBusy(true);
     setError(null);
     try {
-      setReport(await importCollection(nextFile, nextMode, dryRun));
+      setReport(await importCollection(nextFile, nextMode, nextPrices, dryRun));
       if (!dryRun) {
         setDone(true);
         onImported();
@@ -48,13 +60,19 @@ export function ImportDialog({
     if (!next) return;
     setFile(next);
     setReport(null);
+    setPrices("auto"); // each file has its own answer
     if (next.size > MAX_BYTES) setError("That file is larger than 8 MB.");
-    else void run(next, mode, true);
+    else void run(next, mode, "auto", true);
   }
 
   function changeMode(next: ImportMode) {
     setMode(next);
-    if (file && file.size <= MAX_BYTES) void run(file, next, true);
+    if (file && file.size <= MAX_BYTES) void run(file, next, prices, true);
+  }
+
+  function changePrices(next: ImportPrices) {
+    setPrices(next);
+    if (file) void run(file, mode, next, true);
   }
 
   return (
@@ -76,29 +94,34 @@ export function ImportDialog({
             />
           </label>
           {hasCollection && (
-            <fieldset className="mt-5 space-y-3 text-sm" disabled={busy}>
-              <legend className="mb-2">What to do with the cards you already have</legend>
-              {(
+            <Choice
+              legend="What to do with the cards you already have"
+              name="mode"
+              options={[
+                ["replace", "Replace", "Your collection becomes exactly what the file says."],
+                ["add", "Add", "The file's copies are added to the ones you have."],
+              ]}
+              value={mode}
+              onChange={changeMode}
+              disabled={busy}
+            />
+          )}
+          {report?.prices && Boolean(report.file_prices) && (
+            <Choice
+              legend="What the cards cost you"
+              name="prices"
+              options={[
                 [
-                  ["replace", "Replace", "Your collection becomes exactly what the file says."],
-                  ["add", "Add", "The file's copies are added to the ones you have."],
-                ] as const
-              ).map(([value, label, hint]) => (
-                <label key={value} className="flex items-start gap-3">
-                  <input
-                    type="radio"
-                    name="mode"
-                    className="mt-1 accent-brass"
-                    checked={mode === value}
-                    onChange={() => changeMode(value)}
-                  />
-                  <span>
-                    {label}
-                    <span className="block text-muted">{hint}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
+                  "pack",
+                  "Count these as from packs",
+                  `${PACK_CARD} each. Many apps fill in the market price of the day, which is not what you paid.`,
+                ],
+                ["file", "Use the file's prices", "For cards you bought single and entered prices for."],
+              ]}
+              value={prices === "auto" ? report.prices : prices}
+              onChange={changePrices}
+              disabled={busy}
+            />
           )}
         </>
       )}
@@ -117,7 +140,7 @@ export function ImportDialog({
             <button
               className="button button_primary"
               disabled={busy || !file || report.importing.copies === 0}
-              onClick={() => file && run(file, mode, false)}
+              onClick={() => file && run(file, mode, prices, false)}
             >
               Import {plural(report.importing.copies, "copy", "copies")}
             </button>
@@ -125,6 +148,43 @@ export function ImportDialog({
         </div>
       )}
     </Dialog>
+  );
+}
+
+function Choice<T extends string>({
+  legend,
+  name,
+  options,
+  value,
+  onChange,
+  disabled,
+}: {
+  legend: string;
+  name: string;
+  options: readonly (readonly [T, string, string])[];
+  value: T;
+  onChange: (value: T) => void;
+  disabled: boolean;
+}) {
+  return (
+    <fieldset className="mt-5 space-y-3 text-sm" disabled={disabled}>
+      <legend className="mb-2">{legend}</legend>
+      {options.map(([option, label, hint]) => (
+        <label key={option} className="flex items-start gap-3">
+          <input
+            type="radio"
+            name={name}
+            className="mt-1 accent-brass"
+            checked={value === option}
+            onChange={() => onChange(option)}
+          />
+          <span>
+            {label}
+            <span className="block text-muted">{hint}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -152,7 +212,7 @@ function Report({ report, done }: { report: ImportReport; done: boolean }) {
       </dl>
       <p className="text-sm text-muted">
         {plural(importing.copies, "copy", "copies")} across {plural(importing.entries, "entry", "entries")}
-        ; {count(importing.copies_with_price)} with a purchase price.
+        ; {count(importing.copies_with_price)} with a price of their own.
         {importing.copies > importing.copies_with_price &&
           ` The rest count as from a pack, at ${PACK_CARD} each.`}
       </p>
