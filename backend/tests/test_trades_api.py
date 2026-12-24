@@ -1,0 +1,348 @@
+"""Trade offers: who sees and answers them, what may be offered, and that nothing changes hands."""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from app.ingest.repository import refresh_browse, sync_printings, upsert_cards
+from app.ingest.scryfall_mapping import map_card, map_printing
+from app.services import trades
+from tests.fake_supabase import USER_ID
+from tests.scryfall_samples import DELVER, SOL_RING, printing
+from tests.test_account_api import client, supa  # noqa: F401
+
+NAMES = ("Ann", "Ben", "Cat")
+IDS = {n: f"00000000-0000-4000-8000-00000000000{i}" for i, n in enumerate(NAMES, 1)}
+RING = printing(SOL_RING, "c21", "263", prices={"usd": "1.50", "usd_foil": "4.00"})
+FLIP = printing(DELVER, "isd", "51", finishes=["nonfoil", "foil"], prices={"usd": "0.25"})
+RARE = printing(SOL_RING, "lea", "270", prices={})  # no price today
+GONE = "That offer is not there any more."
+
+
+def copies(which: dict, quantity: int = 1, **change) -> dict:
+    entry = {"finish": "nonfoil", "condition": "NM", "language": "en", **change}
+    return {"scryfall_id": which["id"], "quantity": quantity, **entry}
+
+
+@pytest.fixture
+def ask(client, supa, conn):  # noqa: F811
+    """ask("Ann", "/path", body) as Ann; without a body it is a GET. Ann owns 2 Sol Rings and the
+    unpriced one, Ben 3 Delvers. The two are friends; Cat is nobody's."""
+    upsert_cards(conn, [map_card(c) for c in (SOL_RING, DELVER)], {})
+    sync_printings(conn, [map_printing(p) for p in (RING, FLIP, RARE)])
+    refresh_browse(conn)
+    for name, uid in IDS.items():
+        conn.execute("INSERT INTO players (user_id, username) VALUES (%s, %s)", (uid, name))
+    headers = {
+        name: {"Authorization": f"Bearer {supa.token(sub=uid, email=f'{name}@example.com')}"}
+        for name, uid in (IDS | {"Nameless": USER_ID}).items()
+    }
+
+    def run(who: str, path: str = "/api/trades", body: dict | None = None, expect: int = 200):
+        if body is None:
+            resp = client.get(path, headers=headers[who])
+        else:
+            resp = client.post(path, json=body, headers=headers[who])
+        assert resp.status_code == expect, resp.text
+        if path.startswith("/api/trades"):
+            for private in ("paid", "77.31", "@example.com", *IDS.values()):
+                assert private not in resp.text
+        return resp.json() if expect == 200 else resp.json()["detail"]
+
+    for who, which, quantity in (("Ann", RING, 2), ("Ann", RARE, 1), ("Ben", FLIP, 3)):
+        run(who, "/api/inventory/add", copies(which, quantity) | {"paid_each": "77.31"})
+    befriend(run, "Ann", "Ben")
+    return run
+
+
+def befriend(ask, a: str, b: str) -> None:
+    ask(a, "/api/friends/request", {"username": b})
+    ask(b, "/api/friends/accept", {"username": a})
+
+
+def offer(ask, who="Ann", whom="Ben", give=None, get=None, expect=200, **more):
+    body = {"username": whom, "give": give or [], "get": get or [], **more}
+    return ask(who, "/api/trades", body, expect)
+
+
+def answer(ask, who: str, trade: dict, what: str, expect=200, **body):
+    if what != "end":
+        body = {"revision": trade["revision"], **body}
+    return ask(who, f"/api/trades/{trade['id']}/{what}", body, expect)
+
+
+def mine(ask, who: str) -> list[tuple]:
+    return [(t["username"], t["status"], t["your_turn"]) for t in ask(who, "/api/trades")["trades"]]
+
+
+def test_an_offer_shows_both_players_their_own_side(ask):
+    sent = offer(
+        ask, give=[copies(RING, 2), copies(RARE)], get=[copies(FLIP, 3)],
+        cash_usd="1.25", cash_from_you=False,
+    )  # fmt: skip
+    assert (sent["username"], sent["status"], sent["your_turn"]) == ("Ben", "open", False)
+    assert (sent["give_usd"], sent["get_usd"]) == (3.0, 0.75)
+    assert [(i["name"], i["quantity"], i["price_usd"]) for i in sent["give"]] == [
+        ("Sol Ring", 2, 1.5),
+        ("Sol Ring", 1, None),  # no price is said, never counted as free
+    ]
+    (seen,) = ask("Ben", "/api/trades")["trades"]
+    assert (seen["username"], seen["your_turn"]) == ("Ann", True)
+    assert (seen["give"], seen["get"]) == (sent["get"], sent["give"])
+    assert (seen["give_usd"], seen["get_usd"]) == (0.75, 3.0)
+    assert (sent["cash_usd"], sent["cash_from_you"]) == (1.25, False)
+    assert (seen["cash_usd"], seen["cash_from_you"]) == (1.25, True)
+    assert ask("Ben", "/api/me")["trade_offers"] == 1
+    assert ask("Ann", "/api/me")["trade_offers"] == 0
+    # Written out rather than taken from the code: a new field must be shared on purpose.
+    assert set(seen) == {
+        "id", "username", "private", "status", "your_turn", "revision", "updated_on",
+        "expires_on", "cash_usd", "cash_from_you", "give", "get", "give_usd", "get_usd",
+        "give_today_usd", "get_today_usd",
+    }  # fmt: skip
+    assert set(seen["get"][0]) == {
+        "scryfall_id", "oracle_id", "name", "code", "set_name", "finish", "condition", "language",
+        "quantity", "price_usd", "price_today_usd", "available", "image", "image_normal",
+    }  # fmt: skip
+
+
+def test_prices_are_kept_as_they_were_beside_todays(ask, conn):
+    offer(ask, give=[copies(RING, 2)], get=[copies(FLIP)])
+    conn.execute("UPDATE printings SET usd = 5 WHERE set_code = 'c21'")
+    (seen,) = ask("Ann", "/api/trades")["trades"]
+    assert (seen["give_usd"], seen["give_today_usd"]) == (3.0, 10.0)
+    assert (seen["get_usd"], seen["get_today_usd"]) == (0.25, 0.25)
+    assert (seen["give"][0]["price_usd"], seen["give"][0]["price_today_usd"]) == (1.5, 5.0)
+
+
+def test_accepting_changes_no_collection(ask, conn):
+    def owned():
+        return conn.execute("SELECT * FROM inventory_items ORDER BY 1, 2").fetchall()
+
+    before = owned()
+    sent = offer(ask, give=[copies(RING)], get=[copies(FLIP)])
+    assert "their turn" in answer(ask, "Ann", sent, "accept", 409)  # not one's own offer
+    assert answer(ask, "Ben", sent, "accept")["status"] == "accepted"
+    assert mine(ask, "Ann") == [("Ben", "accepted", False)]
+    assert owned() == before
+    for what, body in (("accept", {}), ("change", {"give": [copies(FLIP)], "get": []})):
+        assert "closed" in answer(ask, "Ben", sent, what, 409, **body)
+    assert answer(ask, "Ann", sent, "end")["status"] == "canceled"  # called off
+    assert "closed" in answer(ask, "Ben", sent, "end", 409)
+
+
+def test_an_offer_goes_back_and_forth_until_one_of_them_ends_it(ask):
+    sent = offer(ask, give=[copies(RING)], get=[copies(FLIP, 3)])
+    back = answer(ask, "Ben", sent, "change", give=[copies(FLIP)], get=[copies(RING, 2)])
+    assert (back["revision"], back["your_turn"]) == (2, False)
+    (seen,) = ask("Ann", "/api/trades")["trades"]
+    assert seen["your_turn"] and [i["quantity"] for i in seen["give"]] == [2]
+    # Ann may not answer the offer she saw before; only the one in force.
+    for what, body in (("accept", {}), ("change", {"give": [copies(RING)], "get": []})):
+        assert "changed since" in answer(ask, "Ann", sent, what, 409, **body)
+    again = answer(ask, "Ben", back, "change", give=[copies(FLIP, 2)], get=[copies(RING, 2)])
+    assert not again["your_turn"]  # changing one's own again leaves it with the other
+    assert answer(ask, "Ann", again, "end")["status"] == "declined"
+    taken_back = offer(ask, give=[copies(RING)])
+    assert answer(ask, "Ann", taken_back, "end")["status"] == "canceled"
+    assert ask("Ben", "/api/me")["trade_offers"] == 0
+
+
+def test_cash_stays_with_who_pays_it_through_a_change(ask):
+    sent = offer(ask, give=[copies(RING)], cash_usd="2", cash_from_you=False)
+    back = answer(
+        ask, "Ben", sent, "change", give=[], get=[copies(RING)], cash_usd="1.5", cash_from_you=True
+    )
+    assert (back["cash_usd"], back["cash_from_you"]) == (1.5, True)
+    (seen,) = ask("Ann", "/api/trades")["trades"]
+    assert (seen["cash_usd"], seen["cash_from_you"]) == (1.5, False)
+
+
+def test_only_cards_that_are_there_can_be_offered(ask, conn):
+    assert "You do not have enough copies of Sol Ring" in offer(
+        ask, give=[copies(RING, 3)], expect=409
+    )
+    assert "You do not have enough" in offer(ask, give=[copies(FLIP)], expect=409)  # Ben's
+    for wrong in ({"finish": "foil"}, {"condition": "LP"}, {"language": "fr"}):
+        offer(ask, give=[copies(RING, **wrong)], expect=409)
+    assert "Ben does not have enough copies of Delver" in offer(
+        ask, get=[copies(FLIP, 4)], expect=409
+    )
+    nothing = {"id": "99999999-9999-4999-8999-999999999999"}
+    assert "that card" in offer(ask, give=[copies(nothing)], expect=409)
+    assert conn.execute("SELECT count(*) FROM trades").fetchone()[0] == 0
+
+
+def test_cards_that_are_gone_stop_an_acceptance(ask):
+    for who, which, wording in (("Ann", RING, "Ann no longer has"), ("Ben", FLIP, "You no longer")):
+        sent = offer(ask, give=[copies(RING)], get=[copies(FLIP)])
+        ask(who, "/api/inventory/delete", {"entries": [
+            {k: v for k, v in copies(which).items() if k != "quantity"}]})  # fmt: skip
+        seen = ask("Ben", "/api/trades")["trades"][0]
+        gone = seen["get"] if who == "Ann" else seen["give"]
+        assert not gone[0]["available"]
+        assert wording in answer(ask, "Ben", sent, "accept", 409)
+        ask(who, "/api/inventory/add", copies(which, 2))
+        assert answer(ask, "Ben", sent, "accept")["status"] == "accepted"
+
+
+def test_nobody_but_its_owner_picks_from_a_private_collection(ask):
+    ask("Ben", "/api/friends/privacy", {"private": True})
+    refused = "Ben keeps their collection private"
+    # The same words whether Ben has the card or not, so asking tells nothing.
+    assert refused in offer(ask, get=[copies(FLIP)], expect=403)
+    assert refused in offer(ask, get=[copies(RING, 9)], expect=403)
+    sent = offer(ask, give=[copies(RING)])  # one's own can still be offered to them
+    assert sent["private"] is True
+    back = answer(ask, "Ben", sent, "change", give=[copies(FLIP, 2)], get=[copies(RING)])
+    assert [i["name"][:6] for i in ask("Ann", "/api/trades")["trades"][0]["get"]] == ["Delver"]
+    for more in ([copies(FLIP, 3)], [copies(FLIP, 2), copies(RARE)], [copies(FLIP, finish="foil")]):
+        assert refused in answer(ask, "Ann", back, "change", 403, give=[copies(RING)], get=more)
+    less = answer(ask, "Ann", back, "change", give=[copies(RING)], get=[copies(FLIP)])
+    assert [i["quantity"] for i in less["get"]] == [1]
+    # What Ann left out is Ben's to add again, not hers.
+    assert refused in answer(ask, "Ann", less, "change", 403, give=[], get=[copies(FLIP, 2)])
+
+
+def test_only_the_two_players_see_an_offer(ask):
+    sent = offer(ask, give=[copies(RING)])
+    befriend(ask, "Cat", "Ann")  # a friend of one of them is still not a party to it
+    assert ask("Cat", "/api/trades")["trades"] == []
+    for what, body in (
+        ("accept", {}),
+        ("end", {}),
+        ("change", {"give": [], "get": [copies(RING)]}),
+    ):
+        assert answer(ask, "Cat", sent, what, 404, **body) == GONE
+    made_up = sent | {"id": "99999999-9999-4999-8999-999999999999"}
+    assert answer(ask, "Ben", made_up, "accept", 404) == GONE
+    assert mine(ask, "Ben") == [("Ann", "open", True)]
+
+
+def test_only_friends_of_this_moment_trade(ask):
+    refused = "You are not friends with this player."
+    for who, whom in (("Ann", "Cat"), ("Ann", "Nobody_Here"), ("Ann", "Ann"), ("Nameless", "Ann")):
+        assert offer(ask, who, whom, give=[copies(RING)], expect=404) == refused
+    ask("Cat", "/api/friends/request", {"username": "Ann"})  # asked, not answered
+    assert offer(ask, "Ann", "Cat", give=[copies(RING)], expect=404) == refused
+
+    for ending in ("remove", "block"):
+        still_open = offer(ask, give=[copies(RING)])
+        accepted = answer(ask, "Ben", offer(ask, give=[copies(RING)]), "accept")
+        ask("Ben", f"/api/friends/{ending}", {"username": "Ann"})
+        for who in ("Ann", "Ben"):
+            assert ask(who, "/api/trades")["trades"] == []
+            assert ask(who, "/api/me")["trade_offers"] == 0
+        assert answer(ask, "Ben", still_open, "accept", 404) == GONE
+        assert answer(ask, "Ann", accepted, "end", 404) == GONE
+        if ending == "block":
+            ask("Ben", "/api/friends/unblock", {"username": "Ann"})
+        befriend(ask, "Ann", "Ben")  # friends again: what was open does not come back to life
+        assert {status for _, status, _ in mine(ask, "Ben")} == {"canceled"}
+
+
+def test_an_offer_expires(ask, conn):
+    sent = offer(ask, give=[copies(RING)])
+    days = "SELECT round(extract(epoch FROM expires_at - now()) / 86400) FROM trades"
+    assert conn.execute(days).fetchone()[0] == 14
+    conn.execute("UPDATE trades SET expires_at = now()")
+    assert mine(ask, "Ben") == [("Ann", "expired", False)]
+    assert ask("Ben", "/api/me")["trade_offers"] == 0
+    for what, body in (
+        ("accept", {}),
+        ("end", {}),
+        ("change", {"give": [], "get": [copies(RING)]}),
+    ):
+        assert "closed" in answer(ask, "Ben", sent, what, 409, **body)
+
+
+def test_changing_an_offer_gives_it_new_time(ask, conn):
+    sent = offer(ask, give=[copies(RING)])
+    conn.execute("UPDATE trades SET expires_at = now() + interval '1 hour'")
+    answer(ask, "Ben", sent, "change", give=[], get=[copies(RING, 2)])
+    left = conn.execute("SELECT expires_at - now() > interval '13 days' FROM trades")
+    assert left.fetchone()[0] is True
+
+
+def test_those_that_wait_for_you_come_first(ask):
+    offer(ask, "Ben", "Ann", give=[copies(FLIP)])
+    closed = offer(ask, give=[copies(RING)])
+    answer(ask, "Ann", closed, "end")
+    offer(ask, give=[copies(RING)])
+    assert mine(ask, "Ann") == [
+        ("Ben", "open", True), ("Ben", "open", False), ("Ben", "canceled", False),
+    ]  # fmt: skip
+
+
+def test_offers_are_limited_and_old_ones_thinned_out(ask, conn, monkeypatch):
+    monkeypatch.setattr(trades, "MAX_OPEN", 2)
+    monkeypatch.setattr(trades, "KEEP_ENDED", 3)
+    first, _ = offer(ask, give=[copies(RING)]), offer(ask, give=[copies(RING)])
+    assert "2 unanswered offers" in offer(ask, give=[copies(RING)], expect=409)
+    offer(ask, "Ben", "Ann", give=[copies(FLIP)])  # his own count, not hers
+    answer(ask, "Ann", first, "end")
+    for _ in range(5):
+        answer(ask, "Ann", offer(ask, give=[copies(RING)]), "end")
+    kept = conn.execute("SELECT status, count(*) FROM trades GROUP BY 1 ORDER BY 1").fetchall()
+    assert kept == [("canceled", 3), ("open", 2)]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"give": [], "get": []},
+        {"give": [copies(RING, 0)], "get": []},
+        {"give": [copies(RING), copies(RING)], "get": []},
+        {"give": [copies(RING) | {"user_id": IDS["Ben"]}], "get": []},
+        {"give": [copies(RING) | {"finish": "shiny"}], "get": []},
+        {"give": [copies(RING)] * 51, "get": []},
+        {"give": [copies(RING)], "get": [], "cash_usd": "-1"},
+        {"give": [copies(RING)], "get": [], "cash_usd": "0.001"},
+        {"give": [copies(RING)], "get": [], "price_usd": "0"},
+        {"give": [copies(RING)]},
+    ],
+)
+def test_offers_that_make_no_sense_are_refused(ask, conn, body):
+    ask("Ann", "/api/trades", {"username": "Ben", **body}, 422)
+    assert conn.execute("SELECT count(*) FROM trades").fetchone()[0] == 0
+
+
+def test_every_route_needs_sign_in(client):  # noqa: F811
+    trade = f"/api/trades/{IDS['Ann']}"
+    assert client.get("/api/trades").status_code == 401
+    for path in ("/api/trades", f"{trade}/change", f"{trade}/accept", f"{trade}/end"):
+        assert client.post(path, json={}).status_code == 401
+
+
+def test_two_answers_at_once_leave_one(ask, conn):
+    """Ben accepts while Ann changes the offer: he never ends up with one he did not see."""
+    with ThreadPoolExecutor(2) as pool:
+        for _ in range(10):
+            sent = offer(ask, give=[copies(RING)], get=[copies(FLIP)])
+            path = f"/api/trades/{sent['id']}"
+            changed = {"revision": 1, "give": [copies(RING)], "get": [copies(FLIP, 3)]}
+
+            def act(who, what, body, path=path):
+                try:
+                    ask(who, f"{path}/{what}", body)
+                    return True
+                except AssertionError:
+                    return False
+
+            accepting = pool.submit(act, "Ben", "accept", {"revision": 1})
+            changing = pool.submit(act, "Ann", "change", changed)
+            assert accepting.result() != changing.result()
+            state = conn.execute(
+                "SELECT status, revision FROM trades WHERE id = %s", (sent["id"],)
+            ).fetchone()
+            assert state in (("accepted", 1), ("open", 2))
+            ask("Ann", f"{path}/end", {})
+
+
+def test_a_deleted_account_takes_its_trades_along(ask, conn):
+    offer(ask, give=[copies(RING)], get=[copies(FLIP)])
+    conn.execute("SELECT app_private.delete_account(%s)", (IDS["Ann"],))
+    assert ask("Ben", "/api/trades")["trades"] == []
+    assert conn.execute("SELECT count(*) FROM trade_items").fetchone()[0] == 0

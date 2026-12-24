@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CardPicture } from "@/components/card_picture";
@@ -9,6 +10,7 @@ import { CollectionTable, CollectionWall, type View } from "@/components/collect
 import { Dialog } from "@/components/dialog";
 import { Notice } from "@/components/notice";
 import { Pager } from "@/components/pager";
+import type { SignedIn } from "@/components/session";
 import { SignedInOnly } from "@/components/signed_in_only";
 import { ApiError, getFriendCollection, type FriendCollection, type SharedEntry } from "@/lib/api";
 import { collectionQuery } from "@/lib/collection_search";
@@ -18,16 +20,22 @@ const PAGE_SIZE = 60;
 
 /** `?player=` names the friend. Whether they are one is the server's to say. */
 export default function FriendCollectionRoute() {
-  return <SignedInOnly>{(session) => <Suspense><Asked me={session.userId} /></Suspense>}</SignedInOnly>;
+  return <SignedInOnly>{(session) => <Suspense><Asked session={session} /></Suspense>}</SignedInOnly>;
 }
 
-function Asked({ me }: { me: string }) {
+function Asked({ session }: { session: SignedIn }) {
   const player = useSearchParams().get("player") ?? "";
   // Keyed by both, so nothing of one collection is ever left on screen for the next.
-  return <Collection key={`${me} ${player}`} player={player} />;
+  return (
+    <Collection
+      key={`${session.userId} ${player}`}
+      player={player}
+      trades={session.tradeOffers !== undefined}
+    />
+  );
 }
 
-function Collection({ player }: { player: string }) {
+function Collection({ player, trades }: { player: string; trades: boolean }) {
   const { search, query, setQuery, type, choose } = useCollectionSearch();
   const [page, setPage] = useState<FriendCollection | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -58,9 +66,13 @@ function Collection({ player }: { player: string }) {
   }, [player, query, version]);
 
   const items = page?.items ?? [];
-  const above = (
-    <p className="text-sm text-muted">Friend&apos;s collection</p>
-  );
+  const above = <p className="text-sm text-muted">Friend&apos;s collection</p>;
+  const offer = (name: string) =>
+    trades && (
+      <Link href={`/trades/offer/?player=${encodeURIComponent(name)}`} className="button button_primary mt-6">
+        Offer a trade
+      </Link>
+    );
   if (error && closed(error))
     return (
       <div className="max-w-md">
@@ -71,6 +83,7 @@ function Collection({ player }: { player: string }) {
             ? `${error.message} You are still friends.`
             : "Only friends can see each other's collections. You are not friends with this player, or no player has this username."}
         </p>
+        {error.status === 403 && offer(player)}
       </div>
     );
   return (
@@ -85,6 +98,7 @@ function Collection({ player }: { player: string }) {
           </button>
         </div>
       )}
+      {page && offer(page.username)}
       {!page && !error && <p className="mt-6 text-muted">Opening the collection...</p>}
       {page?.totals.entries === 0 && (
         <p className="mt-6 text-muted">{page.username} has no cards in their collection yet.</p>

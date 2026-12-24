@@ -139,7 +139,8 @@ export default function SignInPage() {
         {mode === "create" && (
           <p className="text-sm leading-relaxed text-muted">
             We keep your email address, your username, the collection you enter with a daily record of
-            what it is worth, and your list of friends, requests and blocked players. Friends you accept
+            what it is worth, your list of friends, requests and blocked players, and the trades you
+            offer or are offered, which only the two of you can see. Friends you accept
             can see your cards and their prices today, unless you keep your collection private, and never
             what you paid or your email address.
             Supabase runs our sign-in and holds your password, which we never see. Your browser checks it against known data leaks at Have I Been Pwned without sending it.

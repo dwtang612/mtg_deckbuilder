@@ -1,4 +1,4 @@
-import type { Entry, SharedEntry } from "@/lib/api";
+import type { Entry, EntryKey, SharedEntry } from "@/lib/api";
 import { conditionName, count, finishName, gain, gainColor, plural, usd } from "@/lib/format";
 import { COLLECTION_SORTS } from "@/lib/sorting";
 import { CardTile, WALL } from "./card_tile";
@@ -6,7 +6,7 @@ import { SortableHeading } from "./sortable_heading";
 
 export type View = "wall" | "table";
 
-export const entryId = (e: SharedEntry) =>
+export const entryId = (e: EntryKey) =>
   `${e.scryfall_id} ${e.finish} ${e.condition} ${e.language}`;
 
 const isOwn = (e: SharedEntry): e is Entry => "paid_each_usd" in e;

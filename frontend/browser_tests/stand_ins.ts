@@ -21,6 +21,8 @@ import type {
   PrintingRow,
   SharedEntry,
   Totals,
+  Trade,
+  TradeItem,
   Username,
 } from "@/lib/api";
 import { API, AUTH, SITE } from "./addresses";
@@ -213,6 +215,10 @@ export class StandIns {
   friends: FriendLists = { friends: [], received: [], sent: [], blocked: [] };
   /** Whether the player's own is closed to friends. undefined: an API from before that existed. */
   collectionPrivate: boolean | undefined = false;
+  /** As the player sees them. undefined: an API from before trades existed. */
+  trades: Trade[] | undefined = [];
+  /** Every offer sent, and what it was in answer to. */
+  offers: { path: string; body: Record<string, unknown> }[] = [];
   emailCode: string | null = null; // the one unused code in an email link
   linksUsed: string[] = [];
   /** Requests that passed the check, and what else to do with it. */
@@ -327,6 +333,8 @@ export class StandIns {
       const flip = way === "desc" ? -1 : 1; // an unknown price is last either way
       const by = (e: Entry) => (e.paid_each_usd === null ? Infinity : flip * e.paid_each_usd);
       items.sort((a, b) => by(a) - by(b));
+    } else if (column === "value") {
+      items.sort((a, b) => (b.value_usd ?? -1) - (a.value_usd ?? -1));
     } else if (column !== "name") return null;
     const from = Number(query.get("offset"));
     const page = items.slice(from, from + (this.pageSize ?? Number(query.get("limit"))));
@@ -409,6 +417,56 @@ export class StandIns {
       this.friends[key] = this.friends[key].filter((p) => p.username !== username);
     const to = { request: asked ? "friends" : "sent", accept: "friends", block: "blocked" }[what];
     if (to) this.friends[to as "sent"].push({ username, since: "2026-12-23" });
+  }
+
+  /** An offer from Ann or to her, as if made before the test began. */
+  trade(give: Entry[], get: Entry[], change: Partial<Trade> = {}): Trade {
+    const items = (side: Entry[]): TradeItem[] =>
+      side.map(({ scryfall_id, oracle_id, name, code, set_name, finish, condition, language, quantity,
+        price_usd, image, image_normal }) => ({ scryfall_id, oracle_id, name, code, set_name, finish,
+        condition, language, quantity, price_usd, image, image_normal, price_today_usd: price_usd,
+        available: true }));
+    const usd = (side: Entry[]) => side.reduce((n, e) => n + (e.price_usd ?? 0) * e.quantity, 0);
+    const trade: Trade = {
+      id: `30000000-0000-4000-8000-00000000000${this.trades!.length + 1}`,
+      username: "Ann", private: false, status: "open", your_turn: true, revision: 1,
+      updated_on: "2026-12-22", expires_on: "2027-01-05", cash_usd: 0, cash_from_you: true,
+      give: items(give), get: items(get), give_usd: usd(give), get_usd: usd(get),
+      give_today_usd: usd(give), get_today_usd: usd(get), ...change,
+    };
+    this.trades!.push(trade);
+    return trade;
+  }
+
+  private answerTrade(path: string, body: Partial<Trade> & { username: string }, reply: Reply): Promise<void> | null {
+    const [, id, what] = /^\/api\/trades(?:\/([0-9a-f-]{36})\/(change|accept|end))?$/.exec(path) ?? [];
+    if (!what && path !== "/api/trades") return null;
+    this.offers.push({ path: what ?? "new", body });
+    const sides = () =>
+      [this.owned, this.friendCards].map((from, i) =>
+        (body[i ? "get" : "give"] ?? []).map((key) => ({
+          ...from.find((e) => e.scryfall_id === key.scryfall_id && e.finish === key.finish)!,
+          quantity: key.quantity,
+        })),
+      ) as [Entry[], Entry[]];
+    const said = () => ({
+      your_turn: false, updated_on: "2026-12-23", expires_on: "2027-01-06",
+      cash_usd: Number(body.cash_usd), cash_from_you: body.cash_from_you!,
+    });
+    if (!what) return reply(200, this.trade(...sides(), { username: body.username, ...said() }));
+    const trade = this.trades!.find((t) => t.id === id);
+    if (!trade) return reply(404, { detail: "That offer is not there any more." });
+    if (what !== "end" && body.revision !== trade.revision)
+      return reply(409, { detail: "This offer has changed since you opened it. Look at it again." });
+    if (what === "accept") Object.assign(trade, { status: "accepted", your_turn: false });
+    if (what === "end")
+      Object.assign(trade, { status: trade.your_turn ? "declined" : "canceled", your_turn: false });
+    if (what === "change") {
+      const now = this.trade(...sides(), { ...said(), id: trade.id, username: trade.username, revision: trade.revision + 1 });
+      this.trades = this.trades!.filter((t) => t !== trade && t !== now).concat(now);
+      return reply(200, now);
+    }
+    return reply(200, trade);
   }
 
   private ownName(): Username {
@@ -518,7 +576,11 @@ export class StandIns {
       const items = this.owned.filter((e) => e.oracle_id === holdings);
       return reply(200, { copies: items.reduce((n, e) => n + e.quantity, 0), items });
     }
+    if (this.trades && request.method() === "POST" && url.pathname.startsWith("/api/trades"))
+      return this.answerTrade(url.pathname, request.postDataJSON(), reply);
     switch (path) {
+      case "GET /api/trades":
+        return this.trades ? reply(200, { trades: this.trades }) : null;
       case "GET /api/inventory": {
         const page = this.listing(this.owned, query);
         return page && reply(200, page);
@@ -614,7 +676,8 @@ export class StandIns {
       }
       case "GET /api/me":
         return reply(200, { user_id: PLAYER_ID, email: PLAYER.email, ...this.ownName(),
-          friend_requests: this.friends.received.length });
+          friend_requests: this.friends.received.length,
+          trade_offers: this.trades?.filter((t) => t.your_turn).length });
       case "POST /api/me/username": {
         const { username } = request.postDataJSON();
         if (username.toLowerCase() === "taken_name")

@@ -122,7 +122,8 @@ def prune_missing(
     min_ratio: float = 0.9,
     max_removed: int | None = MAX_CARDS_REMOVED_PER_RUN,
 ) -> int:
-    """Delete cards absent from a complete bulk file, except cards someone owns a copy of.
+    """Delete cards absent from a complete bulk file, except cards someone owns a copy of, or that
+    are part of a trade.
 
     Two guards, both raising PruneRefused: the file must hold `min_ratio` of current rows
     (a truncated download), and at most `max_removed` cards may go in one run (a mapping
@@ -155,6 +156,9 @@ def prune_missing(
             DELETE FROM cards c WHERE c.oracle_id <> ALL(%s::uuid[])
               AND NOT EXISTS (
                 SELECT 1 FROM printings p JOIN inventory_items i USING (scryfall_id)
+                WHERE p.oracle_id = c.oracle_id)
+              AND NOT EXISTS (
+                SELECT 1 FROM printings p JOIN trade_items t USING (scryfall_id)
                 WHERE p.oracle_id = c.oracle_id)
             """,
             (list(seen_ids),),
@@ -210,10 +214,10 @@ def sync_printings(
     """Make `printings` match a complete default_cards file, in one transaction.
 
     Upserts, then moves owned copies off printings Scryfall reissued under a new id (same
-    set and number), then deletes printings gone from the file unless someone owns one; the
-    deferred (set_code, collector_number) constraint is checked at commit. Guarded like card
-    pruning. Rows whose card is not in `cards` are counted and skipped. Unchanged rows are
-    never rewritten.
+    set and number), then deletes printings gone from the file unless someone owns one or it is
+    part of a trade; the deferred (set_code, collector_number) constraint is checked at commit.
+    Guarded like card pruning. Rows whose card is not in `cards` are counted and skipped.
+    Unchanged rows are never rewritten.
     """
     stats = PrintingStats(seen=len(rows))
     with conn.cursor() as cur:
@@ -253,18 +257,20 @@ def sync_printings(
                 stats.inserted += 1
             else:
                 stats.changed += 1
-        cur.execute(
-            """
-            UPDATE inventory_items ii SET scryfall_id = new.scryfall_id, updated_at = now()
+        reissued = """
             FROM printings old
             JOIN incoming_printings new
               ON new.set_code = old.set_code AND new.collector_number = old.collector_number
-            WHERE ii.scryfall_id = old.scryfall_id AND old.scryfall_id <> new.scryfall_id
+            WHERE mine.scryfall_id = old.scryfall_id AND old.scryfall_id <> new.scryfall_id
               AND NOT EXISTS (SELECT 1 FROM incoming_printings i
                               WHERE i.scryfall_id = old.scryfall_id)
             """
+        cur.execute(
+            "UPDATE inventory_items mine SET scryfall_id = new.scryfall_id, updated_at = now()"
+            + reissued
         )
         stats.moved = cur.rowcount
+        cur.execute("UPDATE trade_items mine SET scryfall_id = new.scryfall_id" + reissued)
         # Its price history goes along; the old rows go with the old printing below.
         cur.execute(
             """
@@ -287,6 +293,7 @@ def sync_printings(
                               WHERE i.scryfall_id = p.scryfall_id)
               AND NOT EXISTS (SELECT 1 FROM inventory_items ii
                               WHERE ii.scryfall_id = p.scryfall_id)
+              AND NOT EXISTS (SELECT 1 FROM trade_items t WHERE t.scryfall_id = p.scryfall_id)
             """
         )
         stats.removed = cur.rowcount

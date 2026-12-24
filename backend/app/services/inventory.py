@@ -184,8 +184,15 @@ def remove_copies(conn: psycopg.Connection, user_id: UUID, key: CopyKey, quantit
         ).fetchone()["quantity"]
 
 
-# Today's price of an entry `i` of printing `p`, by its finish.
-_PRICE = "CASE i.finish WHEN 'foil' THEN p.usd_foil WHEN 'etched' THEN p.usd_etched ELSE p.usd END"
+def price_of(entry: str, printing: str) -> str:
+    """SQL for today's price of an entry, by its finish. Both are table names of ours."""
+    return (
+        f"CASE {entry}.finish WHEN 'foil' THEN {printing}.usd_foil"
+        f" WHEN 'etched' THEN {printing}.usd_etched ELSE {printing}.usd END"
+    )
+
+
+_PRICE = price_of("i", "p")
 _ITEMS = f"""
     SELECT i.scryfall_id::text, p.oracle_id::text, c.name, p.set_code, p.set_name,
            p.collector_number, p.image_uris, i.finish, i.condition, i.language, i.quantity,
@@ -307,7 +314,7 @@ def list_collection(
 
 def shared_collection(conn: psycopg.Connection, owner_id: UUID, **listing: Any) -> dict[str, Any]:
     """`list_collection` as a friend may see it. The one function here whose user is not the caller:
-    `api/friends.py` calls it only after finding that the two are friends."""
+    `api/friends.py` calls it only after `find_friend`."""
     if listing["sort"] not in SHARED_SORTS:
         raise InventoryError(422, "unknown sort")
     page = list_collection(conn, owner_id, **listing)
@@ -408,6 +415,16 @@ def delete_collection(conn: psycopg.Connection, user_id: UUID) -> int:
         return conn.execute("DELETE FROM inventory_items WHERE user_id = %s", (user_id,)).rowcount
 
 
+def first_images(image_uris: dict[str, Any] | None) -> dict[str, str | None]:
+    """The front of a printing, small and at reading size."""
+    images = image_uris or {}
+    first = ((images.get("faces") or [images])[0] if images else {}) or {}
+    return {
+        "image_normal": first.get("normal") or first.get("small"),
+        "image": first.get("small") or first.get("normal"),
+    }
+
+
 def _money(amount: Decimal | None) -> float | None:
     return float(amount) if amount is not None else None
 
@@ -416,8 +433,6 @@ def _shape(r: dict[str, Any]) -> dict[str, Any]:
     price: Decimal | None = r["price"]
     paid, paid_copies = r["paid_usd"], r["paid_copies"]
     gain = price * paid_copies - paid if paid_copies and price is not None else None
-    images = r["image_uris"] or {}
-    first = (images.get("faces") or [images])[0] if images else {}
     return {
         "scryfall_id": r["scryfall_id"],
         "oracle_id": r["oracle_id"],
@@ -434,6 +449,5 @@ def _shape(r: dict[str, Any]) -> dict[str, Any]:
         "paid_usd": float(paid) if paid_copies else None,
         "paid_each_usd": round(float(paid / paid_copies), 2) if paid_copies else None,
         "gain_usd": _money(gain),
-        "image_normal": (first or {}).get("normal") or (first or {}).get("small"),
-        "image": (first or {}).get("small") or (first or {}).get("normal"),
+        **first_images(r["image_uris"]),
     }

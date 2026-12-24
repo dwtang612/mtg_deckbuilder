@@ -175,12 +175,16 @@ test("a friend's private collection says so, and closes while it is open", async
   await expect(page.getByRole("main")).not.toContainText("Test Ring");
 });
 
-test("no switch is offered until the server has one", async ({ page, site }) => {
+test("no switch and no trades are offered until the server has them", async ({ page, site }) => {
   site.collectionPrivate = undefined;
+  site.trades = undefined;
+  site.friends.friends = [{ username: "Ann", since }];
   await signIn(page);
   await page.goto("/friends/");
-  await expect(page.getByText("Nobody yet.")).toBeVisible();
+  await page.getByRole("button", { name: "More for Ann" }).click();
+  await expect(page.getByRole("button", { name: "Remove Ann" })).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /trade/i })).toHaveCount(0);
 });
 
 test("the window stays open from page to page, and closes when asked", async ({ page, site }) => {

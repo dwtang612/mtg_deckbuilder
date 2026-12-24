@@ -20,6 +20,8 @@ from app.api.inventory import Listing
 from app.api.limits import free_rate_limit, require_https
 from app.db import get_pool
 from app.services import inventory as inv
+from app.services import trades
+from app.services.friendship import find_friend, lock_pair
 
 MAX_WAITING = 50  # unanswered requests of one player, so nobody can write to everybody
 
@@ -80,8 +82,7 @@ def _lists(conn: psycopg.Connection, me: UUID) -> dict[str, Any]:
 
 
 def _find(conn: psycopg.Connection, me: UUID, username: str) -> dict[str, UUID]:
-    """The two players, as query arguments. Holds the pair until the change is saved, so that two
-    clicks at once (a request and a block, say) happen one after the other."""
+    """The two players, as query arguments, held until the change is saved (`lock_pair`)."""
     row = conn.execute(
         "SELECT user_id FROM players WHERE lower(username) = lower(%s)", (username,)
     ).fetchone()
@@ -89,8 +90,7 @@ def _find(conn: psycopg.Connection, me: UUID, username: str) -> dict[str, UUID]:
         raise HTTPException(404, "No player has that username. Check the spelling.")
     if row["user_id"] == me:
         raise HTTPException(409, "That is your own username.")
-    pair = " ".join(sorted((str(me), str(row["user_id"]))))
-    conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (pair,))
+    lock_pair(conn, me, row["user_id"])
     return {"me": me, "them": row["user_id"]}
 
 
@@ -120,23 +120,10 @@ def friend_collection(
     404 for anyone who is not your friend now, in the same words whether they never were, ended it,
     blocked you, or do not exist. 403 for a friend who keeps their collection private."""
     with get_pool().connection() as conn:
-        friend = conn.execute(
-            """
-            SELECT p.user_id, p.username, p.collection_private
-            FROM players p
-            JOIN friendships f ON (f.requester, f.addressee)
-                 IN ((%(me)s, p.user_id), (p.user_id, %(me)s))
-            WHERE lower(p.username) = lower(%(username)s) AND f.accepted_at IS NOT NULL
-              AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker, b.blocked)
-                              IN ((%(me)s, p.user_id), (p.user_id, %(me)s)))
-            """,
-            {"me": user.id, "username": username},
-        ).fetchone()
-        if friend is None:
-            raise HTTPException(404, "You are not friends with this player.")
-        if friend["collection_private"]:
-            raise HTTPException(403, f"{friend['username']} keeps their collection private.")
         try:
+            friend = find_friend(conn, user.id, username)
+            if friend["collection_private"]:
+                raise HTTPException(403, f"{friend['username']} keeps their collection private.")
             shared = inv.shared_collection(conn, friend["user_id"], **listing)
         except inv.InventoryError as exc:
             raise HTTPException(exc.status, exc.message) from None
@@ -208,7 +195,8 @@ def accept(body: PlayerRequest, user: CurrentUser) -> dict[str, Any]:
 
 @router.post("/remove")
 def remove(body: PlayerRequest, user: CurrentUser) -> dict[str, Any]:
-    """Remove a friend, decline a request, or take back your own. They are not told."""
+    """Remove a friend, decline a request, or take back your own. They are not told. Open trades
+    between you are called off."""
     with get_pool().connection() as conn:
         pair = _find(conn, user.id, body.username)
         conn.execute(
@@ -216,6 +204,7 @@ def remove(body: PlayerRequest, user: CurrentUser) -> dict[str, Any]:
             " IN ((%(me)s, %(them)s), (%(them)s, %(me)s))",
             pair,
         )
+        trades.end_all(conn, pair["me"], pair["them"])
         return _lists(conn, user.id)
 
 
@@ -235,6 +224,7 @@ def block(body: PlayerRequest, user: CurrentUser) -> dict[str, Any]:
             " ON CONFLICT DO NOTHING",
             pair,
         )
+        trades.end_all(conn, pair["me"], pair["them"])
         return _lists(conn, user.id)
 
 

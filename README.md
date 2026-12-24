@@ -18,6 +18,8 @@ Free to use. Card search and deck checking need no account.
 - **Friends.** Ask by exact username, and see each other's cards and today's prices,
   unless you keep your collection private. Email addresses and what a player paid are never shown to
   anyone else.
+- **Trades.** Offer a friend cards from both collections and compare the two sides at today's prices;
+  accept, change or decline. Collections are still updated by hand once you have met.
 - **Deck checking.** Paste a decklist to see it checked against its format's rules, priced, and laid
   out by type with its mana curve.
 
@@ -25,8 +27,7 @@ Free to use. Card search and deck checking need no account.
 
 | Version | What it adds |
 |---|---|
-| 1.3 | Trade offers: pick cards from both collections and compare the two sides' prices |
-| 1.4 | Trades: agree, meet, and both collections update |
+| 1.4 | Swapping: meet, confirm the trade, and both collections update |
 | 2.0 | AI deck upgrades that start from the cards you own (the advice itself is built, currently switched off on the site) |
 
 The full plan and its reasoning are in [docs/architecture.md](docs/architecture.md).

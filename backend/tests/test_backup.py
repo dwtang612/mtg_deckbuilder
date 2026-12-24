@@ -68,6 +68,13 @@ def full(auth_users):  # noqa: F811
     conn.execute("INSERT INTO friendships VALUES (%s, %s, '2026-12-23', '2026-12-24')", (YOU, ME))
     conn.execute("INSERT INTO blocks VALUES (%s, %s, '2026-12-24')", (ME, YOU))
     conn.execute(
+        "WITH t AS (INSERT INTO trades (starter, other, status, cash_usd, expires_at)"
+        " VALUES (%s, %s, 'accepted', 2.5, '2027-01-07') RETURNING id)"
+        " INSERT INTO trade_items SELECT t.id, true, p.scryfall_id, 'foil', 'LP', 'fr', 2, 1.25"
+        " FROM t, printings p WHERE set_code = 'c21'",
+        (ME, YOU),
+    )
+    conn.execute(
         "INSERT INTO owned_prices SELECT scryfall_id, '2026-12-21', 1.25, NULL, 0.1"
         " FROM printings WHERE set_code = 'c21'"
     )
@@ -108,7 +115,7 @@ def test_everything_comes_back_exactly(full, tmp_path):
     assert rows == {
         "cards": 1, "printings": 1, "inventory_items": 3, "collection_values": 2,
         "owned_prices": 1, "legality_changes": 1, "players": 2, "friendships": 1,
-        "blocks": 1, "accounts": 2,
+        "blocks": 1, "trades": 1, "trade_items": 1, "accounts": 2,
     }  # fmt: skip
     empty(full)
     assert restore_backup(full, tmp_path / "b.tar.gz") == rows
