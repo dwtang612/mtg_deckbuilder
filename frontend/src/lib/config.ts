@@ -12,8 +12,8 @@ export const TURNSTILE_KEY = (process.env.NEXT_PUBLIC_TURNSTILE_KEY ?? "").trim(
 /** Claude's advice on decks: built, and off until the site takes it up again. */
 export const DECK_ADVICE = process.env.NEXT_PUBLIC_DECK_ADVICE === "on";
 
-/** New accounts are closed until Phase 9: nothing on the site offers one. Signing in to an account
- *  that exists always works. The lock itself is Supabase's "Allow new users to sign up" setting,
+/** New accounts: on for the published site since 2026-12-24. Off, nothing on the site offers one.
+ *  Signing in to an account that exists always works. The lock itself is Supabase's "Allow new users to sign up" setting,
  *  not this. */
 export const ACCOUNTS = process.env.NEXT_PUBLIC_ACCOUNTS === "on";
 

@@ -32,9 +32,9 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_KEY: "stand_in_key",
       NEXT_PUBLIC_TURNSTILE_KEY: "stand_in_site_key",
       NEXT_PUBLIC_ANALYTICS: "on",
-      // Both off on the published site, but kept working.
-      NEXT_PUBLIC_DECK_ADVICE: "on",
       NEXT_PUBLIC_ACCOUNTS: "on",
+      // Off on the published site, but kept working.
+      NEXT_PUBLIC_DECK_ADVICE: "on",
     },
   },
 });
