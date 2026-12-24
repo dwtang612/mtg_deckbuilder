@@ -28,7 +28,7 @@ export function checkMessage(code?: string): string {
     return "Cloudflare could not check that you are a person. Allow challenges.cloudflare.com in your ad blocker if you use one, then try again.";
   // The widget works only at the addresses listed for it: not on Vercel's copies of the site.
   if (code === "110200") return "Signing in works at mtgdeckwright.com, not at this address.";
-  return `Cloudflare could not check that you are a person (code ${code}). Try again, or use another browser.`;
+  return `Cloudflare could not check that you are a person (code ${code}). Try again, or try a private window: a browser extension or a VPN can cause this.`;
 }
 
 export const MIN_PASSWORD = 10;

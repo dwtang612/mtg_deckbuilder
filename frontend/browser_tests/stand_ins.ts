@@ -162,7 +162,7 @@ const CHECK = `
   // An error comes back every so often, as Turnstile keeps trying.
   const give = (id) => setTimeout(() => {
     if (!boxes[id]) return;
-    if (!ERROR) return boxes[id].options.callback("human_" + crypto.randomUUID());
+    if (!ERROR || ERRORS-- <= 0) return boxes[id].options.callback("human_" + crypto.randomUUID());
     boxes[id].options["error-callback"](ERROR);
     give(id);
   }, 50);
@@ -203,6 +203,7 @@ export class StandIns {
   checkIsBlocked = false;
   checkRefuses = false;
   checkError: string | null = null;
+  checkErrors = 1000; // how many times, before it passes
   passwordChanges = 0;
   leakListIsDown = false;
   private tokensUsed = new Set<string>();
@@ -325,7 +326,7 @@ export class StandIns {
       if (this.checkIsBlocked) return route.abort("blockedbyclient");
       return url.pathname === "/frame"
         ? route.fulfill({ contentType: "text/html", body: "" })
-        : route.fulfill({ contentType: "text/javascript", body: `const ERROR = ${JSON.stringify(this.checkError)};${CHECK}` });
+        : route.fulfill({ contentType: "text/javascript", body: `const ERROR = ${JSON.stringify(this.checkError)}; let ERRORS = ${this.checkErrors};${CHECK}` });
     }
     const reply = (status: number, body?: unknown, headers: Record<string, string> = {}) =>
       route.fulfill({

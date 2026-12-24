@@ -76,6 +76,13 @@ for (const [code, words] of [
     expect(site.humans).toEqual([]);
   });
 
+test("a check that stumbles at first is waited for", async ({ page, site }) => {
+  site.checkError = "600010";
+  site.checkErrors = 2;
+  await signIn(page);
+  expect(site.humans).toEqual(["POST /auth/v1/token"]);
+});
+
 test("a leaked password is refused, for a new account and for a new password", async ({ page, site }) => {
   const refusal = page.getByText("That password has appeared in a data leak");
   await page.goto("/sign_in/");

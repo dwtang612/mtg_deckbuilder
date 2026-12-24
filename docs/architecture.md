@@ -1092,7 +1092,8 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
     deletion do not need it. Our API is not involved.
   - A token works once and for five minutes, so every try gets a new one. Nothing shows unless
     Cloudflare wants a click. If the check cannot be made, the form says why,
-    with Cloudflare's code. 110200 is an address missing from the widget's hostnames: signing in
+    with Cloudflare's code. Codes 300 and 600 (it suspects a robot) are given three tries, since its
+    widget retries by itself; extensions, VPNs and unusual browser settings cause them. 110200 is an address missing from the widget's hostnames: signing in
     works at `mtgdeckwright.com` and `localhost`, not at Vercel's own addresses (or 127.0.0.1).
   - Cloudflare's script must come from its own address, so the security policy allows
     `challenges.cloudflare.com` for scripts and frames. It is on every page's policy, since moving

@@ -16,6 +16,9 @@ declare global {
 }
 const SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const PATIENCE = 30_000;
+/** Cloudflare calls these passing trouble, and its widget tries again by itself, every 8 seconds. */
+const PASSING = /^(300|600)/;
+const TRIES = 3;
 
 /** The check could not be made. `code` is Cloudflare's, if its script got far enough to give one. */
 export class CheckFailed extends Error {
@@ -54,6 +57,7 @@ export function useHumanCheck() {
   const token = useRef<string | null>(null);
   const asked = useRef(false); // a click is wanted: take as long as you need
   const waiting = useRef<Waiting | null>(null);
+  const errors = useRef(0); // in a row
 
   const settle = useCallback((result: string | CheckFailed) => {
     const waiter = waiting.current;
@@ -75,12 +79,16 @@ export function useHumanCheck() {
         "response-field": false,
         callback: (passed: string) => {
           asked.current = false;
+          errors.current = 0;
           settle(passed);
         },
         "before-interactive-callback": () => (asked.current = true),
         "expired-callback": () => (token.current = null), // Turnstile gets another by itself
         "error-callback": (code: unknown) => {
-          settle(new CheckFailed(String(code)));
+          asked.current = false;
+          errors.current += 1;
+          if (!PASSING.test(String(code)) || errors.current >= TRIES)
+            settle(new CheckFailed(String(code)));
           return true; // dealt with: nothing for the browser's log
         },
       });
