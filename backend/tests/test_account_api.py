@@ -228,8 +228,13 @@ def test_no_route_sends_one_player_anothers_email_address(client, supa, conn):
     for path, methods in client.get("/openapi.json").json()["paths"].items():
         if "security" not in methods.get("get", {}):
             continue
-        resp = client.get(path.replace("{oracle_id}", OTHER_ID), headers=headers)
-        assert resp.status_code == 200, path
+        resp = client.get(
+            path.replace("{oracle_id}", OTHER_ID),
+            params={"username": "Card_Shark7"} if path == "/api/friends/collection" else {},
+            headers=headers,
+        )
+        # The two are not friends, so the one route about somebody else refuses.
+        assert resp.status_code == (404 if path == "/api/friends/collection" else 200), path
         assert "player@example.com" not in resp.text and USER_ID not in resp.text, path
         asked += 1
     assert asked >= 5

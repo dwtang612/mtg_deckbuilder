@@ -25,8 +25,8 @@ at a time, each on its own branch (`version_1.2`), reviewed and live before the 
 says what each one holds. Before that it was planned in phases; their numbers stay on finished work
 below and in code comments, as history only.
 
-- [ ] **Next: version 1.2**, a friend's collection
-- [ ] Version 1.3, trade offers
+- [x] Version 1.2, a friend's collection, 2026-12-24 (see "Friends"). Awaiting review
+- [ ] **Next: version 1.3**, trade offers
 - [ ] Version 1.4, agreeing on a trade and swapping the cards
 - [ ] Version 2.0, paid AI deck upgrades
 - [ ] No version yet: a more flavorful home page, the phone layout in detail, the hosted MCP server
@@ -396,7 +396,7 @@ like passwords.
 - [x] **Backups** enabled on the hosted DB. *Daily (see "Backups"); a stored one was downloaded and
   restored in a practice run, 2026-12-23.*
 - [x] **Privacy note**: the create-account form says what is kept: email, username, friends and collection with
-  its daily value, the password with Supabase, Resend's delivery logs, backups kept 30 days, and the hosts' request logs, which include IP addresses.
+  its daily value (and that friends see its cards and prices), the password with Supabase, Resend's delivery logs, backups kept 30 days, and the hosts' request logs, which include IP addresses.
 
 ## AI architecture
 
@@ -452,6 +452,7 @@ Request flow for `/deck/suggest`:
 | `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID, own email, username (null until chosen), the day it may next be changed (null: now) and how many friend requests await an answer; 401 without a valid token, 503 if sign-in is not configured |
 | `POST /api/me/username` | sign-in | free | choose your username, or change it, once a year: `{"username": "..."}`, 3 to 20 letters, digits or underscores; 409 if it is not available or too soon |
 | `GET /api/friends` | sign-in | free | your friends, requests received and sent, and players you blocked: usernames and dates only |
+| `GET /api/friends/collection?username=` | sign-in | free | a friend's cards, copies and today's prices, searched, filtered and paged like your own collection; no order by paid or gain (422); one same 404 for anyone who is not your friend |
 | `POST /api/friends/request`, `/accept`, `/remove`, `/block`, `/unblock` | sign-in | free | `{"username": "..."}`; each answers with your new lists. `request` accepts if they asked first; `remove` also declines, and takes back your own; 404 for a name nobody has |
 | `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `max_cmc`, and the copy's own `rarity` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
@@ -719,8 +720,18 @@ Data quirks seen in the live file (relevant to Phase 2):
   or a request that is declined simply disappears from the other's list.
 - Changes to one pair happen one at a time, under a lock, so asking, accepting and blocking at the
   same moment always leave one clear state.
-- Anything shown to a friend (version 1.2) must check for an accepted friendship and no block, in either
-  direction, in the same query.
+- **A friend's collection** (version 1.2, `app/friends/collection/`). Read only. One query looks for an
+  accepted friendship and no block in either direction, on every request, and only then is anything of
+  theirs read. Anyone else gets one same 404, whoever they are.
+- What is sent is a list of named fields (`SHARED_FIELDS` and `SHARED_TOTALS` in `services/inventory.py`),
+  so a field added to collections later stays private until it is named there. Never what was paid,
+  the gain or the history (Dennis, 2026-12-24), nor an order by them, which would tell. A test holds
+  the list written out.
+- `shared_collection` is the one function there whose user is not the caller. Anything else shown to
+  friends must go through the same check.
+- The page uses the wall, table and filters of the player's own collection
+  (`collection_lists.tsx`, `collection_filters.tsx`); the columns for paid and gain exist only for
+  entries that hold them.
 - `GET /api/me` counts waiting requests, for the mark beside Friends in the header. Nothing is emailed.
 - In every backup. After a move to a new Supabase project, friendships follow each returning player.
 
@@ -1433,7 +1444,7 @@ Test suites (`backend/tests/`):
 | `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price, rarity and filters, every column's sort both ways, paging, totals), 404s, 422s, rate limit | test DB |
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, usernames (changed once a year, old ones held, unique even when asked at once, refused without echo), no route sends another player's email, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
-| `test_friends_api.py` | asking, accepting, declining, cancelling, removing; a blocked player cannot tell; third players change nothing; the limit on requests; both asking at once; no IDs or addresses in any answer; deleted accounts | test DB |
+| `test_friends_api.py` | asking, accepting, declining, cancelling, removing; a blocked player cannot tell; third players change nothing; the limit on requests; both asking at once; a friend's collection open to friends of that moment only, and without what was paid; no IDs or addresses in any answer; deleted accounts | test DB |
 | `test_backup.py` | a backup comes back exactly and holds no passwords; a restore refuses a database with data and damaged files; what `mtg_backup` may do; accounts matched by confirmed email only; both scripts | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
 | `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, every filter, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |

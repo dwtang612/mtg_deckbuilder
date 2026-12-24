@@ -7,7 +7,11 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from app.api import friends
+from app.ingest.repository import refresh_browse, sync_printings, upsert_cards
+from app.ingest.scryfall_mapping import map_card, map_printing
+from app.services import inventory as inv
 from tests.fake_supabase import USER_ID
+from tests.scryfall_samples import DELVER, SOL_RING, printing
 from tests.test_account_api import client, supa  # noqa: F401
 
 NAMES = ("Ann", "Ben", "Cat")
@@ -156,3 +160,112 @@ def test_a_deleted_account_leaves_everyones_lists(act, conn):
     act("Cat", "block", "Ann")
     conn.execute("SELECT app_private.delete_account(%s)", (IDS["Ann"],))
     assert act("Ben") == act("Cat") == NOBODY
+
+
+# --- a friend's collection -----------------------------------------------------------------
+
+RING = printing(SOL_RING, "c21", "263", prices={"usd": "1.50", "usd_foil": "4.00"})
+FLIP = printing(DELVER, "isd", "51", finishes=["nonfoil", "foil"], prices={"usd": "0.25"})
+
+
+@pytest.fixture
+def see(act, client, supa, conn):  # noqa: F811
+    """see("Ben", "Ann") is Ann's collection as Ben. Ann and Ben are friends; Ann owns two cards."""
+    upsert_cards(conn, [map_card(c) for c in (SOL_RING, DELVER)], {})
+    sync_printings(conn, [map_printing(p) for p in (RING, FLIP)])
+    refresh_browse(conn)
+    headers = {
+        name: {"Authorization": f"Bearer {supa.token(sub=uid, email=f'{name}@example.com')}"}
+        for name, uid in IDS.items()
+    }
+    for body in (
+        {"scryfall_id": RING["id"], "quantity": 2, "paid_each": "77.31"},
+        {"scryfall_id": FLIP["id"], "condition": "LP"},
+    ):
+        added = client.post("/api/inventory/add", json=body, headers=headers["Ann"])
+        assert added.status_code == 200
+    act("Ann", "request", "Ben")
+    act("Ben", "accept", "Ann")
+
+    def run(who: str, whom: str, **params):
+        return client.get(
+            "/api/friends/collection", params={"username": whom, **params}, headers=headers[who]
+        )
+
+    return run
+
+
+def test_a_friend_sees_cards_and_prices_and_nothing_else(see):
+    resp = see("Ben", "aNN")
+    body = resp.json()
+    assert (resp.status_code, body["username"]) == (200, "Ann")
+    assert [(i["name"], i["quantity"], i["price_usd"], i["value_usd"]) for i in body["items"]] == [
+        ("Delver of Secrets // Insectile Aberration", 1, 0.25, 0.25),
+        ("Sol Ring", 2, 1.5, 3.0),
+    ]
+    assert body["found"] == {"entries": 2, "copies": 3, "value_usd": 3.25}
+    assert body["totals"] == {
+        "entries": 2, "copies": 3, "cards": 2, "value_usd": 3.25, "unpriced_entries": 0,
+    }  # fmt: skip
+    # Written out rather than taken from the code: a new field must be shared on purpose.
+    assert set(body["items"][0]) == {
+        "scryfall_id", "oracle_id", "name", "code", "set_name", "finish", "condition", "language",
+        "quantity", "price_usd", "value_usd", "image", "image_normal",
+    }  # fmt: skip
+    for private in ("paid", "gain", "77.31", "154.62", "@example.com", *IDS.values()):
+        assert private not in resp.text
+
+
+def test_a_friends_collection_is_searched_filtered_and_sorted(see):
+    def names(**params):
+        return [i["name"][:6] for i in see("Ben", "Ann", **params).json()["items"]]
+
+    assert names(q="sol") == names(q="C21") == names(max_cmc=1, type="artifact") == ["Sol Ri"]
+    assert names(condition="LP") == names(sort="price_asc", limit=1) == ["Delver"]
+    assert names(sort="value_desc") == ["Sol Ri", "Delver"]
+    assert names(limit=1, offset=1) == ["Sol Ri"]
+    found = see("Ben", "Ann", q="sol").json()
+    assert (found["found"]["copies"], found["totals"]["copies"]) == (2, 3)
+
+
+def test_what_a_friend_paid_cannot_be_sorted_out(see):
+    """The order would tell who paid more for what."""
+    assert len(inv.SHARED_SORTS) == 14
+    for sort in ("paid_asc", "paid_desc", "gain_asc", "gain_desc"):
+        assert see("Ben", "Ann", sort=sort).status_code == 422
+
+
+def test_only_friends_of_this_moment_see_a_collection(see, act):
+    refused = "You are not friends with this player."
+
+    def closed(who, whom):
+        resp = see(who, whom)
+        return (resp.status_code, resp.json()) == (404, {"detail": refused})
+
+    assert see("Ben", "Ann").status_code == see("Ann", "Ben").status_code == 200
+    assert closed("Cat", "Ann") and closed("Ben", "Cat")  # strangers
+    assert closed("Ben", "Nobody_Here") and closed("Ann", "Ann")
+    act("Cat", "request", "Ann")
+    assert closed("Cat", "Ann") and closed("Ann", "Cat")  # asked, not answered
+    act("Ann", "remove", "Ben")
+    assert closed("Ben", "Ann") and closed("Ann", "Ben")  # no longer friends
+    act("Ben", "request", "Ann")
+    act("Ann", "accept", "Ben")
+    act("Ann", "block", "Ben")
+    assert closed("Ben", "Ann") and closed("Ann", "Ben")
+    act("Ann", "unblock", "Ben")
+    assert closed("Ben", "Ann")  # unblocked is not friends again
+
+
+def test_a_block_closes_a_collection_even_beside_a_friendship(see, conn):
+    """Blocking ends the friendship, so this state should not exist. If it does, closed."""
+    for pair in (("Ann", "Ben"), ("Ben", "Ann")):
+        conn.execute("DELETE FROM blocks")
+        conn.execute("INSERT INTO blocks VALUES (%s, %s)", [IDS[name] for name in pair])
+        assert see("Ben", "Ann").status_code == see("Ann", "Ben").status_code == 404
+
+
+def test_a_friends_collection_needs_sign_in_and_a_username(see, client):  # noqa: F811
+    assert client.get("/api/friends/collection?username=Ann").status_code == 401
+    bad = see("Ben", "a@b.example")
+    assert bad.status_code == 422 and "a@b.example" not in bad.text

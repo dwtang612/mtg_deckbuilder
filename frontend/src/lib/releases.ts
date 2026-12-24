@@ -24,6 +24,20 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.2.0",
+    day: "2026-12-24",
+    title: "Your friends' collections",
+    added: [
+      "See a friend's cards: open them from the Friends page, as a wall of cards or as a table.",
+      "Search and filter a friend's collection as you do your own, by name, set code, color, format, price and more.",
+      "Friends see your cards and what they are worth today, and you see theirs. What you paid, your gains and your value history stay private.",
+      "A collection closes at once when you remove or block a friend.",
+    ],
+    improved: [
+      "These update notes say what is new, what works better and what was fixed in each version.",
+    ],
+  },
+  {
     version: "1.1.0",
     day: "2026-12-24",
     title: "Friends",

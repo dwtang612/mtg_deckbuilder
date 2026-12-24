@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { returnPath, signInPath } from "../src/lib/return_path";
 
 test("signing in returns to a page of this site, search included", () => {
-  for (const page of ["/cards/", "/cards/?q=sol%20ring&page=2", "/decks/?deck=new", "/collection/", "/account/"]) {
+  for (const page of ["/cards/", "/cards/?q=sol%20ring&page=2", "/decks/?deck=new", "/collection/", "/friends/", "/friends/collection/?player=Ann", "/account/"]) {
     expect(returnPath(signInPath(page).slice("/sign_in/".length))).toBe(page);
   }
 });

@@ -99,9 +99,7 @@ def _key(conn, body: EntryRequest) -> inv.CopyKey:
     return inv.CopyKey(printing["scryfall_id"], body.finish, body.condition, body.language)
 
 
-@router.get("")
-def list_collection(
-    user: CurrentUser,
+def _listing(
     q: Annotated[str | None, Query(max_length=100)] = None,
     text: cards.TEXT = None,
     fmt: cards.FMT = None,
@@ -116,8 +114,7 @@ def list_collection(
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
     sort: Annotated[str, Query(description=", ".join(inv.SORTS))] = "name_asc",
 ) -> dict[str, Any]:
-    """Your collection, one page at a time in the order you choose, with totals over all of it.
-    The filters are the card listing's, except that rarity and price are those of your copy."""
+    """Which part of a collection is asked for, and in which order."""
     if sort not in inv.SORTS:
         raise HTTPException(422, "unknown sort")
     if rarity and rarity not in cards.RARITIES:
@@ -126,11 +123,17 @@ def list_collection(
         None, text, fmt, identity, type_line, max_cmc, None, None, printings=False
     )
     filters = inv.Filters(where, values, rarity, finish, condition, max_price)
-    return _run(
-        lambda c: inv.list_collection(
-            c, user.id, q=q, filters=filters, limit=limit, offset=offset, sort=sort
-        )
-    )
+    return {"q": q, "filters": filters, "limit": limit, "offset": offset, "sort": sort}
+
+
+Listing = Annotated[dict[str, Any], Depends(_listing)]
+
+
+@router.get("")
+def list_collection(user: CurrentUser, listing: Listing) -> dict[str, Any]:
+    """Your collection, one page at a time in the order you choose, with totals over all of it.
+    The filters are the card listing's, except that rarity and price are those of your copy."""
+    return _run(lambda c: inv.list_collection(c, user.id, **listing))
 
 
 @router.post("/add")

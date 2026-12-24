@@ -34,12 +34,13 @@ test.describe("on a phone", () => {
     }
     site.username = "W".repeat(20);
     const long = { username: "M".repeat(20), since: "2026-12-23" };
+    site.friendCards = site.owned;
     site.friends = { friends: [long], received: [long], sent: [long], blocked: [long] };
     await signIn(page);
     for (const [path, last] of [
       ["/", "Release years"], ["/cards/", "Test Ring"], ["/decks/", "Test Ring"],
       ["/collection/", "Test Ring"], ["/account/", "Set a new password"],
-      ["/friends/", "Blocked"],
+      ["/friends/", "Blocked"], [`/friends/collection/?player=${long.username}`, "Test Ring"],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("link", { name: "Account" })).toBeVisible();

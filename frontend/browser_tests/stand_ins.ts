@@ -5,18 +5,21 @@ import { createHash } from "node:crypto";
 import { test as base, expect, type Page, type Request, type Route } from "@playwright/test";
 import type {
   Card,
+  CollectionPage,
   DashboardData,
   DayValue,
   DeckCard,
   DeckReport,
   Entry,
-  FriendLists,
   Finish,
-  Movers,
+  FriendCollection,
+  FriendLists,
   ImportReport,
+  Movers,
   NewCopies,
   Printing,
   PrintingRow,
+  SharedEntry,
   Totals,
   Username,
 } from "@/lib/api";
@@ -191,6 +194,8 @@ const ofColors = (card: { mana_cost: string | null }, identity: string | null) =
 
 export class StandIns {
   owned: Entry[] = [];
+  /** What every friend owns. */
+  friendCards: Entry[] = [];
   /** Every search the API was asked for. */
   searches: URLSearchParams[] = [];
   /** Requests a test did not plan for. Any entry fails the test. */
@@ -293,15 +298,48 @@ export class StandIns {
         e.language === key.language,
     );
 
-  private totals(): Totals {
-    const sum = (of: (e: Entry) => number) => this.owned.reduce((n, e) => n + of(e), 0);
-    const gains = this.owned.filter((e) => e.gain_usd !== null);
-    return {
-      entries: this.owned.length,
+  /** One page of a collection, or null for an order these stand-ins do not know. */
+  private listing(owned: Entry[], query: URLSearchParams): CollectionPage | null {
+    const identity = query.get("identity");
+    const items = owned.filter((e) => {
+      const card = CARDS.find((c) => c.oracle_id === e.oracle_id)!;
+      const holds = (key: string, value: string) =>
+        value.toLowerCase().includes((query.get(key) ?? "").toLowerCase());
+      return (
+        matches(e.name, e.code, query.get("q")) &&
+        holds("text", card.oracle_text ?? "") &&
+        holds("type", card.type_line) &&
+        ofColors(card, identity) &&
+        (query.get("finish") ?? e.finish) === e.finish &&
+        (query.get("condition") ?? e.condition) === e.condition
+      );
+    });
+    const sum = (of: (e: Entry) => number) => items.reduce((n, e) => n + of(e), 0);
+    const found = {
+      entries: items.length,
       copies: sum((e) => e.quantity),
-      cards: new Set(this.owned.map((e) => e.oracle_id)).size,
       value_usd: sum((e) => e.value_usd ?? 0),
-      unpriced_entries: this.owned.filter((e) => e.price_usd === null).length,
+    };
+    const [, column, way] = /^(\w+)_(asc|desc)$/.exec(query.get("sort") ?? "") ?? [];
+    if (column === "paid") {
+      const flip = way === "desc" ? -1 : 1; // an unknown price is last either way
+      const by = (e: Entry) => (e.paid_each_usd === null ? Infinity : flip * e.paid_each_usd);
+      items.sort((a, b) => by(a) - by(b));
+    } else if (column !== "name") return null;
+    const from = Number(query.get("offset"));
+    const page = items.slice(from, from + (this.pageSize ?? Number(query.get("limit"))));
+    return { items: page, found, totals: this.totals(owned) };
+  }
+
+  private totals(owned = this.owned): Totals {
+    const sum = (of: (e: Entry) => number) => owned.reduce((n, e) => n + of(e), 0);
+    const gains = owned.filter((e) => e.gain_usd !== null);
+    return {
+      entries: owned.length,
+      copies: sum((e) => e.quantity),
+      cards: new Set(owned.map((e) => e.oracle_id)).size,
+      value_usd: sum((e) => e.value_usd ?? 0),
+      unpriced_entries: owned.filter((e) => e.price_usd === null).length,
       paid_usd: sum((e) => e.paid_usd ?? 0),
       paid_copies: sum((e) => e.paid_copies),
       gain_usd: gains.length ? sum((e) => e.gain_usd ?? 0) : null,
@@ -476,35 +514,28 @@ export class StandIns {
     }
     switch (path) {
       case "GET /api/inventory": {
-        const identity = query.get("identity");
-        const items = this.owned.filter((e) => {
-          const card = CARDS.find((c) => c.oracle_id === e.oracle_id)!;
-          const holds = (key: string, value: string) =>
-            value.toLowerCase().includes((query.get(key) ?? "").toLowerCase());
-          return (
-            matches(e.name, e.code, query.get("q")) &&
-            holds("text", card.oracle_text ?? "") &&
-            holds("type", card.type_line) &&
-            ofColors(card, identity) &&
-            (query.get("finish") ?? e.finish) === e.finish &&
-            (query.get("condition") ?? e.condition) === e.condition
-          );
-        });
-        const sum = (of: (e: Entry) => number) => items.reduce((n, e) => n + of(e), 0);
-        const found = {
-          entries: items.length,
-          copies: sum((e) => e.quantity),
-          value_usd: sum((e) => e.value_usd ?? 0),
+        const page = this.listing(this.owned, query);
+        return page && reply(200, page);
+      }
+      case "GET /api/friends/collection": {
+        const name = query.get("username")!.toLowerCase();
+        const friend = this.friends.friends.find((p) => p.username.toLowerCase() === name);
+        if (!friend) return reply(404, { detail: "You are not friends with this player." });
+        const page = this.listing(this.friendCards, query);
+        if (!page || /^(paid|gain)/.test(query.get("sort")!)) return null;
+        const { entries, copies, cards, value_usd, unpriced_entries } = page.totals;
+        const shared: FriendCollection = {
+          username: friend.username,
+          items: page.items.map((e) => {
+            const seen: Partial<Entry> = { ...e };
+            for (const key of ["paid_copies", "paid_usd", "paid_each_usd", "gain_usd"] as const)
+              delete seen[key];
+            return seen as SharedEntry;
+          }),
+          found: page.found,
+          totals: { entries, copies, cards, value_usd, unpriced_entries },
         };
-        const [, column, way] = /^(\w+)_(asc|desc)$/.exec(query.get("sort") ?? "") ?? [];
-        if (column === "paid") {
-          const flip = way === "desc" ? -1 : 1; // an unknown price is last either way
-          const by = (e: Entry) => (e.paid_each_usd === null ? Infinity : flip * e.paid_each_usd);
-          items.sort((a, b) => by(a) - by(b));
-        } else if (column !== "name") return null;
-        const from = Number(query.get("offset"));
-        const page = items.slice(from, from + (this.pageSize ?? Number(query.get("limit"))));
-        return reply(200, { items: page, found, totals: this.totals() });
+        return reply(200, shared);
       }
       case "GET /api/inventory/dashboard": {
         const totals = this.totals();

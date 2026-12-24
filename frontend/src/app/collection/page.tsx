@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CardFilters, Field, options } from "@/components/card_filters";
-import { CardTile, WALL } from "@/components/card_tile";
 import { Choice } from "@/components/choice";
+import { CollectionFilters, Found, useCollectionSearch } from "@/components/collection_filters";
+import { CollectionTable, CollectionWall, entryId, type View } from "@/components/collection_lists";
 import { DeleteCollectionDialog } from "@/components/delete_collection_dialog";
 import { DeleteSelectedDialog } from "@/components/delete_selected_dialog";
 import { EntryDialog } from "@/components/entry_dialog";
@@ -12,7 +12,6 @@ import { ImportDialog } from "@/components/import_dialog";
 import { Notice } from "@/components/notice";
 import { Pager } from "@/components/pager";
 import { SignedInOnly } from "@/components/signed_in_only";
-import { SortableHeading } from "@/components/sortable_heading";
 import {
   ApiError,
   exportCollection,
@@ -22,42 +21,17 @@ import {
   type Entry,
   type Totals,
 } from "@/lib/api";
-import {
-  collectionQuery,
-  EVERYTHING,
-  isFiltered,
-  type CollectionSearch,
-} from "@/lib/collection_search";
-import {
-  conditionName,
-  CONDITIONS,
-  count,
-  finishName,
-  FINISHES,
-  gain,
-  gainColor,
-  plural,
-  usd,
-} from "@/lib/format";
-import { COLLECTION_SORTS, type CollectionSort } from "@/lib/sorting";
+import { collectionQuery, EVERYTHING } from "@/lib/collection_search";
+import { count, gain, gainColor, plural, usd } from "@/lib/format";
 
 const PAGE_SIZE = 60;
-type View = "wall" | "table";
-
-const entryId = (e: Entry) => `${e.scryfall_id} ${e.finish} ${e.condition} ${e.language}`;
-
 export default function CollectionRoute() {
   // Keyed by player, so nothing of one account is ever left on screen for the next.
   return <SignedInOnly>{(session) => <Collection key={session.userId} />}</SignedInOnly>;
 }
 
 function Collection() {
-  const [search, setSearch] = useState(EVERYTHING); // as typed
-  const [query, setQuery] = useState<{ search: CollectionSearch; sort: string; offset: number }>({
-    search: EVERYTHING, // as searched for
-    sort: "name_asc" satisfies CollectionSort,
-    offset: 0,
-  });
+  const { search, query, setQuery, type, choose } = useCollectionSearch();
   const [version, setVersion] = useState(0);
   const [page, setPage] = useState<CollectionPage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -69,14 +43,6 @@ function Collection() {
   const [deleting, setDeleting] = useState<"all" | "selected" | null>(null);
   // Cards being chosen, kept across pages and searches; null when nothing is being chosen.
   const [selected, setSelected] = useState<ReadonlyMap<string, Entry> | null>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(
-      () => setQuery((old) => (old.search === search ? old : { ...old, search, offset: 0 })),
-      300,
-    );
-    return () => clearTimeout(timer);
-  }, [search]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,13 +61,6 @@ function Collection() {
   }, [query, version]);
 
   const refresh = () => setVersion((v) => v + 1);
-  /** Typing waits for a pause; a choice applies at once. Either goes back to the first page. */
-  const type = (change: Partial<CollectionSearch>) => setSearch({ ...search, ...change });
-  const choose = (change: Partial<CollectionSearch>) => {
-    const next = { ...search, ...change };
-    setSearch(next);
-    setQuery((old) => ({ ...old, search: next, offset: 0 }));
-  };
   /** After the whole collection changed: back to the first page of all of it. */
   const startOver = () => {
     choose(EVERYTHING);
@@ -211,54 +170,10 @@ function Collection() {
         <>
           {/* As on the Cards page: filters beside the results where there is room, else above. */}
           <div className="mt-10 grid gap-x-10 border-t border-line pt-8 lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-            <label className="block text-sm lg:col-start-2">
-              Search your collection by card name or set code
-              <input
-                type="search"
-                className="field mt-1.5"
-                placeholder="Sol Ring, MUL or MUL 33"
-                maxLength={100}
-                value={search.q}
-                onChange={(e) => type({ q: e.target.value })}
-              />
-            </label>
-            <CardFilters filters={search} type={type} choose={choose}>
-              <Field label="Finish">
-                <select
-                  className="field"
-                  value={search.finish}
-                  onChange={(e) => choose({ finish: e.target.value })}
-                >
-                  <option value="">Any</option>
-                  {options(FINISHES)}
-                </select>
-              </Field>
-              <Field label="Condition">
-                <select
-                  className="field"
-                  value={search.condition}
-                  onChange={(e) => choose({ condition: e.target.value })}
-                >
-                  <option value="">Any</option>
-                  {options(CONDITIONS)}
-                </select>
-              </Field>
-            </CardFilters>
+            <CollectionFilters whose="your" search={search} type={type} choose={choose} />
             <div className="min-w-0 lg:col-start-2">
               <div className="mt-6 flex flex-wrap items-center gap-3">
-                <p className="mr-auto text-sm text-muted tabular-nums" aria-live="polite">
-                  {isFiltered(query.search) && page.found && (
-                    <>
-                      {plural(page.found.copies, "copy", "copies")} found, worth{" "}
-                      {usd(page.found.value_usd)}
-                    </>
-                  )}
-                  {isFiltered(search) && (
-                    <button className="link ml-4 min-h-10" onClick={() => choose(EVERYTHING)}>
-                      Clear all
-                    </button>
-                  )}
-                </p>
+                <Found search={search} searched={query.search} found={page.found} choose={choose} />
                 <Choice
                   label="View"
                   options={{ wall: "Wall", table: "Table" }}
@@ -300,9 +215,9 @@ function Collection() {
               {items.length === 0 ? (
                 <p className="mt-8 text-muted">You own no card that matches all of that.</p>
               ) : view === "wall" ? (
-                <Wall items={items} selected={selected} onOpen={pick} />
+                <CollectionWall items={items} selected={selected} onOpen={pick} />
               ) : (
-                <Table
+                <CollectionTable
                   items={items}
                   selected={selected}
                   sort={query.sort}
@@ -388,121 +303,6 @@ function Summary({ totals }: { totals: Totals }) {
         {totals.unpriced_entries > 0 &&
           `; ${plural(totals.unpriced_entries, "entry has", "entries have")} no price today`}
       </p>
-    </div>
-  );
-}
-
-const describe = (e: Entry) =>
-  `${e.name}, ${e.code}, ${finishName(e.finish)}, ${plural(e.quantity, "copy", "copies")}`;
-
-type Selected = ReadonlyMap<string, Entry> | null;
-
-function Wall({
-  items,
-  selected,
-  onOpen,
-}: {
-  items: Entry[];
-  selected: Selected;
-  onOpen: (entry: Entry) => void;
-}) {
-  return (
-    <ul className={WALL}>
-      {items.map((e) => (
-        <li key={entryId(e)}>
-          <CardTile
-            name={e.name}
-            image={e.image_normal}
-            label={describe(e)}
-            badge={e.quantity > 1 ? `×${count(e.quantity)}` : undefined}
-            detail={e.finish === "nonfoil" ? e.code : `${e.code}, ${finishName(e.finish).toLowerCase()}`}
-            price={usd(e.price_usd)}
-            selected={selected?.has(entryId(e))}
-            onOpen={() => onOpen(e)}
-          />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Table({
-  items,
-  selected,
-  sort,
-  onSort,
-  onOpen,
-}: {
-  items: Entry[];
-  selected: Selected;
-  sort: string;
-  onSort: (sort: string) => void;
-  onOpen: (entry: Entry) => void;
-}) {
-  const heading = (column: keyof typeof COLLECTION_SORTS, label: string, className?: string) => (
-    <SortableHeading
-      label={label}
-      orders={COLLECTION_SORTS[column]}
-      sort={sort}
-      onSort={onSort}
-      className={className}
-    />
-  );
-  const cell = "px-3 py-1.5 whitespace-nowrap tabular-nums";
-  return (
-    <div className="mt-6 overflow-x-auto border-y border-line">
-      <table className="w-full text-sm [&_td]:px-2 [&_th]:px-2">
-        <thead className="border-b border-line text-left text-muted">
-          <tr>
-            {heading("name", "Card")}
-            {heading("code", "Printing")}
-            {heading("finish", "Finish")}
-            {heading("condition", "Condition")}
-            {heading("copies", "Copies", "text-right")}
-            {heading("price", "Price", "text-right")}
-            {heading("value", "Value", "text-right")}
-            {heading("paid", "Paid each", "text-right")}
-            {heading("gain", "Gain", "text-right")}
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((e) => (
-            <tr
-              key={entryId(e)}
-              // While choosing, anywhere on the row counts; a click on the name arrives here too.
-              onClick={selected ? () => onOpen(e) : undefined}
-              className={`border-b border-line last:border-0 ${selected?.has(entryId(e)) ? "bg-raised" : "hover:bg-panel"} ${selected ? "cursor-pointer select-none" : ""}`}
-            >
-              <td className="min-w-36 px-3 py-1.5">
-                <button
-                  className="min-h-8 text-left hover:text-brass"
-                  aria-pressed={selected?.has(entryId(e))}
-                  onClick={selected ? undefined : () => onOpen(e)}
-                >
-                  {selected && (
-                    <span aria-hidden className="mr-2.5 inline-block w-3 text-brass">
-                      {selected.has(entryId(e)) ? "✓" : "○"}
-                    </span>
-                  )}
-                  {e.name}
-                </button>
-              </td>
-              <td className={`${cell} text-muted`}>{e.code}</td>
-              <td className={`${cell} text-muted`}>{finishName(e.finish)}</td>
-              <td className={`${cell} text-muted`}>{conditionName(e.condition)}</td>
-              <td className={`${cell} text-right`}>{count(e.quantity)}</td>
-              <td className={`${cell} text-right`}>{usd(e.price_usd)}</td>
-              <td className={`${cell} text-right`}>{e.value_usd === null ? "" : usd(e.value_usd)}</td>
-              <td className={`${cell} text-right`}>
-                {e.paid_each_usd === null ? "" : usd(e.paid_each_usd)}
-              </td>
-              <td className={`${cell} text-right ${e.gain_usd === null ? "" : gainColor(e.gain_usd)}`}>
-                {e.gain_usd === null ? "" : gain(e.gain_usd)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

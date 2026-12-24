@@ -4,7 +4,8 @@ import { supabase } from "./supabase";
 
 export type Finish = "nonfoil" | "foil" | "etched";
 
-export interface Entry {
+/** One entry as a friend may see it. */
+export interface SharedEntry {
   scryfall_id: string;
   oracle_id: string;
   name: string;
@@ -16,12 +17,16 @@ export interface Entry {
   quantity: number;
   price_usd: number | null;
   value_usd: number | null;
+  image: string | null;
+  image_normal: string | null;
+}
+
+/** One entry of the player's own. */
+export interface Entry extends SharedEntry {
   paid_copies: number;
   paid_usd: number | null;
   paid_each_usd: number | null;
   gain_usd: number | null;
-  image: string | null;
-  image_normal: string | null;
 }
 
 export interface Card {
@@ -88,6 +93,13 @@ export interface CollectionPage {
   /** How much of the collection matches the search and filters. */
   found: { entries: number; copies: number; value_usd: number };
   totals: Totals;
+}
+
+export interface FriendCollection {
+  username: string;
+  items: SharedEntry[];
+  found: CollectionPage["found"];
+  totals: Pick<Totals, "entries" | "copies" | "cards" | "value_usd" | "unpriced_entries">;
 }
 
 /** One recorded day. A day that was not recorded is absent. */
@@ -452,6 +464,16 @@ export type FriendChange = "request" | "accept" | "remove" | "block" | "unblock"
 
 export async function getFriends(signal: AbortSignal): Promise<FriendLists> {
   return (await send("/api/friends", { signal })).json();
+}
+
+/** `query` is what `collectionQuery` writes. */
+export async function getFriendCollection(
+  username: string,
+  query: string,
+  signal: AbortSignal,
+): Promise<FriendCollection> {
+  const who = new URLSearchParams({ username });
+  return (await send(`/api/friends/collection?${who}&${query}`, { signal })).json();
 }
 
 export async function changeFriends(what: FriendChange, username: string): Promise<FriendLists> {

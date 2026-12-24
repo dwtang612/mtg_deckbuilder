@@ -15,7 +15,8 @@ Free to use. Card search and deck checking need no account.
   printings, refreshed every day.
 - **Dashboard.** What your collection is worth against what you paid, recorded every day, with price
   changes, breakdowns and your best and worst buys.
-- **Friends.** Ask by exact username; email addresses are never shown to other players.
+- **Friends.** Ask by exact username, and see each other's cards and today's prices. Email addresses
+  and what a player paid are never shown to anyone else.
 - **Deck checking.** Paste a decklist to see it checked against its format's rules, priced, and laid
   out by type with its mana curve.
 
@@ -23,7 +24,6 @@ Free to use. Card search and deck checking need no account.
 
 | Version | What it adds |
 |---|---|
-| 1.2 | See your friends' collections: their cards and today's prices |
 | 1.3 | Trade offers: pick cards from both collections and compare the two sides' prices |
 | 1.4 | Trades: agree, meet, and both collections update |
 | 2.0 | AI deck upgrades that start from the cards you own (the advice itself is built, currently switched off on the site) |
