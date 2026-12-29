@@ -1170,7 +1170,7 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   first paint, so neither flashes by.
 - **Set releases** (2026-12-29, `components/set_timeline.tsx`, `lib/timeline.ts`, `api/sets.py`): the last three
   sets and up to five announced ones on a ruler drawn to scale, each set's symbol and name under its date. The
-  chosen one, at first the next to come, shows its date in large type beside its nine dearest cards. Dennis
+  chosen one, at first the next to come, shows its date in large type beside its nine dearest cards, four at a time with small arrows beside them. Dennis
   turned down a first version of boxes in a row as looking generated: no boxes here. Names never overlap:
   one that would run into a later set's line stands lower (`drawRuler`). Only releases of their own count:
   `MAIN_TYPES` without a parent set. Left out when the API gives none.

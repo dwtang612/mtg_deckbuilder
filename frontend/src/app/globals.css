@@ -75,7 +75,7 @@
     }
   }
   body {
-    overflow-x: clip; /* the home page's cards run on to the edge of the window */
+    overflow-x: clip; /* on a phone the home page's cards run on to the edge of the screen */
     font-family: var(--font-sans);
     color: var(--color-ink);
     background: radial-gradient(70rem 32rem at 50% 0, var(--glow), transparent) no-repeat;

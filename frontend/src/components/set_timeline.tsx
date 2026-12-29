@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { getTimeline, type PrintingRow, type SetRelease } from "@/lib/api";
 import { fade } from "@/lib/fade";
 import { longDay, plural, shortDay } from "@/lib/format";
@@ -37,6 +37,7 @@ function Timeline({ sets }: { sets: SetRelease[] }) {
   const [code, setCode] = useState(() => nextOf(sets, now).code);
   const [open, setOpen] = useState<PrintingRow | null>(null);
   const slider = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLUListElement>(null);
   const { at, weeks, months, levels } = drawRuler(sets, now);
   const set = sets.find((s) => s.code === code)!;
   const upcoming = dayOf(set.released_at) > now;
@@ -62,23 +63,28 @@ function Timeline({ sets }: { sets: SetRelease[] }) {
             </p>
           </div>
           {set.known > 0 && (
-            <Link
-              href={`/cards/?${new URLSearchParams({ set: set.code, view: "printings" })}`}
-              className="link mt-5 self-start font-medium lg:mt-auto"
-            >
-              All cards of this set
-            </Link>
+            <div className="mt-5 flex h-8 items-center justify-between lg:mt-auto">
+              <Link
+                href={`/cards/?${new URLSearchParams({ set: set.code, view: "printings" })}`}
+                className="link font-medium"
+              >
+                All cards of this set
+              </Link>
+              <RowArrows key={set.code} row={row} />
+            </div>
           )}
         </div>
-        {/* Runs on to the edge of the window: there are more to pull into view. */}
+        {/* Four whole cards, ending level with the page (Dennis, 2026-12-29); the rest slide into view. A phone
+            shows them to the edge of its screen. */}
         {set.cards.length > 0 && (
           <ul
+            ref={row}
             key={set.code}
             aria-label={`Cards of ${set.name}`}
-            className="slides -mr-4 flex gap-3 pr-4 sm:-mr-6 sm:pr-6 lg:mr-[min(-1.5rem,calc((69rem-100vw)/2))]"
+            className="slides -mr-4 flex snap-x gap-3 pr-4 sm:mr-0 sm:pr-0"
           >
             {set.cards.map((card) => (
-              <li key={card.scryfall_id} className="w-40 shrink-0 sm:w-52">
+              <li key={card.scryfall_id} className="w-40 shrink-0 snap-start sm:w-[calc((100%-2.25rem)/4)]">
                 <button className="press block w-full" onClick={() => setOpen(card)}>
                   <CardPicture src={card.images[0]} card={card} alt={card.name} className="aspect-[488/680] h-auto w-full" />
                 </button>
@@ -135,6 +141,54 @@ function Timeline({ sets }: { sets: SetRelease[] }) {
       </div>
       {open && <CardDialog card={open} printingId={open.scryfall_id} onClose={() => setOpen(null)} />}
     </section>
+  );
+}
+
+/** Slides a row of cards by as many as it shows. Not there when all of them fit, nor on a phone, where the
+ *  row is swiped. They stand beside the cards, since no card may be covered. */
+function RowArrows({ row }: { row: RefObject<HTMLUListElement | null> }) {
+  const [more, setMore] = useState({ back: false, on: false });
+  useEffect(() => {
+    const cards = row.current;
+    if (!cards) return;
+    const look = () =>
+      setMore({
+        back: cards.scrollLeft > 1,
+        on: cards.scrollLeft + cards.clientWidth < cards.scrollWidth - 1,
+      });
+    const resized = new ResizeObserver(look); // also looks once at the start
+    resized.observe(cards);
+    cards.addEventListener("scroll", look, { passive: true });
+    return () => {
+      resized.disconnect();
+      cards.removeEventListener("scroll", look);
+    };
+  }, [row]);
+
+  if (!more.back && !more.on) return null;
+  const slide = (way: number) =>
+    row.current!.scrollBy({
+      left: way * row.current!.clientWidth,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  // Kept focusable at either end, so the keyboard does not lose its place.
+  const arrow = (label: string, way: number, possible: boolean, path: string) => (
+    <button
+      aria-label={label}
+      aria-disabled={!possible}
+      onClick={() => possible && slide(way)}
+      className="flex size-8 items-center justify-center rounded-full text-muted transition-colors duration-200 hover:bg-raised hover:text-ink aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-line"
+    >
+      <svg aria-hidden viewBox="0 0 16 16" className="size-4">
+        <path d={path} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+  return (
+    <div className="flex gap-1 max-sm:hidden">
+      {arrow("Previous cards", -1, more.back, "M10 3 5 8l5 5")}
+      {arrow("More cards", 1, more.on, "m6 3 5 5-5 5")}
+    </div>
   );
 }
 

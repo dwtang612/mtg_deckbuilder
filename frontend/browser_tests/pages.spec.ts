@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { PrintingRow, SetRelease } from "@/lib/api";
 import { RELEASES, VERSION } from "@/lib/releases";
 import { SITE } from "./addresses";
@@ -328,6 +328,46 @@ test("the timeline opens on the next set, and shows any other when its name is p
   await expect(page.getByRole("status")).toHaveText("3 printings"); // not OLD 7
   await page.getByRole("button", { name: "Clear all" }).click();
   await expect(page.getByRole("status")).toHaveText("4 printings");
+});
+
+test("the timeline's cards end level with the page, on a whole card", async ({ page, site }) => {
+  site.own(0, 0);
+  site.sets = [released("NXT", "Next Set", "2027-02-05", Array.from({ length: 9 }, (_, i) => ({ ...rowOf(0, 0), scryfall_id: `card-${i}` })))];
+  await signIn(page);
+  await page.goto("/");
+  const right = (locator: Locator) => locator.evaluate((e) => Math.round(e.getBoundingClientRect().right));
+  const cards = page.getByRole("list", { name: "Cards of Next Set" });
+  for (const width of [640, 1024, 1280, 1800]) {
+    await page.setViewportSize({ width, height: 900 });
+    const edge = await right(page.getByRole("region", { name: "Your pages" }));
+    expect(Math.abs((await right(cards)) - edge), `row at ${width}`).toBeLessThanOrEqual(1);
+    expect(Math.abs((await right(cards.getByRole("listitem").nth(3))) - edge), `card at ${width}`).toBeLessThanOrEqual(1);
+  }
+});
+
+test("arrows slide the timeline's cards, and are only there when some are out of view", async ({ page, site }) => {
+  const cardsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ ...rowOf(0, 0), scryfall_id: `card-${i}` }));
+  site.sets = [released("FEW", "Small Set", "2026-11-20", cardsOf(4)), released("NXT", "Next Set", "2027-02-05", cardsOf(9))];
+  await page.goto("/");
+  const cards = page.getByRole("list", { name: "Cards of Next Set" }).getByRole("listitem");
+  const [back, on] = [page.getByRole("button", { name: "Previous cards" }), page.getByRole("button", { name: "More cards" })];
+  await expect(back).toBeDisabled();
+  await on.click();
+  await expect(cards.nth(4)).toBeInViewport({ ratio: 0.99 });
+  await expect(cards.nth(0)).not.toBeInViewport();
+  await expect(back).toBeEnabled();
+  await on.click();
+  await expect(cards.nth(8)).toBeInViewport({ ratio: 0.99 });
+  await expect(on).toBeDisabled();
+  await back.click();
+  await expect(on).toBeEnabled();
+  await page.getByRole("button", { name: /^Small Set/ }).click();
+  await expect(page.getByRole("list", { name: "Cards of Small Set" })).toBeVisible();
+  await expect(on).toHaveCount(0);
+  await page.getByRole("button", { name: /^Next Set/ }).click();
+  await expect(on).toBeEnabled();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(on).toBeHidden();
 });
 
 test("a phone's timeline begins at the next set", async ({ page, site }) => {

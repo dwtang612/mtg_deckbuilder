@@ -30,7 +30,7 @@ export const RELEASES: [Release, ...Release[]] = [
     added: [
       "A new look for every page: charcoal and violet, slimmer buttons and smoother movement. Prefer it light? Use the button at the top right.",
       "The home page shows when sets come out: the last three and up to five announced ones, on a timeline drawn to scale. It opens on the next release.",
-      "Press a set's name to see its date, how long until it is out, and its most valuable cards. For a coming set, those are the cards shown so far.",
+      "Press a set's name to see its date, how long until it is out, and its most valuable cards, which small arrows leaf through. For a coming set, those are the cards shown so far.",
       "The home page also shows the most played spells and the newest printings, to players as well as visitors.",
       "A search box under the menu finds any card from every page.",
       "Your collection shows which of your cards changed most in price this week.",
