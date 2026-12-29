@@ -249,6 +249,31 @@ test("the header and the page stand in the same place everywhere", async ({ page
   }
 });
 
+test("a page arrives part by part, and so do its cards; going back only fades", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    addEventListener("animationstart", (e) => {
+      const { tagName, parentElement } = e.target as HTMLElement;
+      seen.push(`${e.animationName} ${tagName} in ${parentElement!.tagName}`);
+    });
+  });
+  const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen.splice(0));
+  await page.goto("/updates/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await seen()).toEqual([]); // the first page is simply there
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Cards" }).click();
+  await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeVisible();
+  const arrived: string[] = [];
+  await expect.poll(async () => arrived.push(...(await seen())) && arrived).toEqual(
+    expect.arrayContaining(["drop H1 in DIV", "drop LI in UL"]),
+  );
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Release Notes" })).toBeVisible();
+  await expect.poll(seen).toContain("fade DIV in MAIN");
+});
+
 test("turning the phone while the page is fading is not an error", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/cards/");

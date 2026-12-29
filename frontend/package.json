@@ -1,6 +1,6 @@
 {
   "name": "mtgdeckwright",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "scripts": {
     "dev": "next dev --port 3000",
@@ -10,7 +10,8 @@
     "test": "vitest run",
     "browser": "playwright install --no-shell chromium",
     "test:browser": "playwright test",
-    "test:browser:slow": "SLOW_MACHINE=1 playwright test --timeout=60000"
+    "test:browser:slow": "SLOW_MACHINE=1 playwright test --timeout=60000",
+    "test:trades": "playwright test --config playwright_trades.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
