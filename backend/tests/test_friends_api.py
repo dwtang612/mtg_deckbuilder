@@ -190,9 +190,15 @@ def see(act, client, supa, conn):  # noqa: F811
     act("Ben", "accept", "Ann")
 
     def run(who: str, whom: str, **params):
-        return client.get(
-            "/api/friends/collection", params={"username": whom, **params}, headers=headers[who]
-        )
+        url, person = "/api/friends/collection", {"username": whom}
+        seen = client.get(url, params=person | params, headers=headers[who])
+        # The names offered while typing are open and closed exactly as the collection is.
+        names = client.get(f"{url}/names", params=person | {"q": "ol"}, headers=headers[who])
+        if seen.status_code in (403, 404):
+            assert (names.status_code, names.json()) == (seen.status_code, seen.json())
+        elif whom.lower() == "ann" and not params:
+            assert names.json() == {"names": ["Sol Ring"]}
+        return seen
 
     return run
 
@@ -269,6 +275,7 @@ def test_a_block_closes_a_collection_even_beside_a_friendship(see, conn):
 
 def test_a_friends_collection_needs_sign_in_and_a_username(see, client):  # noqa: F811
     assert client.get("/api/friends/collection?username=Ann").status_code == 401
+    assert client.get("/api/friends/collection/names?username=Ann&q=ol").status_code == 401
     bad = see("Ben", "a@b.example")
     assert bad.status_code == 422 and "a@b.example" not in bad.text
 

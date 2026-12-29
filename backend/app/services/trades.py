@@ -1,5 +1,5 @@
 """Trade offers between friends (version 1.3): cards of both collections, side by side at today's
-prices. Nothing here changes a collection or moves money; swapping the cards is version 1.4.
+prices. Nothing here changes a collection or moves money; swapping the cards is version 1.5.
 
 Every function takes the signed-in player first (`me`), and every query finds only trades of theirs
 with someone who is their friend at that moment. "Give" and "get" are always as `me` sees it.

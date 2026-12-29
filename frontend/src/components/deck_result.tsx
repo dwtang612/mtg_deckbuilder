@@ -64,7 +64,7 @@ export function DeckResult({ report, children }: { report: DeckReport; children?
                   {cards.map((c, i) => (
                     <li key={i} className="break-inside-avoid border-b border-line">
                       <button
-                        className="flex min-h-10 w-full items-center gap-3 text-left hover:text-brass"
+                        className="flex min-h-10 w-full items-center gap-3 text-left hover:text-accent"
                         aria-label={describe(c, flags.get(c.name))}
                         onClick={() => setOpen(c.card)}
                       >
@@ -108,7 +108,7 @@ function Verdict({ report }: { report: DeckReport }) {
     >
       <p
         role="status"
-        className={`font-sign text-2xl font-semibold ${report.valid ? "" : "text-loss"}`}
+        className={`text-2xl font-semibold ${report.valid ? "" : "text-loss"}`}
       >
         {report.valid ? `Ready to play in ${format}` : `${plural(total, "thing")} to fix for ${format}`}
       </p>
@@ -174,7 +174,7 @@ function Curve({ curve, average }: { curve: Record<string, number>; average: num
             <span aria-hidden className="flex h-24 flex-col justify-end border-b border-line">
               {n > 0 && <span className="mb-1">{n}</span>}
               <span
-                className="mx-auto w-full max-w-6 rounded-t bg-brass"
+                className="mx-auto w-full max-w-6 rounded-t bg-accent"
                 style={{ height: `${(n / most) * 75}%` }}
               />
             </span>

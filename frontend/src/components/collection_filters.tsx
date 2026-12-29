@@ -1,20 +1,38 @@
 import { useEffect, useState } from "react";
 import type { CollectionPage } from "@/lib/api";
-import { EVERYTHING, isFiltered, type CollectionSearch } from "@/lib/collection_search";
+import {
+  EVERYTHING,
+  isFiltered,
+  readShown,
+  writeShown,
+  type CollectionSearch,
+  type Shown,
+} from "@/lib/collection_search";
 import { CONDITIONS, FINISHES, plural, usd } from "@/lib/format";
-import type { CollectionSort } from "@/lib/sorting";
 import { CardFilters, Field, options } from "./card_filters";
+import { SearchBox } from "./search_box";
 
 type Change = (change: Partial<CollectionSearch>) => void;
 
-/** The search of a collection: `search` as typed, `query` as asked of the server. */
-export function useCollectionSearch() {
-  const [search, setSearch] = useState(EVERYTHING);
-  const [query, setQuery] = useState<{ search: CollectionSearch; sort: string; offset: number }>({
-    search: EVERYTHING,
-    sort: "name_asc" satisfies CollectionSort,
-    offset: 0,
-  });
+const NOTHING = new URLSearchParams();
+
+/** The search of a collection: `search` as typed, `query` as asked of the server. With the page's
+ *  `address`, it starts from what is written there and is kept there, so it survives a refresh and
+ *  coming back. `player` is the friend whose collection it is. */
+export function useCollectionSearch(address?: URLSearchParams, player?: string) {
+  const [start] = useState(() => readShown(address ?? NOTHING, player !== undefined));
+  const [search, setSearch] = useState(start.search);
+  const [query, setQuery] = useState<Omit<Shown, "view">>(start);
+  const [view, setView] = useState(start.view);
+  const written = address?.toString(); // changes when the page's own link in the menu is used
+  useEffect(() => {
+    if (written === undefined) return;
+    const params = writeShown({ ...query, view });
+    if (player !== undefined) params.set("player", player);
+    const next = params.toString();
+    if (next !== written)
+      window.history.replaceState(null, "", next ? `?${next}` : window.location.pathname);
+  }, [query, view, written, player]);
   useEffect(() => {
     const timer = setTimeout(
       () => setQuery((old) => (old.search === search ? old : { ...old, search, offset: 0 })),
@@ -30,33 +48,32 @@ export function useCollectionSearch() {
     setSearch(next);
     setQuery((old) => ({ ...old, search: next, offset: 0 }));
   };
-  return { search, query, setQuery, type, choose };
+  return { search, query, setQuery, type, choose, view, setView };
 }
 
 export function CollectionFilters({
-  whose,
+  friend = null,
   search,
   type,
   choose,
 }: {
-  whose: "your" | "this";
+  /** The friend whose collection it is, or null for the player's own. */
+  friend?: string | null;
   search: CollectionSearch;
   type: Change;
   choose: Change;
 }) {
   return (
     <>
-      <label className="block text-sm lg:col-start-2">
-        Search {whose} collection by card name or set code
-        <input
-          type="search"
-          className="field mt-1.5"
-          placeholder="Sol Ring, MUL or MUL 33"
-          maxLength={100}
-          value={search.q}
-          onChange={(e) => type({ q: e.target.value })}
-        />
-      </label>
+      <SearchBox
+        label={`Search ${friend ? "this" : "your"} collection by card name or set code`}
+        className="lg:col-start-2"
+        source={friend ? "friend" : "mine"}
+        friend={friend}
+        value={search.q}
+        onType={(q) => type({ q })}
+        onChoose={(q) => choose({ q })}
+      />
       <CardFilters filters={search} type={type} choose={choose}>
         <Field label="Finish">
           <select

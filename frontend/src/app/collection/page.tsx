@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { Choice } from "@/components/choice";
 import { CollectionFilters, Found, useCollectionSearch } from "@/components/collection_filters";
-import { CollectionTable, CollectionWall, entryId, type View } from "@/components/collection_lists";
+import { CollectionTable, CollectionWall, entryId } from "@/components/collection_lists";
 import { DeleteCollectionDialog } from "@/components/delete_collection_dialog";
 import { DeleteSelectedDialog } from "@/components/delete_selected_dialog";
 import { EntryDialog } from "@/components/entry_dialog";
@@ -12,6 +13,7 @@ import { ImportDialog } from "@/components/import_dialog";
 import { Notice } from "@/components/notice";
 import { PackPriceDialog } from "@/components/pack_price_dialog";
 import { Pager } from "@/components/pager";
+import { PriceShelf } from "@/components/price_shelf";
 import { SignedInOnly } from "@/components/signed_in_only";
 import {
   ApiError,
@@ -22,22 +24,29 @@ import {
   type Entry,
   type Totals,
 } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/card_search";
 import { collectionQuery, EVERYTHING } from "@/lib/collection_search";
 import { count, gain, gainColor, plural, usd } from "@/lib/format";
 
-const PAGE_SIZE = 60;
 export default function CollectionRoute() {
   // Keyed by player, so nothing of one account is ever left on screen for the next.
-  return <SignedInOnly>{(session) => <Collection key={session.userId} />}</SignedInOnly>;
+  return (
+    <SignedInOnly>
+      {(session) => (
+        <Suspense>
+          <Collection key={session.userId} />
+        </Suspense>
+      )}
+    </SignedInOnly>
+  );
 }
 
 function Collection() {
-  const { search, query, setQuery, type, choose } = useCollectionSearch();
+  const { search, query, setQuery, type, choose, view, setView } = useCollectionSearch(useSearchParams());
   const [version, setVersion] = useState(0);
   const [page, setPage] = useState<CollectionPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<View>("wall");
   const [open, setOpen] = useState<Entry | null>(null);
   const [importing, setImporting] = useState(false);
   const [repricing, setRepricing] = useState(false);
@@ -50,6 +59,9 @@ function Collection() {
     const controller = new AbortController();
     getCollection(collectionQuery(query.search, { ...query, limit: PAGE_SIZE }), controller.signal)
       .then((next) => {
+        // That page is gone, after a deletion or in an old address: back to the first.
+        if (next.items.length === 0 && query.offset > 0)
+          return setQuery((old) => ({ ...old, offset: 0 }));
         setPage(next);
         setError(null);
         setLoading(false);
@@ -60,7 +72,7 @@ function Collection() {
         setLoading(false);
       });
     return () => controller.abort();
-  }, [query, version]);
+  }, [query, setQuery, version]);
 
   const refresh = () => setVersion((v) => v + 1);
   /** After the whole collection changed: back to the first page of all of it. */
@@ -175,9 +187,10 @@ function Collection() {
 
       {page && !empty && (
         <>
+          <PriceShelf key={version} />
           {/* As on the Cards page: filters beside the results where there is room, else above. */}
-          <div className="mt-10 grid gap-x-10 border-t border-line pt-8 lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-            <CollectionFilters whose="your" search={search} type={type} choose={choose} />
+          <div className="mt-8 grid gap-x-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+            <CollectionFilters search={search} type={type} choose={choose} />
             <div className="min-w-0 lg:col-start-2">
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Found search={search} searched={query.search} found={page.found} choose={choose} />
@@ -197,7 +210,7 @@ function Collection() {
                 <div
                   role="group"
                   aria-label="Selection"
-                  className="sticky top-15 z-10 mt-6 flex flex-wrap items-center gap-3 border-y border-line bg-bench py-3 sm:top-18"
+                  className="sticky top-23 z-10 md:top-15 mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-raised p-3"
                 >
                   <p role="status" className="mr-auto text-sm tabular-nums">
                     {selected.size === 0 ? "Choose cards to delete" : `${count(selected.size)} selected`}
@@ -302,7 +315,7 @@ function Collection() {
 function Summary({ totals }: { totals: Totals }) {
   return (
     <div className="mt-6">
-      <p className="text-5xl font-medium tracking-tight tabular-nums sm:text-7xl">
+      <p className="text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl">
         {usd(totals.value_usd)}
       </p>
       {totals.gain_usd !== null && (

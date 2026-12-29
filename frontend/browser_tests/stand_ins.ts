@@ -15,10 +15,12 @@ import type {
   FriendCollection,
   FriendLists,
   ImportReport,
+  LegalityChange,
   Movers,
   NewCopies,
   Printing,
   PrintingRow,
+  SetRelease,
   SharedEntry,
   Totals,
   Trade,
@@ -93,6 +95,17 @@ const PRINTINGS: Record<string, Printing[]> = {
   [CARDS[2]!.oracle_id]: [printing(4, "NEW 56", { images: CARDS[2]!.images })],
 };
 
+const inSet = (p: Printing, query: URLSearchParams) =>
+  !query.get("set") || p.code.split(" ")[0] === query.get("set")!.toUpperCase();
+
+/** A printing as the lists show it. */
+export const rowOf = (cardIndex: number, printingIndex: number): PrintingRow => {
+  const card = CARDS[cardIndex]!;
+  const p = PRINTINGS[card.oracle_id]![printingIndex]!;
+  const [set_code = "", collector_number = ""] = p.code.split(" ");
+  return { ...card, ...p, price_usd: p.prices.usd, set_code, collector_number };
+};
+
 const PACK_CARD = 0.4; // what the API counts for a copy without a price of its own
 const PRICE = { nonfoil: "usd", foil: "usd_foil", etched: "usd_etched" } as const;
 const base64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -151,6 +164,21 @@ const matches = (name: string, code: string, search: string | null) => {
     name.toLowerCase().includes(q) || [code, code.split(" ")[0]!].some((c) => c.toLowerCase() === q)
   );
 };
+
+/** Every word, in any order, as the API reads them (quotes are its own to test). */
+const holds = (value: string, words: string | null) =>
+  (words ?? "").toLowerCase().split(/\s+/).every((word) => value.toLowerCase().includes(word));
+
+const inPrice = (value: number | null, query: URLSearchParams) => {
+  const [from, to] = [query.get("min_price"), query.get("max_price")];
+  if (value === null) return from === null && to === null;
+  return value >= Number(from ?? 0) && value <= Number(to ?? Infinity);
+};
+
+/** The names offered while typing. */
+const named = (cards: { name: string }[], query: URLSearchParams) => [
+  ...new Set(cards.map((c) => c.name).filter((name) => matches(name, "", query.get("q")))),
+];
 
 /** Does what Vercel's script does with a visit: asks the site's filter, then sends the address. */
 const COUNTER = `
@@ -258,6 +286,12 @@ export class StandIns {
   dashboard: Partial<DashboardData> = {};
   movers: Partial<Record<string, Movers>> = {};
 
+  /** The home page's timeline. */
+  sets: SetRelease[] = [];
+
+  /** Recent changes of what is legal. */
+  bans: LegalityChange[] = [];
+
   /** Set to make every page of the collection this short. */
   pageSize: number | null = null;
 
@@ -313,12 +347,11 @@ export class StandIns {
   private listing(owned: Entry[], query: URLSearchParams): CollectionPage | null {
     const items = owned.filter((e) => {
       const card = CARDS.find((c) => c.oracle_id === e.oracle_id)!;
-      const holds = (key: string, value: string) =>
-        value.toLowerCase().includes((query.get(key) ?? "").toLowerCase());
       return (
         matches(e.name, e.code, query.get("q")) &&
-        holds("text", card.oracle_text ?? "") &&
-        holds("type", card.type_line) &&
+        holds(card.oracle_text ?? "", query.get("text")) &&
+        holds(card.type_line, query.get("type")) &&
+        inPrice(e.price_usd, query) &&
         ofColors(card, query) &&
         (query.get("finish") ?? e.finish) === e.finish &&
         (query.get("condition") ?? e.condition) === e.condition
@@ -543,22 +576,26 @@ export class StandIns {
       this.decklists.push(decklist);
       return reply(200, checkDeck(decklist, format));
     }
+    if (path === "GET /api/sets/timeline") return reply(200, { sets: this.sets });
+    if (path === "GET /api/legality/changes") return reply(200, { changes: this.bans });
     if (url.pathname.startsWith("/api/cards")) {
       if (token) return null; // card data is public: the sign-in must not be sent along
       const id = /^\/api\/cards\/([0-9a-f-]{36})\/printings$/.exec(url.pathname)?.[1];
       if (id) return reply(200, { printings: PRINTINGS[id] ?? [] });
+      if (path === "GET /api/cards/names") return reply(200, { names: named(CARDS, query) });
       this.searches.push(query);
       const found = CARDS.filter(
         (c) =>
           (matches(c.name, "", query.get("q")) ||
             PRINTINGS[c.oracle_id]!.some((p) => matches("", p.code, query.get("q")))) &&
-          c.type_line.toLowerCase().includes((query.get("type") ?? "").toLowerCase()) &&
+          PRINTINGS[c.oracle_id]!.some((p) => inSet(p, query)) &&
+          holds(c.type_line, query.get("type")) &&
           ofColors(c, query),
       );
       if (path === "GET /api/cards") return reply(200, { total: found.length, cards: found });
       if (path !== "GET /api/cards/printings") return null;
       const rows: PrintingRow[] = found.flatMap((c) =>
-        PRINTINGS[c.oracle_id]!.filter((p) => matches(c.name, p.code, query.get("q"))).map((p) => {
+        PRINTINGS[c.oracle_id]!.filter((p) => matches(c.name, p.code, query.get("q")) && inSet(p, query)).map((p) => {
           const [set_code = "", collector_number = ""] = p.code.split(" ");
           return { ...c, ...p, images: p.images, price_usd: p.prices.usd, set_code, collector_number };
         }),
@@ -586,6 +623,10 @@ export class StandIns {
         const page = this.listing(this.owned, query);
         return page && reply(200, page);
       }
+      case "GET /api/inventory/names":
+        return reply(200, { names: named(this.owned, query) });
+      case "GET /api/friends/collection/names":
+        return reply(200, { names: named(this.friendCards, query) });
       case "GET /api/friends/collection": {
         const name = query.get("username")!.toLowerCase();
         const friend = this.friends.friends.find((p) => p.username.toLowerCase() === name);

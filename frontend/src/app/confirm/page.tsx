@@ -13,7 +13,7 @@ const COPY = {
     title: "Confirm your email",
     text: "One press, and your account is ready.",
     button: "Confirm my email",
-    next: "/",
+    next: "/dashboard/",
   },
   recovery: {
     title: "Reset your password",

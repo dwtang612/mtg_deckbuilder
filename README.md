@@ -11,8 +11,8 @@ Free to use. Card search and deck checking need no account.
   today's value and the gain. Import a CSV from ManaBox, Moxfield, Deckbox or Archidekt (a preview
   shows what would change before anything is saved), and export it all again.
 - **Card search** by name or set code (`MUL`, or `MUL 33` for one printing), with filters for rules
-  text, type, format, colors, rarity, mana value and price. About 35,000 cards and 101,000
-  printings, refreshed every day.
+  text, type, format, colors, rarity, mana value and price. Every search box finishes card names as
+  you type (Tab takes one), and accents are optional: `nazgul` finds Nazgûl. About 35,000 cards and 101,000 printings, refreshed every day.
 - **Dashboard.** What your collection is worth against what you paid, recorded every day, with price
   changes, breakdowns and your best and worst buys.
 - **Friends.** Ask by exact username, and see each other's cards and today's prices,
@@ -20,6 +20,8 @@ Free to use. Card search and deck checking need no account.
   anyone else.
 - **Trades.** Offer a friend cards from both collections and compare the two sides at today's prices;
   accept, change or decline. Collections are still updated by hand once you have met.
+- **Set releases.** The home page shows the newest and the announced sets on a timeline drawn to
+  scale, each with its date, a countdown and its cards.
 - **Deck checking.** Paste a decklist to see it checked against its format's rules, priced, and laid
   out by type with its mana curve.
 
@@ -27,7 +29,7 @@ Free to use. Card search and deck checking need no account.
 
 | Version | What it adds |
 |---|---|
-| 1.4 | Swapping: meet, confirm the trade, and both collections update |
+| 1.5 | Swapping: meet, confirm the trade, and both collections update |
 | 2.0 | AI deck upgrades that start from the cards you own (the advice itself is built, currently switched off on the site) |
 
 The full plan and its reasoning are in [docs/architecture.md](docs/architecture.md).
@@ -59,7 +61,7 @@ flowchart LR
   free database quick.
 - **No stored cloud keys.** Google Cloud is defined in Terraform and deployed from GitHub Actions
   with short-lived tokens.
-- **Over 700 tests**: Python unit and database tests, website unit tests, and browser tests that
+- **Over 900 tests**: Python unit and database tests, website unit tests, and browser tests that
   drive the finished site with its security policy on. All must pass before a merge.
 
 ## Tech stack
@@ -121,7 +123,7 @@ scripts/dev_server.sh          Start the local API (database first)
 scripts/supabase_psql.sh       psql on the hosted database (password asked each run)
 .github/workflows/             Tests on every pull request; deploy on merge; daily sync
 Dockerfile                     The API image for Cloud Run
-infra/                         Terraform: Cloud Run, registry, secret, keyless deploys, budget
+infra/                         Terraform: Cloud Run, registry, secret, keyless deploys, budget, keep-awake timer
 backend/app/ingest/            Scryfall field mapping (pure) and SQL
 backend/app/core/              Decklist parser and deck validator (pure, no DB)
 backend/app/services/          search_cards, deck validation, collections, Claude (DB-backed)

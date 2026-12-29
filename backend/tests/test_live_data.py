@@ -97,6 +97,25 @@ def test_database_has_room_to_grow(live_conn):
     )
 
 
+def test_the_filters_read_words_in_any_order_and_names_without_accents(live_conn):
+    from psycopg.rows import dict_row
+
+    from app.api.cards import card_filters
+    from app.services.suggestions import suggest_names
+
+    def count(**typed):
+        rest = dict.fromkeys(("q", "text", "fmt", "identity", "type_line", "max_cmc"))
+        rest |= {"max_price": None, "rarity": None, "printings": False} | typed
+        where, params = card_filters(**rest)
+        sql = f"SELECT count(*) FROM browse_cards c WHERE {' AND '.join(where)}"
+        return live_conn.execute(sql, params).fetchone()[0]
+
+    assert count(type_line="legendary elf") == count(type_line="elf legendary") > 100
+    assert count(text="destroy creature") > count(text='"destroy target creature"') > 100
+    with live_conn.cursor(row_factory=dict_row) as rows:
+        assert "Nazgûl" in suggest_names(rows, "nazgul")
+
+
 # --- printings (Phase 4) -----------------------------------------------------------------
 
 
@@ -318,6 +337,23 @@ def test_browse_views_match_the_tables(live_conn):
         """
     ).fetchone()
     assert counts[0] == counts[1] and counts[2] == counts[3], counts
+
+
+def test_the_sets_tell_releases_from_what_comes_beside_them(live_conn):
+    kinds = dict(
+        live_conn.execute(
+            "SELECT code, (set_type, parent_code IS NULL)::text FROM sets"
+            " WHERE code IN ('fra', 'mul', 'cmm')"
+        ).fetchall()
+    )
+    if not kinds:
+        pytest.skip("no sets yet: apply db/schema.sql, then run the sync")
+    assert kinds == {"fra": "(expansion,t)", "mul": "(masterpiece,f)", "cmm": "(masters,t)"}
+    without = live_conn.execute(
+        "SELECT count(DISTINCT set_code) FROM printings"
+        " WHERE NOT EXISTS (SELECT 1 FROM sets WHERE code = set_code)"
+    ).fetchone()
+    assert without[0] <= 3  # a set can be a day ahead of the other file
 
 
 @pytest.mark.skipif(not os.environ.get("LIVE_DB_REQUIRED"), reason="only right after a sync")

@@ -37,7 +37,7 @@ test("a trade is put together from both collections, and sent", async ({ page, s
   await expect(give).toContainText("Not counting 1 copy without a price");
 
   await cards(page).getByRole("button", { name: "Their cards" }).click();
-  await cards(page).getByRole("searchbox").fill("bolt");
+  await cards(page).getByLabel(/^Search /).fill("bolt");
   await cards(page).getByRole("button", { name: /^Add Test Bolt/ }).click();
   const get = offer(page).getByRole("region", { name: "You get" });
   await get.getByRole("button", { name: "One more Test Bolt" }).click();
@@ -146,7 +146,7 @@ test("nothing can be picked from a private collection, only what its owner put i
   await page.getByRole("link", { name: "Offer Ann a trade" }).click();
   await cards(page).getByRole("button", { name: "Their cards" }).click();
   await expect(cards(page)).toContainText("Ann keeps their collection private, so only they can add");
-  await expect(cards(page).getByRole("searchbox")).toHaveCount(0);
+  await expect(cards(page).getByLabel(/^Search /)).toHaveCount(0);
 
   const trade = site.trade([], [site.friendCards[0]!], { private: true });
   await page.goto(`/trades/offer/?trade=${trade.id}`);

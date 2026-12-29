@@ -17,11 +17,14 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY backend/app ./app
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev && .venv/bin/python -m compileall -q app
 
 # ---- runtime: no uv, no compilers, not root ----
 FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
+# The base image comes without compiled files, and the app's user cannot write any, so Python would
+# compile its own library again at every start, while a visitor waits.
+RUN python -m compileall -q -x 'site-packages|/(test|idlelib|tkinter)/' /usr/local/lib/python3.13
 RUN useradd --system --uid 10001 --no-create-home app
 WORKDIR /app/backend
 COPY --from=build --chown=root:root /app/backend /app/backend

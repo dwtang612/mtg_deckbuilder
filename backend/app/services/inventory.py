@@ -16,7 +16,9 @@ from uuid import UUID
 import psycopg
 
 from app.core.collection_csv import total_paid
+from app.core.search_text import straight
 from app.core.set_code import read_set_code
+from app.services.accents import accented_matches
 from app.services.search import escape_like
 
 Finish = Literal["nonfoil", "foil", "etched"]
@@ -265,7 +267,8 @@ class Filters:
     rarity: str | None = None
     finish: str | None = None
     condition: str | None = None
-    max_price: float | None = None  # today's price of this finish, for one copy
+    min_price: float | None = None  # both: today's price of this finish, for one copy
+    max_price: float | None = None
 
 
 def _matching(filters: Filters, params: dict[str, Any]) -> str:
@@ -286,6 +289,9 @@ def _matching(filters: Filters, params: dict[str, Any]) -> str:
         if value is not None:
             where.append(column)
             params[column.split("%(")[1].removesuffix(")s")] = value
+    if filters.min_price is not None:
+        where.append(f"{_PRICE} >= %(min_price)s")
+        params["min_price"] = Decimal(str(filters.min_price))
     if filters.max_price is not None:
         where.append(f"{_PRICE} <= %(max_price)s")
         params["max_price"] = Decimal(str(filters.max_price))
@@ -308,7 +314,10 @@ def list_collection(
     matching = _matching(filters, params)
     if q:
         match = "c.name ILIKE %(pattern)s ESCAPE '\\'"
-        params["pattern"] = f"%{escape_like(q)}%"
+        params["pattern"] = f"%{escape_like(straight(q))}%"
+        if accented := accented_matches(conn, q):
+            match += " OR p.oracle_id = ANY(%(accented)s::uuid[])"
+            params["accented"] = list(accented)
         if (read := read_set_code(q)) is not None:
             params["set_code"], params["numbers"] = read
             match += (

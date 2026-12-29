@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from datetime import datetime
 from decimal import Decimal
 
 import psycopg
 
-from app.ingest.scryfall_mapping import CardRow, PrintingRow, row_to_db_params
+from app.ingest.scryfall_mapping import CardRow, PrintingRow, SetRow, row_to_db_params
 
 # prices_usd is only seeded on INSERT (representative printing); after that the cheapest-printing
 # pass (apply_cheapest_prices) owns it, so the two writers never fight over the column.
@@ -304,6 +304,33 @@ def sync_printings(
         stats.kept_owned = cur.fetchone()[0]
     stats.unchanged = stats.seen - stats.unknown_card - stats.inserted - stats.changed
     return stats
+
+
+def sync_sets(conn: psycopg.Connection, rows: Sequence[SetRow], min_ratio: float = 0.9) -> int:
+    """Make `sets` match Scryfall's list, in one transaction; returns how many rows changed.
+    Refused, like the printings, when the list is far shorter than what we have."""
+    with conn.transaction(), conn.cursor() as cur:
+        existing = cur.execute("SELECT count(*) FROM sets").fetchone()[0]
+        if not rows or len(rows) < min_ratio * existing:
+            raise PruneRefused(f"set list has {len(rows)} sets but DB has {existing}")
+        cur.executemany(
+            """
+            INSERT INTO sets AS s
+                (code, name, set_type, parent_code, released_at, digital, icon_uri)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (code) DO UPDATE SET
+                name = EXCLUDED.name, set_type = EXCLUDED.set_type,
+                parent_code = EXCLUDED.parent_code, released_at = EXCLUDED.released_at,
+                digital = EXCLUDED.digital, icon_uri = EXCLUDED.icon_uri
+            WHERE (s.name, s.set_type, s.parent_code, s.released_at, s.digital, s.icon_uri)
+                IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.set_type, EXCLUDED.parent_code,
+                                  EXCLUDED.released_at, EXCLUDED.digital, EXCLUDED.icon_uri)
+            """,
+            [astuple(r) for r in rows],
+        )
+        changed = max(cur.rowcount, 0)
+        cur.execute("DELETE FROM sets WHERE code <> ALL(%s)", ([r.code for r in rows],))
+        return changed + cur.rowcount
 
 
 def refresh_browse(conn: psycopg.Connection) -> None:

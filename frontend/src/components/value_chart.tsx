@@ -6,7 +6,7 @@ import { longDay, shortDay, usd, usdRound } from "@/lib/format";
 import { useReader } from "./use_reader";
 
 const LINES = [
-  { key: "value_usd", name: "Value", stroke: "var(--color-brass)", dash: undefined },
+  { key: "value_usd", name: "Value", stroke: "var(--color-accent)", dash: undefined },
   { key: "paid_usd", name: "Paid", stroke: "var(--color-muted)", dash: "5 4" },
 ] as const;
 
@@ -108,7 +108,7 @@ export function ValueChart({ days }: { days: DayValue[] }) {
         <summary className="text-muted hover:text-ink">Show as a table</summary>
         <div className="mt-3 max-h-80 overflow-y-auto">
           <table className="w-full max-w-md tabular-nums">
-            <thead className="sticky top-0 bg-bench text-left text-muted">
+            <thead className="sticky top-0 bg-panel text-left text-muted">
               <tr>
                 <th className="py-2 font-medium">Day</th>
                 <th className="py-2 text-right font-medium">Value</th>

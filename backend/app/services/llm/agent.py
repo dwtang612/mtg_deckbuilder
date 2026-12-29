@@ -18,12 +18,14 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
-import anthropic
 from pydantic import BaseModel, Field, ValidationError
 
 from app.services.llm.client import ClaudeFailure, to_failure
+
+if TYPE_CHECKING:
+    import anthropic  # loaded for real only when used: see make_client
 
 MAX_ROUNDS = 8  # model calls per request, the last one without tools
 MAX_TOKENS = 16_000  # per call
@@ -164,6 +166,8 @@ def run_agent(
     search: SearchFn,
     names_returned: Callable[[], set[str]],
 ) -> AgentResult:
+    import anthropic
+
     messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
     searches = 0
     for round_number in range(1, MAX_ROUNDS + 1):

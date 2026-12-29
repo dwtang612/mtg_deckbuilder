@@ -9,8 +9,8 @@ export function CardFan({ className }: { className?: string }) {
           <stop offset="1" className="[stop-color:var(--fan-card-low)]" />
         </linearGradient>
         <linearGradient id="fan_value" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" className="[stop-color:var(--color-brass)]" stopOpacity="0.38" />
-          <stop offset="1" className="[stop-color:var(--color-brass)]" stopOpacity="0" />
+          <stop offset="0" className="[stop-color:var(--color-accent)]" stopOpacity="0.38" />
+          <stop offset="1" className="[stop-color:var(--color-accent)]" stopOpacity="0" />
         </linearGradient>
         <filter id="fan_shadow" x="-30%" y="-30%" width="160%" height="160%">
           <feDropShadow dx="0" dy="10" stdDeviation="14" className="[flood-color:var(--fan-shadow)]" />
@@ -27,7 +27,7 @@ export function CardFan({ className }: { className?: string }) {
                   height="330"
                   rx="15"
                   fill="url(#fan_card)"
-                  stroke={front ? "var(--color-brass)" : "var(--fan-edge)"}
+                  stroke={front ? "var(--color-accent)" : "var(--fan-edge)"}
                   strokeWidth={front ? 3 : 2}
                 />
                 <rect
@@ -36,7 +36,7 @@ export function CardFan({ className }: { className?: string }) {
                   width="210"
                   height="304"
                   rx="7"
-                  stroke="var(--color-brass)"
+                  stroke="var(--color-accent)"
                   strokeOpacity={front ? 0.45 : 0.22}
                   strokeWidth="1.5"
                 />
@@ -44,7 +44,7 @@ export function CardFan({ className }: { className?: string }) {
                   <>
                     <path d="M30 248L62 226L90 236L122 188L150 198L206 118V286H30Z" fill="url(#fan_value)" />
                     <g strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M30 248L62 226L90 236L122 188L150 198L206 118" stroke="var(--color-brass)" />
+                      <path d="M30 248L62 226L90 236L122 188L150 198L206 118" stroke="var(--color-accent)" />
                       <path d="M30 50H128M30 70H92" stroke="var(--color-ink)" strokeOpacity="0.55" />
                     </g>
                     <circle cx="206" cy="118" r="9" fill="var(--color-ink)" />

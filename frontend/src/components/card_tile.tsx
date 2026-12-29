@@ -37,16 +37,16 @@ export function CardTile({
       aria-pressed={selected}
       className="group block w-full text-left"
     >
-      <span className="relative block aspect-[488/680] overflow-hidden rounded-[4.5%] bg-raised group-aria-pressed:outline-3 group-aria-pressed:outline-offset-3 group-aria-pressed:outline-brass">
+      <span className="relative block aspect-[488/680] overflow-hidden rounded-[4.5%] bg-raised group-aria-pressed:outline-3 group-aria-pressed:outline-offset-3 group-aria-pressed:outline-accent">
         <CardPicture lazy src={image} card={card ?? { name }} alt="" className="h-full w-full object-cover" />
         {/* Over the art: the name above it and the artist's credit below stay in view. */}
         {badge && (
-          <span className="absolute top-[14%] right-[8%] rounded bg-bench px-2 py-0.5 text-sm font-medium tabular-nums">
+          <span className="absolute top-[14%] right-[8%] rounded-md bg-bench px-2 py-0.5 text-sm font-medium tabular-nums">
             {badge}
           </span>
         )}
       </span>
-      <span className="mt-2.5 block truncate text-sm font-medium transition-colors duration-350 group-hover:text-brass">{name}</span>
+      <span className="mt-2.5 block truncate text-sm font-medium transition-colors duration-200 group-hover:text-accent">{name}</span>
       <span className="flex justify-between gap-2 text-sm text-muted tabular-nums">
         <span className="truncate">{detail}</span>
         <span className="shrink-0">{price}</span>

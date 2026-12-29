@@ -32,7 +32,6 @@ import { useSession, type SignedIn } from "./session";
 export const covers = () => !matchMedia("(min-width: 40rem)").matches;
 /** The address that opens the window and moves on to the dashboard. */
 export const FRIENDS_PATH = "/friends/";
-const HEADER = 73; // its height in pixels from that width up
 
 const FriendsContext = createContext<{ open: boolean; setOpen: (open: boolean) => void }>({
   open: false,
@@ -98,9 +97,10 @@ function useDragging(ref: RefObject<HTMLDialogElement | null>) {
       if (!grip.current) return;
       const { x, y, from, box } = grip.current;
       const page = document.documentElement;
+      const header = document.querySelector("header")!.offsetHeight;
       setOffset({
         x: from.x + within(e.clientX - x, -box.left, page.clientWidth - box.right),
-        y: from.y + within(e.clientY - y, HEADER - box.top, page.clientHeight - box.bottom),
+        y: from.y + within(e.clientY - y, header - box.top, page.clientHeight - box.bottom),
       });
     },
     onPointerUp: drop,
@@ -133,16 +133,16 @@ function FriendsWindow({
       aria-label="Friends"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
       style={{ translate: `${offset.x}px ${offset.y}px` }}
-      className="fixed inset-x-0 top-15 bottom-0 z-10 m-0 flex h-auto max-h-none w-full max-w-none flex-col border-line bg-bench p-0 text-ink sm:top-auto sm:right-4 sm:bottom-4 sm:left-auto sm:h-[min(38rem,calc(100dvh-6.5rem))] sm:w-88 sm:rounded-md sm:border sm:shadow-2xl"
+      className="fixed inset-x-0 top-23 bottom-0 z-10 m-0 flex h-auto max-h-none w-full max-w-none flex-col border-line bg-panel p-0 text-ink sm:top-auto sm:right-4 sm:bottom-4 sm:left-auto sm:h-[min(38rem,calc(100dvh-8.5rem))] md:h-[min(38rem,calc(100dvh-6.5rem))] sm:w-88 sm:rounded-2xl sm:border sm:shadow-2xl"
     >
       <div
         {...bar}
-        className="flex items-center justify-between gap-3 border-b border-line bg-panel py-2 pr-2 pl-4 select-none sm:cursor-move sm:touch-none sm:rounded-t-md"
+        className="flex items-center justify-between gap-3 border-b border-line bg-raised py-1.5 pr-2 pl-4 select-none sm:cursor-move sm:touch-none sm:rounded-t-2xl"
       >
-        <h2 className="text-lg font-semibold">Friends</h2>
+        <h2 className="font-semibold">Friends</h2>
         <button
           aria-label="Close friends"
-          className="size-9 shrink-0 rounded text-2xl leading-none text-muted transition-colors duration-350 hover:text-ink"
+          className="size-9 shrink-0 rounded-md text-2xl leading-none text-muted transition-colors duration-200 hover:text-ink"
           onClick={onClose}
         >
           ×
@@ -256,10 +256,10 @@ function Friends({ session, path }: { session: SignedIn; path: string }) {
         <Link
           href="/trades/"
           onClick={() => setOpen(false)}
-          className="flex min-h-11 items-center justify-between gap-3 border-b border-line px-4 text-sm font-semibold transition-colors duration-350 hover:text-brass"
+          className="flex min-h-11 items-center justify-between gap-3 border-b border-line px-4 text-sm font-semibold transition-colors duration-200 hover:text-accent"
         >
           Trades
-          <span className={`font-normal ${tradeOffers ? "text-brass" : "text-muted"}`}>
+          <span className={`font-normal ${tradeOffers ? "text-accent" : "text-muted"}`}>
             {tradeOffers ? `${tradeOffers} for you to answer` : "See your offers"}
           </span>
         </Link>
@@ -322,7 +322,7 @@ function Friends({ session, path }: { session: SignedIn; path: string }) {
           <label className="flex cursor-pointer items-center gap-3">
             <input
               type="checkbox"
-              className="size-4 shrink-0 accent-brass"
+              className="size-4 shrink-0 accent-accent"
               aria-describedby="private_note"
               checked={lists.collection_private}
               onChange={(e) => {
@@ -343,7 +343,7 @@ function Friends({ session, path }: { session: SignedIn; path: string }) {
   );
 }
 
-const SMALL = "button min-h-9 px-3";
+const SMALL = "button min-h-8 px-2.5 text-[0.8125rem]";
 
 function Section({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
@@ -397,7 +397,10 @@ function Row({
   );
   return (
     <li className="space-y-2.5 py-3">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2.5">
+        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md bg-ink/10 text-sm font-bold uppercase">
+          {name[0]}
+        </span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold break-all">{name}</p>
           <p className="text-xs leading-relaxed text-muted">{asking ? asking.sure : note}</p>
@@ -416,7 +419,7 @@ function Row({
           <button
             aria-label={`More for ${name}`}
             aria-expanded={more}
-            className="size-9 shrink-0 rounded text-lg leading-none text-muted transition-colors duration-350 hover:text-ink aria-expanded:text-ink"
+            className="size-9 shrink-0 rounded-md text-lg leading-none text-muted transition-colors duration-200 hover:text-ink aria-expanded:text-ink"
             onClick={() => setMore(!more)}
           >
             ⋯

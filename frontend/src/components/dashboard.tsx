@@ -44,9 +44,9 @@ export function Dashboard() {
   const full = !error && data !== null && data.totals.entries > 0;
   const period = chosen ?? longest(data?.history ?? []);
   return (
-    <div className="dashboard sm:-mt-5">
+    <div className="dashboard">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <h1 className="text-3xl font-semibold tracking-tight">Dashboard</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
         {full && <Choice label="Period" options={PERIODS} value={period} onChange={setChosen} />}
       </div>
       {error ? (
@@ -178,7 +178,7 @@ const RULED = "shadow-[0_0_0_1px_var(--color-line)]";
 
 function Panel({ title, className, children }: { title: string; className: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className={`min-w-0 p-4 ${RULED} ${className}`}>
+    <section aria-label={title} className={`min-w-0 bg-panel p-4 ${RULED} ${className}`}>
       <h2 className="mb-3 font-sans text-sm font-semibold">{title}</h2>
       {children}
     </section>
@@ -245,9 +245,9 @@ function Figures({ data: { totals, stats, history }, period }: { data: Dashboard
 
 function Figure({ name, value, note, color = "" }: { name: string; value: string; note: string; color?: string }) {
   return (
-    <div className={`min-w-0 p-4 ${RULED}`}>
+    <div className={`min-w-0 bg-panel p-4 ${RULED}`}>
       <dt className="text-xs text-muted">{name}</dt>
-      <dd className={`mt-1 text-xl font-medium tracking-tight ${color}`}>{value}</dd>
+      <dd className={`mt-1 text-xl font-semibold tracking-tight ${color}`}>{value}</dd>
       <dd className="mt-0.5 text-xs text-muted">{note}</dd>
     </div>
   );

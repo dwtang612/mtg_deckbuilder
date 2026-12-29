@@ -15,7 +15,7 @@ from uuid import UUID
 
 import psycopg
 
-from app.services.inventory import collection_totals, paid_for
+from app.services.inventory import collection_totals, first_images, paid_for
 
 MOVERS = 5  # shown each way
 TOP_CARDS = 10
@@ -234,7 +234,7 @@ WITH mine AS (
     FROM inventory_items WHERE user_id = %(user_id)s GROUP BY scryfall_id, finish
 ), moved AS (
     SELECT m.scryfall_id, m.finish, m.quantity, p.oracle_id, p.set_code, p.collector_number,
-           past.day,
+           p.image_uris, past.day,
            CASE m.finish WHEN 'foil' THEN past.usd_foil WHEN 'etched' THEN past.usd_etched
                 ELSE past.usd END AS before,
            CASE m.finish WHEN 'foil' THEN p.usd_foil WHEN 'etched' THEN p.usd_etched
@@ -252,7 +252,8 @@ WITH mine AS (
            row_number() OVER (ORDER BY (price - before) * quantity, scryfall_id) AS down
     FROM moved WHERE price <> before
 )
-SELECT r.*, c.name FROM ranked r JOIN cards c USING (oracle_id)
+SELECT r.*, c.name, COALESCE(r.image_uris, c.image_uris) AS images
+FROM ranked r JOIN cards c USING (oracle_id)
 WHERE (change > 0 AND up <= %(shown)s) OR (change < 0 AND down <= %(shown)s)
 ORDER BY abs(change) DESC, c.name, r.scryfall_id
 """
@@ -281,6 +282,7 @@ def movers(conn: psycopg.Connection, user_id: UUID, days: int) -> dict[str, Any]
             "scryfall_id": str(r["scryfall_id"]),
             "name": r["name"],
             "code": f"{r['set_code'].upper()} {r['collector_number']}",
+            "image": first_images(r["images"])["image"],
             "finish": r["finish"],
             "copies": r["quantity"],
             "since": r["day"].isoformat(),

@@ -111,6 +111,7 @@ def test_movers_compare_each_finish_with_its_own_past_price(client, conn):  # no
     assert (up["finish"], up["copies"], up["before_usd"], up["price_usd"]) == ("nonfoil", 3, 1.5, 2)
     assert (up["change_usd"], up["code"], up["since"]) == (1.5, "C21 263", ago(10).isoformat())
     assert (down["finish"], down["change_usd"]) == ("foil", -1.0)
+    assert up["image"].startswith("https://cards.scryfall.io/small/")
 
 
 def test_movers_use_the_last_price_from_before_the_period(client, conn):  # noqa: F811

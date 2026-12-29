@@ -129,6 +129,8 @@ def test_a_printings_price_is_its_cheapest_finish(client):
 
 def test_max_price_and_price_sort_use_each_printings_own_price(client):
     cheap = client.get("/api/cards/printings", params={"max_price": 1}).json()
+    dear = client.get("/api/cards/printings", params={"min_price": 1.01}).json()
+    assert all(p["price_usd"] > 1 for p in dear["printings"]) and dear["total"] > 0
     assert _codes(cheap) == [("CMM", "400")]  # unpriced SLD is not "under $1"
     by_price = client.get("/api/cards/printings", params={"sort": "price_asc"}).json()
     assert _codes(by_price) == [("CMM", "400"), ("C21", "263"), ("ISD", "51★"), ("SLD", "1500")]
@@ -241,6 +243,15 @@ def test_column_sorts_page_without_gaps_and_respect_filters(client):
         assert len(set(seen)) == 4, sort
         filtered = client.get("/api/cards/printings", params={"sort": sort, "q": "delver"})
         assert _codes(filtered.json()) == [("ISD", "51★")], sort
+
+
+def test_newest_printings_come_first_then_the_most_played(client, conn):
+    days = {"AAA": "2020-01-01", "DDD": "2026-02-01", "BBB": "2024-05-05", "CCC": "2025-03-03"}
+    shelf = [printing(SOL_RING, code, "1", released_at=day) for code, day in days.items()]
+    sync_printings(conn, [map_printing(p) for p in shelf])
+    refresh_browse(conn)
+    body = client.get("/api/cards/printings", params={"sort": "newest"}).json()
+    assert [code for code, _ in _codes(body)] == ["DDD", "CCC", "BBB", "AAA"]
 
 
 def test_cards_cannot_be_sorted_by_a_printings_column(client):

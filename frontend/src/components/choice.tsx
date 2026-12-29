@@ -3,23 +3,26 @@ import { fade } from "@/lib/fade";
 /** A small switch between a few named options, such as two views. */
 export function Choice<T extends string>({
   label,
+  start = false,
   options,
   value,
   onChange,
 }: {
   label: string;
+  /** At the start of its row, rather than pushed to the end. */
+  start?: boolean;
   options: Record<T, string>;
   value: T;
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="ml-auto flex rounded-md border border-line p-0.5">
+    <div role="group" aria-label={label} className={`flex max-w-full rounded-xl bg-ink/7 p-[0.1875rem] ${start ? "" : "ml-auto"}`}>
       {(Object.entries(options) as [T, string][]).map(([key, text]) => (
         <button
           key={key}
           aria-pressed={value === key}
           onClick={() => fade(() => onChange(key))}
-          className="min-h-10 rounded px-3 text-sm font-medium whitespace-nowrap text-muted transition-colors duration-350 hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink"
+          className="press min-h-7.5 rounded-md px-3 text-[0.8125rem] font-medium whitespace-nowrap text-muted hover:text-ink aria-pressed:bg-ink/12 pointer-coarse:min-h-9 aria-pressed:text-ink"
         >
           {text}
         </button>

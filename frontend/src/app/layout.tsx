@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { Hanken_Grotesk, Zilla_Slab } from "next/font/google";
+import { Hanken_Grotesk } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { FriendsProvider } from "@/components/friends_window";
 import { Header } from "@/components/header";
+import { QuickBar } from "@/components/quick_bar";
 import { SessionProvider } from "@/components/session";
 import { VisitCounter } from "@/components/visit_counter";
 import { ANALYTICS, REPORT_URL } from "@/lib/config";
@@ -14,7 +15,6 @@ import "./globals.css";
 
 // Downloaded when the site is built and served with it: visitors never contact Google.
 const body = Hanken_Grotesk({ subsets: ["latin", "latin-ext"], variable: "--font-body" });
-const heading = Zilla_Slab({ subsets: ["latin"], weight: ["600"], variable: "--font-heading" });
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mtgdeckwright.com"),
@@ -40,7 +40,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // The scripts below may have changed this element before React starts.
-    <html lang="en" className={`${body.variable} ${heading.variable}`} suppressHydrationWarning>
+    <html lang="en" className={body.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: SAVED_SIGN_IN_SCRIPT }} />
@@ -49,7 +49,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <SessionProvider>
           <FriendsProvider>
             <Header />
-            <main className="page_width flex-1 px-4 py-8 sm:px-6 sm:py-12">{children}</main>
+            <QuickBar />
+            <main className="page_width flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
           </FriendsProvider>
         </SessionProvider>
         <footer className="border-t border-line">
@@ -69,14 +70,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             </div>
             <div className="flex shrink-0 items-center gap-5">
               <Link href="/updates/" className="underline-offset-4 hover:text-ink hover:underline">
-                Version {VERSION}: what&apos;s new
+                Version {VERSION}: Release Notes
               </Link>
               <a
                 href={REPORT_URL}
                 target="_blank"
                 rel="noreferrer"
                 title="Opens a public report on GitHub"
-                className="shrink-0 rounded border border-line px-2.5 py-1.5 whitespace-nowrap transition-colors duration-350 hover:border-muted hover:text-ink"
+                className="button min-h-8 shrink-0 px-3 text-xs font-medium whitespace-nowrap"
               >
                 Report a bug or idea
               </a>

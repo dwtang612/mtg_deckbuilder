@@ -221,7 +221,7 @@ const ROLES: Record<string, string> = {
 function ReviewView({ review: { audit, dropped_card_names: dropped, model } }: { review: Review }) {
   return (
     <section aria-label="Review" className="mt-8 border-t border-line pt-6">
-      <h3 className="font-sign text-lg font-semibold">Review</h3>
+      <h3 className="text-lg font-semibold">Review</h3>
       <div className="mt-4 max-w-prose space-y-5 text-sm">
         <p className="text-base leading-relaxed">{audit.summary}</p>
         <Part title="Game plan">{audit.game_plan}</Part>
@@ -295,7 +295,7 @@ function UpgradesView({
 
   return (
     <section aria-label="Upgrades" className="mt-8 border-t border-line pt-6">
-      <h3 className="font-sign text-lg font-semibold">Upgrades</h3>
+      <h3 className="text-lg font-semibold">Upgrades</h3>
       <p className="mt-4 max-w-prose text-sm leading-relaxed">{reason}</p>
       {add.length + cut.length > 0 ? (
         <>

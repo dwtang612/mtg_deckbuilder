@@ -6,17 +6,17 @@ import { Suspense, useEffect, useState } from "react";
 import { CardPicture } from "@/components/card_picture";
 import { Choice } from "@/components/choice";
 import { CollectionFilters, Found, useCollectionSearch } from "@/components/collection_filters";
-import { CollectionTable, CollectionWall, type View } from "@/components/collection_lists";
+import { CollectionTable, CollectionWall } from "@/components/collection_lists";
 import { Dialog } from "@/components/dialog";
 import { Notice } from "@/components/notice";
 import { Pager } from "@/components/pager";
 import type { SignedIn } from "@/components/session";
 import { SignedInOnly } from "@/components/signed_in_only";
 import { ApiError, getFriendCollection, type FriendCollection, type SharedEntry } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/card_search";
 import { collectionQuery } from "@/lib/collection_search";
 import { conditionName, finishName, languageName, plural, usd } from "@/lib/format";
 
-const PAGE_SIZE = 60;
 
 /** `?player=` names the friend. Whether they are one is the server's to say. */
 export default function FriendCollectionRoute() {
@@ -36,11 +36,13 @@ function Asked({ session }: { session: SignedIn }) {
 }
 
 function Collection({ player, trades }: { player: string; trades: boolean }) {
-  const { search, query, setQuery, type, choose } = useCollectionSearch();
+  const { search, query, setQuery, type, choose, view, setView } = useCollectionSearch(
+    useSearchParams(),
+    player,
+  );
   const [page, setPage] = useState<FriendCollection | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [version, setVersion] = useState(0);
-  const [view, setView] = useState<View>("wall");
   const [open, setOpen] = useState<SharedEntry | null>(null);
 
   useEffect(() => {
@@ -48,6 +50,8 @@ function Collection({ player, trades }: { player: string; trades: boolean }) {
     const asked = collectionQuery(query.search, { ...query, limit: PAGE_SIZE });
     getFriendCollection(player, asked, leaving.signal).then(
       (next) => {
+        if (next.items.length === 0 && query.offset > 0)
+          return setQuery((old) => ({ ...old, offset: 0 })); // that page is gone
         setPage(next);
         setError(null);
       },
@@ -63,7 +67,7 @@ function Collection({ player, trades }: { player: string; trades: boolean }) {
       },
     );
     return () => leaving.abort();
-  }, [player, query, version]);
+  }, [player, query, setQuery, version]);
 
   const items = page?.items ?? [];
   const above = <p className="text-sm text-muted">Friend&apos;s collection</p>;
@@ -111,8 +115,8 @@ function Collection({ player, trades }: { player: string; trades: boolean }) {
             {page.totals.unpriced_entries > 0 &&
               `; ${plural(page.totals.unpriced_entries, "entry has", "entries have")} no price today`}
           </p>
-          <div className="mt-10 grid gap-x-10 border-t border-line pt-8 lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-            <CollectionFilters whose="this" search={search} type={type} choose={choose} />
+          <div className="mt-10 grid gap-x-6 border-t border-line pt-8 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+            <CollectionFilters friend={player} search={search} type={type} choose={choose} />
             <div className="min-w-0 lg:col-start-2">
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Found search={search} searched={query.search} found={page.found} choose={choose} />

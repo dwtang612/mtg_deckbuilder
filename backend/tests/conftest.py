@@ -102,7 +102,7 @@ def db_url() -> str:
 def conn(db_url: str):
     with psycopg.connect(db_url, autocommit=True) as c:
         c.execute(
-            "TRUNCATE cards, printings, inventory_items, sync_runs, legality_changes,"
+            "TRUNCATE cards, printings, sets, inventory_items, sync_runs, legality_changes,"
             " collection_values, owned_prices, players, friendships, blocks, trades, trade_items"
             " RESTART IDENTITY"
         )
@@ -122,17 +122,22 @@ def ingest_script():
 @pytest.fixture(autouse=True)
 def _fresh_limits_and_caches():
     """Rate-limit windows and cached audits are process-wide; no test may see another's."""
-    from app.api.cards import listing_cache
+    from app.api.cards import listing_cache, name_cache
     from app.api.limits import limiter
     from app.main import reset_health_cache
+    from app.services import accents
     from app.services.llm.audit import audit_cache
 
     limiter.reset()
     audit_cache.clear()
     listing_cache.clear()
+    name_cache.clear()
+    accents.forget()
     reset_health_cache()
     yield
     limiter.reset()
     audit_cache.clear()
     listing_cache.clear()
+    name_cache.clear()
+    accents.forget()
     reset_health_cache()

@@ -6,7 +6,7 @@ import { count, percent, plural, usd, usdRound } from "@/lib/format";
 import { useReader } from "./use_reader";
 
 const whole = (amount: number) => usdRound(Math.round(amount));
-const Bar = ({ share, tone = "bg-brass" }: { share: number; tone?: string }) => (
+const Bar = ({ share, tone = "bg-accent" }: { share: number; tone?: string }) => (
   <div aria-hidden className="h-2 rounded-r-sm bg-panel">
     <div className={`h-full rounded-r-sm ${tone}`} style={{ width: `${share * 100}%` }} />
   </div>
@@ -111,7 +111,7 @@ export function YearColumns({ years }: { years: Share[] }) {
         {years.map((y) => (
           <div
             key={y.name}
-            className={`flex-1 rounded-t-sm ${y === read ? "bg-brass-bright" : "bg-brass opacity-70"}`}
+            className={`flex-1 rounded-t-sm ${y === read ? "bg-accent-bright" : "bg-accent opacity-70"}`}
             style={{ height: `${(y.value_usd / most) * 100}%`, minHeight: y.value_usd ? 2 : 0 }}
           />
         ))}
@@ -151,7 +151,7 @@ export function Concentration({ shares }: { shares: number[] }) {
             <path
               d={shares.map((s, i) => `${i ? "L" : "M"}${(i / steps) * 100} ${100 - s * 100}`).join("")}
               fill="none"
-              stroke="var(--color-brass)"
+              stroke="var(--color-accent)"
               strokeWidth="2"
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
@@ -159,7 +159,7 @@ export function Concentration({ shares }: { shares: number[] }) {
           </svg>
           <span
             aria-hidden
-            className="absolute size-2.5 -translate-1/2 rounded-full border-2 border-bench bg-brass"
+            className="absolute size-2.5 -translate-1/2 rounded-full border-2 border-bench bg-accent"
             style={{ left: `${x}%`, top: `${y}%` }}
           />
         </div>
