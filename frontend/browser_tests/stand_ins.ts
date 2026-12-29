@@ -835,15 +835,20 @@ export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
     async ({ page, allowErrors }, run) => {
       const site = new StandIns();
       const errors: string[] = [];
-      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("pageerror", (e) => {
+        // Safari, about once in 400 tests, on leaving a page while it loads: a cancelled request, whose
+        // sender could not be found (ours all catch it). One lost on a page that stays is reported below,
+        // and by the same test in Chrome, which words it differently.
+        if (!e.message.endsWith("Load failed")) errors.push(e.message);
+      });
       page.on("console", (m) => {
         // A refused request logs this line too; the page's own message is what we check.
         if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text());
       });
       page.on("requestfailed", (r) => {
-        // Leaving a page cancels what it was still loading (ERR_ABORTED), which is fine.
+        // Leaving a page cancels what it was still loading, which is fine. The second is Safari's word.
         const why = r.failure()?.errorText;
-        if (r.url().startsWith(SITE) && why !== "net::ERR_ABORTED") errors.push(`${r.url()} ${why}`);
+        if (r.url().startsWith(SITE) && !["net::ERR_ABORTED", "cancelled"].includes(why ?? "")) errors.push(`${r.url()} ${why}`);
       });
       page.on("response", (r) => {
         if (r.url().startsWith(SITE) && r.status() >= 400) errors.push(`${r.url()} ${r.status()}`);

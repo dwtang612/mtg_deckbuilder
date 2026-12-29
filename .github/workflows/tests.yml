@@ -1,6 +1,7 @@
-# Every pull request's checks, as six jobs that run side by side and show as six checks: lint,
+# Every pull request's checks, as seven jobs that run side by side and show as seven checks: lint,
 # unit_tests (no database), db_tests (throwaway Postgres 17), frontend, browser_tests (with a
-# trade between two players against the real API), terraform. A branch ruleset makes them required, and deploy_api.yml reuses this file as the gate before
+# trade between two players against the real API), safari_tests (the same browser tests in Safari's
+# engine), terraform. A branch ruleset makes them required, and deploy_api.yml reuses this file as the gate before
 # every deploy. Needs no secrets, so pull requests from forks run it safely.
 #
 # Every tool is named by its exact version, so the same code gives the same answer on any day; raise
@@ -165,6 +166,29 @@ jobs:
           # A throwaway database in this job only; the test builds its own next to it.
           DATABASE_URL: postgresql://mtg:mtg@localhost:5432/mtg_deckbuilder
         run: npm run test:trades
+
+  safari_tests:
+    # The browser tests again, in WebKit: Safari's engine, which most iPhone browsers use too.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 26.15.0
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Get Safari's engine and what it needs on Linux
+        run: npm run browser:safari -- --with-deps
+      - name: Browser tests in Safari's engine (builds the site first)
+        run: npm run test:browser:safari
 
   terraform:
     runs-on: ubuntu-26.04

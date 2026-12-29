@@ -24,6 +24,14 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.5.2",
+    day: "2026-12-29",
+    title: "A fix for Safari",
+    fixed: [
+      "In Safari, closing a card or the friends window lost your place on the page for the keyboard. It now returns to the button you pressed.",
+    ],
+  },
+  {
     version: "1.5.1",
     day: "2026-12-29",
     title: "Pages that load in from top to bottom",

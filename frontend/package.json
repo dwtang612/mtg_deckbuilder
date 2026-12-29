@@ -1,6 +1,6 @@
 {
   "name": "mtgdeckwright",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "private": true,
   "scripts": {
     "dev": "next dev --port 3000",
@@ -9,8 +9,10 @@
     "lint": "eslint .",
     "test": "vitest run",
     "browser": "playwright install --no-shell chromium",
+    "browser:safari": "playwright install webkit",
     "test:browser": "playwright test",
     "test:browser:slow": "SLOW_MACHINE=1 playwright test --timeout=60000",
+    "test:browser:safari": "SAFARI=1 playwright test",
     "test:trades": "playwright test --config playwright_trades.config.ts"
   },
   "dependencies": {

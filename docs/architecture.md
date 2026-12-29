@@ -46,7 +46,9 @@ below and in code comments, as history only.
   (see "Dashboard"). Live
 - [x] Version 1.5, swapping the cards of an agreed trade, 2026-12-29 (see "Trades"). Live
 - [x] Version 1.5.1, pages that load in downwards (see "Cascade") and tests of a whole trade and its speed,
-  2026-12-29, on branch `version_1.5.1`. Awaiting review
+  2026-12-29. Live
+- [x] Version 1.5.2, the browser tests in Safari's engine and the fault they found, 2026-12-29, on branch
+  `version_1.5.2`. Awaiting review
 - [ ] **Next: version 2.0**, paid AI deck upgrades
 - [ ] No version yet: the phone layout in detail, the hosted MCP server
 - [ ] By about 2027-03-19, whatever the version: the end of Google's free trial (see "Deployment" below)
@@ -1258,6 +1260,10 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   Supabase inside the browser, typed with the site's own types; an unplanned request or browser
   error fails the test. What they cannot show is that the real services still answer that way:
   that takes the live tests in 5d.
+- **Safari** (2026-12-29, `npm run test:browser:safari`): the same browser tests in WebKit, the engine of Safari
+  and of most browsers on an iPhone. Not a real iPhone: touch, the on-screen keyboard and Apple's own
+  additions are untested. Its first run found that Safari does not focus a clicked button, so a closed
+  window had nowhere to return to; `components/click_focus.tsx` does it for every button.
 - **Two players for real** (2026-12-29, `trade_tests/`, `npm run test:trades`; needs Postgres and uv). Ann and
   Ben, in a browser each, become friends, trade and see both collections change. Sign-in tokens, the API and
   the database are the real code: `backend/tests/trade_server.py` serves it as `mtg_app` from
@@ -1373,11 +1379,11 @@ The API runs as one container on Cloud Run in `us-east4` (Virginia, next to Supa
 - **Least privilege.** The runtime account can read its one secret, nothing else. The
   deployer can push to the one registry, update the one service, and run it as the runtime
   account; it cannot read the secret or change permissions.
-- **Tests on every pull request** (`.github/workflows/tests.yml`), as six jobs that run
+- **Tests on every pull request** (`.github/workflows/tests.yml`), as seven jobs that run
   side by side: `lint` (ruff), `unit_tests` (every test that needs no database,
   `pytest -m "not db and not live"`), `db_tests` (the rest, against a throwaway Postgres 17,
   `pytest -m db`, with `TEST_DB_REQUIRED=1` so a missing database fails instead of skipping),
-  `frontend` (lint, unit tests, build), `browser_tests` (the built site in Chrome, then two players trading against the real API) and
+  `frontend` (lint, unit tests, build), `browser_tests` (the built site in Chrome, then two players trading against the real API), `safari_tests` (the same in Safari's engine) and
   `terraform` (`fmt` and `validate`). `conftest.py` marks a test `db` automatically when it
   uses the test database, so no list needs keeping up to date. No secrets, so fork pull requests
   run it safely. A branch ruleset on `main` makes the checks required: changes reach `main` only
@@ -1536,6 +1542,8 @@ cd frontend && npm install && npm run dev   # the website on :3000 (cp .env.exam
 cd frontend && npm run browser              # the test browser, once per Playwright version
 cd frontend && npm run test:browser         # the site's main journeys in Chrome (builds it first)
 cd frontend && npm run test:browser:slow    # the same on a simulated slow machine
+cd frontend && npm run browser:safari       # Safari's engine, once per Playwright version
+cd frontend && npm run test:browser:safari  # the browser tests in it
 cd frontend && npm run test:trades          # two players trade, against the real API and a throwaway database
 
 scripts/dev_server.sh          # database up if needed, then the API on :8010 with --reload

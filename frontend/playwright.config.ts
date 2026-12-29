@@ -1,6 +1,8 @@
 import { defineConfig } from "@playwright/test";
 import { API, AUTH, SITE } from "./browser_tests/addresses";
 
+const SAFARI = process.env.SAFARI === "1";
+
 // Drives the finished site, security policy included, in the one exact Chrome that this version of
 // Playwright names: the same here and on GitHub. Get it with `npm run browser`. The API and Supabase are stand-ins: see stand_ins.ts.
 export default defineConfig({
@@ -13,7 +15,9 @@ export default defineConfig({
   retries: 0, // a test that passes on the second try is a fault to find, not to hide
   use: {
     baseURL: SITE,
-    channel: "chromium", // the full browser, as visitors have, not the cut-down one for tests
+    // `npm run test:browser:safari`: Safari's engine. Else the full Chrome, as visitors have, not the
+    // cut-down one for tests.
+    ...(SAFARI ? { browserName: "webkit" as const } : { channel: "chromium" }),
     trace: "retain-on-failure",
     locale: "en-US",
     timezoneId: "UTC",
