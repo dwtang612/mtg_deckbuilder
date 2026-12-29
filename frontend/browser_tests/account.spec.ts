@@ -14,6 +14,27 @@ test("a wrong password is refused in plain words", async ({ page }) => {
   await expect(page.getByText("raw provider text")).toHaveCount(0);
 });
 
+test("signing in before the page has started never puts the password in the address", async ({ page }) => {
+  let start = () => {};
+  const started = new Promise<void>((done) => (start = done));
+  await page.route("**/_next/static/chunks/*.js", async (route) => {
+    await started;
+    await route.fallback();
+  });
+  const asked: string[] = [];
+  page.on("request", (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && asked.push(r.url()));
+  await page.goto("/sign_in/?next=%2Fcollection%2F", { waitUntil: "commit" });
+  await page.getByLabel("Email").fill(PLAYER.email);
+  await page.getByLabel("Password").fill(PLAYER.password);
+  const button = page.getByRole("main").getByRole("button", { name: "Sign in" });
+  await expect(button).toBeDisabled();
+  await page.getByLabel("Password").press("Enter");
+  start();
+  await button.click(); // with what was typed before
+  await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
+  expect(asked).toHaveLength(1); // the page was never sent off by the browser itself
+});
+
 test("creating an account says what is kept", async ({ page }) => {
   await page.goto("/sign_in/");
   await page.getByRole("button", { name: "Create an account" }).click();

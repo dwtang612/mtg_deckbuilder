@@ -47,7 +47,7 @@ below and in code comments, as history only.
 - [x] Version 1.5, swapping the cards of an agreed trade, 2026-12-29 (see "Trades"). Live
 - [x] Version 1.5.1, pages that load in downwards (see "Cascade") and tests of a whole trade and its speed,
   2026-12-29. Live
-- [x] Version 1.5.2, the browser tests in Safari's engine and the fault they found, 2026-12-29, on branch
+- [x] Version 1.5.2, the browser tests in Safari's engine and the two faults they found, 2026-12-29, on branch
   `version_1.5.2`. Awaiting review
 - [ ] **Next: version 2.0**, paid AI deck upgrades
 - [ ] No version yet: the phone layout in detail, the hosted MCP server
@@ -1262,7 +1262,8 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   that takes the live tests in 5d.
 - **Safari** (2026-12-29, `npm run test:browser:safari`): the same browser tests in WebKit, the engine of Safari
   and of most browsers on an iPhone. Not a real iPhone: touch, the on-screen keyboard and Apple's own
-  additions are untested. Its first run found that Safari does not focus a clicked button, so a closed
+  additions are untested. Its wording of errors differs between a Mac and
+  GitHub's Linux. Its first run found that Safari does not focus a clicked button, so a closed
   window had nowhere to return to; `components/click_focus.tsx` does it for every button.
 - **Two players for real** (2026-12-29, `trade_tests/`, `npm run test:trades`; needs Postgres and uv). Ann and
   Ben, in a browser each, become friends, trade and see both collections change. Sign-in tokens, the API and
@@ -1309,6 +1310,10 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
     secret key in Supabase (Authentication, Bot and Abuse Protection). The other way round, nobody can
     sign in. If sign-in ever breaks, switching it off in Supabase restores it at once.
   - `localhost` is one of the widget's hostnames, since the local site uses the real Supabase.
+- **A form in the built page** can be sent before our script runs, and then the browser sends it itself, with
+  every field in the address. Only the sign-in form is in the built HTML; its button stays disabled until the
+  page has started, which holds back Enter too, and what was typed by then is kept (version 1.5.2, found by
+  the Safari tests on GitHub's slower machines). Do the same for any form drawn before sign-in is known.
 - **Leaked passwords** (2026-12-23, `src/lib/leaked_password.ts`) are refused for a new account and a
   new password. Supabase's own check needs its paid plan, so the browser asks Have I Been Pwned's
   free lookup: it sends five characters of the password's hash, never the password or the whole hash,

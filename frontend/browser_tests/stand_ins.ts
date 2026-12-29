@@ -846,9 +846,10 @@ export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
         if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text());
       });
       page.on("requestfailed", (r) => {
-        // Leaving a page cancels what it was still loading, which is fine. The second is Safari's word.
+        // Leaving a page cancels what it was still loading, which is fine. Safari's engine words it its
+        // own way on each system: "cancelled" on a Mac, "Load request cancelled" on Linux, as on GitHub.
         const why = r.failure()?.errorText;
-        if (r.url().startsWith(SITE) && !["net::ERR_ABORTED", "cancelled"].includes(why ?? "")) errors.push(`${r.url()} ${why}`);
+        if (r.url().startsWith(SITE) && !/ERR_ABORTED$|cancelled$/.test(why ?? "")) errors.push(`${r.url()} ${why}`);
       });
       page.on("response", (r) => {
         if (r.url().startsWith(SITE) && r.status() >= 400) errors.push(`${r.url()} ${r.status()}`);

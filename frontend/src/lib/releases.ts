@@ -26,8 +26,9 @@ export const RELEASES: [Release, ...Release[]] = [
   {
     version: "1.5.2",
     day: "2026-12-29",
-    title: "A fix for Safari",
+    title: "Safer sign-in, and a fix for Safari",
     fixed: [
+      "On a slow connection, pressing Sign in before the page had finished loading reloaded it, with your email and password in the address bar and so in your browser's history. The button now waits until the page is ready, and keeps what you typed. If you have seen this happen, choose a new password.",
       "In Safari, closing a card or the friends window lost your place on the page for the keyboard. It now returns to the button you pressed.",
     ],
   },
