@@ -16,7 +16,7 @@ function OpenFriends() {
   const router = useRouter();
   useEffect(() => {
     setOpen(true);
-    router.replace("/");
+    router.replace("/dashboard/");
   }, [setOpen, router]);
   return <p className="text-muted">Opening your friends...</p>;
 }

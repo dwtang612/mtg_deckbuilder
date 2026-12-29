@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { longDay } from "@/lib/format";
 import { GROUPS, RELEASES, shown } from "@/lib/releases";
 
-export const metadata: Metadata = { title: "What's new" };
+export const metadata: Metadata = { title: "Release Notes" };
 
 export default function Updates() {
   return (
     <div className="max-w-2xl">
-      <h1 className="title">What&apos;s new</h1>
+      <h1 className="title">Release Notes</h1>
       <div className="mt-8 divide-y divide-line border-t border-line">
         {RELEASES.map(({ version, day, title, ...changes }) => (
           <section key={version} aria-labelledby={`v${version}`} className="py-8">

@@ -47,7 +47,7 @@ test("every form passes the check that you are a person, each time anew", async 
   await expect(main).toContainText("The check that you are a person did not pass.");
   site.checkRefuses = false;
   await submit.click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/dashboard/");
 });
 
 test("a blocked check is explained, and can be tried again", async ({ page, site }) => {
@@ -60,7 +60,7 @@ test("a blocked check is explained, and can be tried again", async ({ page, site
   await expect(page.getByText("Cloudflare could not check that you are a person.")).toBeVisible();
   site.checkIsBlocked = false;
   await submit.click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/dashboard/");
 });
 
 for (const [code, words] of [
@@ -136,7 +136,7 @@ test("a player without a username chooses one first, and it stands in for the em
   await account.click();
   await expect(page.getByRole("heading", { name: "New_Name" })).toBeVisible();
   await expect(page.getByText(PLAYER.email)).toBeVisible(); // the one page that shows it
-  await page.goto("/");
+  await page.goto("/dashboard/");
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible(); // asked only once
   await expect(page.locator("body")).not.toContainText(PLAYER.email);
 });
@@ -221,7 +221,7 @@ test("signing in goes back to the page it was asked from", async ({ page }) => {
   await signOut(page);
   await page.goto("/sign_in/?next=https://elsewhere.test/"); // someone else's link
   await signInHere();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/dashboard/");
 });
 
 test("a slow sign-out leaves a player who has moved on where they are", async ({ page }) => {
@@ -263,7 +263,7 @@ test("confirming an email signs the player in", async ({ page, site }) => {
   site.emailCode = CODE;
   await page.goto(`/confirm/#token_hash=${CODE}&type=email`);
   await page.getByRole("button", { name: "Confirm my email" }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/dashboard/");
   await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
 });
 

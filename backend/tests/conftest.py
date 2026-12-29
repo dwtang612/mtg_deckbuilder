@@ -102,7 +102,7 @@ def db_url() -> str:
 def conn(db_url: str):
     with psycopg.connect(db_url, autocommit=True) as c:
         c.execute(
-            "TRUNCATE cards, printings, inventory_items, sync_runs, legality_changes,"
+            "TRUNCATE cards, printings, sets, inventory_items, sync_runs, legality_changes,"
             " collection_values, owned_prices, players, friendships, blocks, trades, trade_items"
             " RESTART IDENTITY"
         )

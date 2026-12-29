@@ -20,6 +20,7 @@ import type {
   NewCopies,
   Printing,
   PrintingRow,
+  SetRelease,
   SharedEntry,
   Totals,
   Trade,
@@ -92,6 +93,17 @@ const PRINTINGS: Record<string, Printing[]> = {
   ],
   [CARDS[1]!.oracle_id]: [printing(3, "NEW 34", { prices: { usd: 0.7, usd_foil: null, usd_etched: null } })],
   [CARDS[2]!.oracle_id]: [printing(4, "NEW 56", { images: CARDS[2]!.images })],
+};
+
+const inSet = (p: Printing, query: URLSearchParams) =>
+  !query.get("set") || p.code.split(" ")[0] === query.get("set")!.toUpperCase();
+
+/** A printing as the lists show it. */
+export const rowOf = (cardIndex: number, printingIndex: number): PrintingRow => {
+  const card = CARDS[cardIndex]!;
+  const p = PRINTINGS[card.oracle_id]![printingIndex]!;
+  const [set_code = "", collector_number = ""] = p.code.split(" ");
+  return { ...card, ...p, price_usd: p.prices.usd, set_code, collector_number };
 };
 
 const PACK_CARD = 0.4; // what the API counts for a copy without a price of its own
@@ -273,6 +285,9 @@ export class StandIns {
   history: DayValue[] = [];
   dashboard: Partial<DashboardData> = {};
   movers: Partial<Record<string, Movers>> = {};
+
+  /** The home page's timeline. */
+  sets: SetRelease[] = [];
 
   /** Recent changes of what is legal. */
   bans: LegalityChange[] = [];
@@ -561,6 +576,7 @@ export class StandIns {
       this.decklists.push(decklist);
       return reply(200, checkDeck(decklist, format));
     }
+    if (path === "GET /api/sets/timeline") return reply(200, { sets: this.sets });
     if (path === "GET /api/legality/changes") return reply(200, { changes: this.bans });
     if (url.pathname.startsWith("/api/cards")) {
       if (token) return null; // card data is public: the sign-in must not be sent along
@@ -572,13 +588,14 @@ export class StandIns {
         (c) =>
           (matches(c.name, "", query.get("q")) ||
             PRINTINGS[c.oracle_id]!.some((p) => matches("", p.code, query.get("q")))) &&
+          PRINTINGS[c.oracle_id]!.some((p) => inSet(p, query)) &&
           holds(c.type_line, query.get("type")) &&
           ofColors(c, query),
       );
       if (path === "GET /api/cards") return reply(200, { total: found.length, cards: found });
       if (path !== "GET /api/cards/printings") return null;
       const rows: PrintingRow[] = found.flatMap((c) =>
-        PRINTINGS[c.oracle_id]!.filter((p) => matches(c.name, p.code, query.get("q"))).map((p) => {
+        PRINTINGS[c.oracle_id]!.filter((p) => matches(c.name, p.code, query.get("q")) && inSet(p, query)).map((p) => {
           const [set_code = "", collector_number = ""] = p.code.split(" ");
           return { ...c, ...p, images: p.images, price_usd: p.prices.usd, set_code, collector_number };
         }),

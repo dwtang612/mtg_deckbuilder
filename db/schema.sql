@@ -167,6 +167,18 @@ $$;
 CREATE INDEX IF NOT EXISTS printings_oracle_id_idx ON printings (oracle_id);
 ALTER TABLE sync_runs DROP COLUMN IF EXISTS cards_embedded;
 
+-- Every set Scryfall lists (version 1.4), one short row each: what `printings` cannot say is which
+-- sets are releases of their own and which are the promos, tokens and Commander decks beside them.
+CREATE TABLE IF NOT EXISTS sets (
+    code        TEXT PRIMARY KEY,                  -- lowercase, as printings.set_code
+    name        TEXT    NOT NULL,
+    set_type    TEXT    NOT NULL,                  -- expansion, core, commander, promo, token...
+    parent_code TEXT,                              -- the set it belongs to, if any
+    released_at DATE,
+    digital     BOOLEAN NOT NULL,
+    icon_uri    TEXT                               -- the set's symbol, on Scryfall's server
+);
+
 -- A player's collection (Phase 4c): copies of printings. user_id is the Supabase user ID from
 -- the verified sign-in token, never from request input. One row per printing, finish,
 -- condition and language; adding copies increments quantity, removing the last deletes it.
@@ -357,7 +369,7 @@ END
 $$;
 
 GRANT USAGE ON SCHEMA public TO mtg_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON cards, printings, inventory_items, sync_runs TO mtg_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON cards, printings, sets, inventory_items, sync_runs TO mtg_app;
 GRANT SELECT, INSERT ON legality_changes TO mtg_app;  -- history: written by the trigger, never edited
 GRANT SELECT, INSERT, UPDATE ON collection_values TO mtg_app;  -- deleted only with the account
 GRANT SELECT, INSERT, DELETE ON owned_prices TO mtg_app;       -- old records are thinned out
@@ -378,7 +390,7 @@ DO $$
 DECLARE
     t TEXT;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['cards', 'printings', 'inventory_items', 'sync_runs', 'legality_changes',
+    FOREACH t IN ARRAY ARRAY['cards', 'printings', 'sets', 'inventory_items', 'sync_runs', 'legality_changes',
                              'collection_values', 'owned_prices', 'players',
                              'friendships', 'blocks', 'trades', 'trade_items'] LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);

@@ -22,7 +22,7 @@ describe("the page's address", () => {
   it("is empty for an empty search", () => expect(writeSearch(EMPTY)).toBe(""));
   it("brings back every part of a search", () => {
     const search: Search = {
-      q: "Fire // Ice & 100%", text: "draw a card", type: "Instant", format: "modern",
+      q: "Fire // Ice & 100%", set: "MUL", text: "draw a card", type: "Instant", format: "modern",
       colors: "UR", some: "1", manaFrom: "0", mana: "3", priceFrom: "0.25", price: "1.5", rarity: "rare", sort: "price_asc",
       view: "printings", page: 3,
     };

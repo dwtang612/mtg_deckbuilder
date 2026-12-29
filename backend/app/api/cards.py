@@ -129,6 +129,10 @@ MIN_CMC = Annotated[float | None, Query(ge=0, le=20)]
 MAX_CMC = Annotated[float | None, Query(ge=0, le=20)]
 MIN_PRICE = Annotated[float | None, Query(ge=0)]
 MAX_PRICE = Annotated[float | None, Query(ge=0)]
+SET = Annotated[
+    str | None,
+    Query(alias="set", max_length=10, description="only this set's cards, by its code: MUL"),
+]
 RARITY = Annotated[str | None, Query(description=", ".join(RARITIES))]
 LIMIT = Annotated[int, Query(ge=1, le=120)]
 OFFSET = Annotated[int, Query(ge=0)]
@@ -190,6 +194,7 @@ def card_filters(
     identity_all: bool = False,
     min_cmc: float | None = None,
     min_price: float | None = None,
+    set_code: str | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """WHERE fragments (fixed text only) and their bound values, shared by both listings and, for
     what describes a card, the collection.
@@ -247,6 +252,14 @@ def card_filters(
             "p.rarity = %(rarity)s" if printings else "c.rarities @> ARRAY[%(rarity)s]::text[]"
         )
         params["rarity"] = rarity
+    if set_code:
+        where.append(
+            "p.set_code = %(set_code)s"
+            if printings
+            else "c.oracle_id IN"
+            " (SELECT s.oracle_id FROM browse_printings s WHERE s.set_code = %(set_code)s)"
+        )
+        params["set_code"] = set_code.strip().lower()
     return where, params
 
 
@@ -314,6 +327,7 @@ def list_cards(
     min_price: MIN_PRICE = None,
     max_price: MAX_PRICE = None,
     rarity: RARITY = None,
+    set_code: SET = None,
     limit: LIMIT = 60,
     offset: OFFSET = 0,
     sort: SORT = "popular",
@@ -333,6 +347,7 @@ def list_cards(
         identity_all=identity_all,
         min_cmc=min_cmc,
         min_price=min_price,
+        set_code=set_code,
     )
     key = ("cards", _cache_key(params), sort, limit, offset)
     if (hit := listing_cache.get(key)) is not None:
@@ -366,6 +381,7 @@ def list_printings(
     min_price: MIN_PRICE = None,
     max_price: MAX_PRICE = None,
     rarity: RARITY = None,
+    set_code: SET = None,
     limit: LIMIT = 60,
     offset: OFFSET = 0,
     sort: SORT = "popular",
@@ -388,6 +404,7 @@ def list_printings(
         identity_all=identity_all,
         min_cmc=min_cmc,
         min_price=min_price,
+        set_code=set_code,
     )
     key = ("printings", _cache_key(params), sort, limit, offset)
     if (hit := listing_cache.get(key)) is not None:
@@ -405,27 +422,10 @@ def list_printings(
             "LIMIT %(limit)s OFFSET %(offset)s"
         )
         ids = [r["scryfall_id"] for r in conn.execute(ids_sql, params).fetchall()]
-        rows = conn.execute(
-            """
-            SELECT p.scryfall_id AS sid, c.oracle_id::text, c.name, c.layout, c.mana_cost,
-                   c.cmc, c.type_line, c.oracle_text, c.color_identity, c.legalities,
-                   c.game_changer, c.edhrec_rank, c.scryfall_uri,
-                   LEAST(p.usd, p.usd_foil, p.usd_etched) AS prices_usd,
-                   COALESCE(p.image_uris, c.image_uris) AS image_uris,
-                   p.scryfall_id::text, p.set_code, p.set_name, p.collector_number, p.rarity,
-                   p.released_at, p.usd, p.usd_foil, p.usd_etched
-            FROM printings p JOIN cards c USING (oracle_id)
-            WHERE p.scryfall_id = ANY(%s)
-            """,
-            (ids,),
-        ).fetchall()
+        printings = printings_by_id(conn, ids)
         count_sql = f"SELECT count(*) AS total {frm} {matching}"
         total = _total(conn, count_sql, params, offset, len(ids), limit)
-    by_id = {r["sid"]: r for r in rows}
-    result = {
-        "total": total,
-        "printings": [_shape_printing(by_id[i]) for i in ids if i in by_id],
-    }
+    result = {"total": total, "printings": printings}
     listing_cache.put(key, result)
     return result
 
@@ -482,6 +482,26 @@ def cards_by_id(conn: psycopg.Connection, oracle_ids: list[Any]) -> dict[str, di
         (oracle_ids,),
     ).fetchall()
     return {r["oracle_id"]: _shape(r) for r in rows}
+
+
+def printings_by_id(conn: psycopg.Connection, scryfall_ids: list[Any]) -> list[dict[str, Any]]:
+    """These printings as the listing shows them, in the order given."""
+    rows = conn.execute(
+        """
+        SELECT p.scryfall_id AS sid, c.oracle_id::text, c.name, c.layout, c.mana_cost,
+               c.cmc, c.type_line, c.oracle_text, c.color_identity, c.legalities,
+               c.game_changer, c.edhrec_rank, c.scryfall_uri,
+               LEAST(p.usd, p.usd_foil, p.usd_etched) AS prices_usd,
+               COALESCE(p.image_uris, c.image_uris) AS image_uris,
+               p.scryfall_id::text, p.set_code, p.set_name, p.collector_number, p.rarity,
+               p.released_at, p.usd, p.usd_foil, p.usd_etched
+        FROM printings p JOIN cards c USING (oracle_id)
+        WHERE p.scryfall_id = ANY(%s)
+        """,
+        (scryfall_ids,),
+    ).fetchall()
+    by_id = {r["sid"]: r for r in rows}
+    return [_shape_printing(by_id[i]) for i in scryfall_ids if i in by_id]
 
 
 def _shape(r: dict[str, Any]) -> dict[str, Any]:

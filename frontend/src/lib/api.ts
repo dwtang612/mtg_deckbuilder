@@ -367,6 +367,21 @@ export async function getLegalityChanges(days: number, signal: AbortSignal): Pro
   );
 }
 
+/** A set on the home page's timeline: "known" counts its different cards, "cards" holds a few of them. */
+export interface SetRelease {
+  code: string;
+  name: string;
+  released_at: string;
+  icon: string | null;
+  known: number;
+  cards: PrintingRow[];
+}
+
+/** The newest sets and those announced, oldest first. */
+export async function getTimeline(signal: AbortSignal): Promise<SetRelease[]> {
+  return (await (await sendPublic("/api/sets/timeline", { signal })).json()).sets;
+}
+
 /** Where the names offered while typing come from. */
 export type NameSource = "cards" | "mine" | "friend";
 

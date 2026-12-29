@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CardDialog } from "@/components/card_dialog";
-import { CardFilters, options } from "@/components/card_filters";
+import { CardFilters, Field, options } from "@/components/card_filters";
 import { CardTile, WALL } from "@/components/card_tile";
 import { Choice } from "@/components/choice";
 import { Notice } from "@/components/notice";
@@ -109,7 +109,17 @@ function Cards() {
           onType={(q) => type({ q })}
           onChoose={(q) => choose({ q })}
         />
-        <CardFilters filters={search} type={type} choose={choose} />
+        <CardFilters filters={search} type={type} choose={choose}>
+          <Field label="Set code">
+            <input
+              className="field"
+              maxLength={10}
+              placeholder="MUL"
+              value={search.set}
+              onChange={(e) => type({ set: e.target.value })}
+            />
+          </Field>
+        </CardFilters>
         <div className="min-w-0 lg:col-start-2">
           <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
             <p role="status" className="text-sm text-muted tabular-nums">
@@ -117,7 +127,7 @@ function Cards() {
                 ? "Searching..."
                 : found && plural(found.total, found.view === "cards" ? "card" : "printing")}
             </p>
-            {(activeFilters(search) > 0 || search.q) && (
+            {(activeFilters(search) > 0 || search.q || search.set) && (
               <button
                 className="link min-h-10 text-sm"
                 onClick={() => choose({ ...EMPTY, view: search.view, sort: search.sort })}

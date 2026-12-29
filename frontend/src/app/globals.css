@@ -69,7 +69,13 @@
     scrollbar-gutter: stable; /* or a page too short to scroll would stand a little to the right */
     scroll-padding-top: 4.75rem; /* the header stays in view: never scroll something under it */
   }
+  @media (width < 48rem) {
+    html {
+      scroll-padding-top: 6.75rem; /* a player's menu has a line of its own there */
+    }
+  }
   body {
+    overflow-x: clip; /* the home page's cards run on to the edge of the window */
     font-family: var(--font-sans);
     color: var(--color-ink);
     background: radial-gradient(70rem 32rem at 50% 0, var(--glow), transparent) no-repeat;
@@ -99,6 +105,27 @@
   /* One width for every page, so the header never moves on going from one to another. */
   .page_width {
     @apply mx-auto w-full max-w-6xl;
+  }
+  .menu {
+    @apply relative flex h-15 items-center px-3 sm:gap-6 sm:px-6;
+  }
+  /* A second line on a phone, there from the first paint in a browser with a saved sign-in. */
+  .menu_player,
+  [data-player] .menu_unknown {
+    @apply max-md:h-23 max-md:items-start max-md:pt-2.5;
+  }
+  /* A row that slides sideways when it does not fit. */
+  .slides {
+    @apply overflow-x-auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+  }
+  /* Scryfall draws the symbols of sets in black. */
+  .set_symbol {
+    filter: invert(1);
+  }
+  [data-theme="light"] .set_symbol {
+    filter: none;
   }
   .title {
     @apply text-3xl font-semibold tracking-tight;

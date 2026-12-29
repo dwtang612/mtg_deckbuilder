@@ -32,7 +32,6 @@ import { useSession, type SignedIn } from "./session";
 export const covers = () => !matchMedia("(min-width: 40rem)").matches;
 /** The address that opens the window and moves on to the dashboard. */
 export const FRIENDS_PATH = "/friends/";
-const HEADER = 61; // its height in pixels from that width up
 
 const FriendsContext = createContext<{ open: boolean; setOpen: (open: boolean) => void }>({
   open: false,
@@ -98,9 +97,10 @@ function useDragging(ref: RefObject<HTMLDialogElement | null>) {
       if (!grip.current) return;
       const { x, y, from, box } = grip.current;
       const page = document.documentElement;
+      const header = document.querySelector("header")!.offsetHeight;
       setOffset({
         x: from.x + within(e.clientX - x, -box.left, page.clientWidth - box.right),
-        y: from.y + within(e.clientY - y, HEADER - box.top, page.clientHeight - box.bottom),
+        y: from.y + within(e.clientY - y, header - box.top, page.clientHeight - box.bottom),
       });
     },
     onPointerUp: drop,
@@ -133,7 +133,7 @@ function FriendsWindow({
       aria-label="Friends"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
       style={{ translate: `${offset.x}px ${offset.y}px` }}
-      className="fixed inset-x-0 top-15 bottom-0 z-10 m-0 flex h-auto max-h-none w-full max-w-none flex-col border-line bg-panel p-0 text-ink sm:top-auto sm:right-4 sm:bottom-4 sm:left-auto sm:h-[min(38rem,calc(100dvh-6.5rem))] sm:w-88 sm:rounded-2xl sm:border sm:shadow-2xl"
+      className="fixed inset-x-0 top-23 bottom-0 z-10 m-0 flex h-auto max-h-none w-full max-w-none flex-col border-line bg-panel p-0 text-ink sm:top-auto sm:right-4 sm:bottom-4 sm:left-auto sm:h-[min(38rem,calc(100dvh-8.5rem))] md:h-[min(38rem,calc(100dvh-6.5rem))] sm:w-88 sm:rounded-2xl sm:border sm:shadow-2xl"
     >
       <div
         {...bar}

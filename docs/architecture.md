@@ -40,6 +40,9 @@ below and in code comments, as history only.
   - [x] A shorter wait when the API has been asleep, 2026-12-29 (see "Deployment"). Awaiting review
   - [x] A look inspired by Steam on every page, from a mock-up Dennis approved, 2026-12-28: charcoal and
     violet, a new home page, a search bar on every page (see "Website"). Reviewed
+  - [x] A timeline of set releases on the home page, from a mock-up Dennis approved, 2026-12-29 (see
+    "Website"). Awaiting review. Needs `db/schema.sql` applied before the merge (the `sets` table)
+  - [x] The dashboard on a page of its own, reached from the menu, 2026-12-29. Awaiting review
 - [ ] **Next: version 1.5**, swapping the cards of an agreed trade
 - [ ] Version 2.0, paid AI deck upgrades
 - [ ] No version yet: the phone layout in detail, the hosted MCP server
@@ -452,10 +455,11 @@ Request flow for `/deck/suggest`:
 | `POST /deck/validate` | none | free | parse, resolve, validate; returns cards (each with its `card`, the same fields as `/api/cards`), issues, parse errors, stats |
 | `POST /deck/analyze` | `X-Provider-Key` | ai | the above, then a Claude audit (simple tier), cached |
 | `POST /deck/suggest` | `X-Provider-Key` | ai | audit (cached or fresh), then the upgrade agent (deckbuilding tier), then validator re-checks; each add carries its `card` |
-| `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `type=` and `text=` hold words to find in any order, with "quotes" for words kept together; `min_cmc`, `max_cmc`, `min_price` and `max_price` are the ends of a range (a card without a price is in none); `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; `identity=UR` keeps cards of only those colors, and colorless ones only if `C` is among the letters (Dennis, 2026-12-23); `identity_all=true` wants all of the colors in one card, which the site asks for when several are chosen, unless told that some will do (2026-12-24); each card carries `legalities` (every format's status) |
+| `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `type=` and `text=` hold words to find in any order, with "quotes" for words kept together; `min_cmc`, `max_cmc`, `min_price` and `max_price` are the ends of a range (a card without a price is in none); `rarity=` keeps cards with any printing of that rarity; `set=` keeps one set's cards, by its code (`q=` also finds names holding it); `format=` takes any of the 23 formats; `identity=UR` keeps cards of only those colors, and colorless ones only if `C` is among the letters (Dennis, 2026-12-23); `identity_all=true` wants all of the colors in one card, which the site asks for when several are chosen, unless told that some will do (2026-12-24); each card carries `legalities` (every format's status) |
 | `GET /api/cards/names?q=` | none | free | up to 8 card names to offer while typing (`q` 2 to 100 characters): names starting with it, then names with a word that does, then the rest, most played first |
 | `GET /api/inventory/names?q=`, `GET /api/friends/collection/names?username=&q=` | sign-in | free | the same, only of cards you own or a friend owns; the friend's is refused exactly as their collection is |
 | `GET /api/cards/{oracle_id}/legality` | none | free | the card's status in every format, and its recorded changes newest first (at most 200) |
+| `GET /api/sets/timeline` | none | free | the last three main sets and up to five to come, oldest first: name, day, symbol, how many different cards are known and the nine dearest |
 | `GET /api/legality/changes?format=&days=30&limit=100` | none | free | recent bans, unbans, restrictions and rotations across all cards (days 1 to 366, limit up to 500) |
 | `GET /api/cards/printings` | none | free | every paper printing of the matching cards (same filters; price, `max_price` and `rarity` are the printing's own), with set, number and rarity. Sorts by any column, both ways: the card sorts plus `type_`, `rarity_`, `set_` (name) and `code_` with `asc` or `desc`, and `newest` |
 | `GET /api/printings?set=C21&number=263` | none | free | one printing by its code (set case-insensitive); 404 if none |
@@ -590,7 +594,7 @@ compared, so a format Scryfall adds or drops is not a change for 35,000 cards. S
 Scryfall publishes only current status, so earlier bans cannot be backfilled. Goes with its
 card when the card is pruned. `mtg_app` may insert and read it, never edit it.
 
-`sync_runs`: one row per ingestion run (card and printing counts, status, error). `printings`: one row per paper printing (Phase 4, below).
+`sync_runs`: one row per ingestion run (card and printing counts, status, error). `printings`: one row per paper printing (Phase 4, below). `sets` (2026-12-29): every set Scryfall lists, with its type, parent, day and symbol.
 `collection_values` and `owned_prices`: value history (Phase 8a, below). `players`: usernames and whether the collection is private; `friendships` and `blocks`: friends (below). `trades` and `trade_items`: trades (below).
 
 ### Ingestion rules (Phase 1)
@@ -627,6 +631,9 @@ card when the card is pruned. `mtg_app` may insert and read it, never edit it.
   (...)` guard skips no-op updates so unchanged rows are not rewritten every day.
   `search_tsv` is a generated column, so search text follows errata with no extra step.
 - No API keys: ingestion talks only to Scryfall.
+- Sets (version 1.4): every run also reads `https://api.scryfall.com/sets`, one small request, since a set can be
+  announced on a day when no card changes. If it fails, or the list is under 90% of ours, the old list
+  stays, the cards are updated all the same, and the run exits 1 so GitHub emails.
 - If Scryfall's `updated_at` is not newer than the last successful run, nothing is downloaded
   and no run is recorded (override with `--force`).
 
@@ -734,7 +741,7 @@ Data quirks seen in the live file (relevant to Phase 2):
   on, which keeps working behind it. It is held in the root layout, so it stays open from page to page,
   and asks for the lists again on each. On a phone it fills the screen below the header, and closes when
   a page is opened. `/friends/` still works: it opens the window and
-  moves on to the dashboard's address, so a refresh does not open it again. A friend's collection
+  moves on to the dashboard, so a refresh does not open it again. A friend's collection
   stays a page.
 - `friendships`: one row per pair, a request until `accepted_at` is set; a unique index over both orders
   means two players can never hold two. `blocks`: who blocked whom. Both point at `players`, so
@@ -785,16 +792,14 @@ Data quirks seen in the live file (relevant to Phase 2):
 - The sync keeps a printing that is part of a trade, and moves the item when Scryfall reissues it, as for owned ones.
 - At most 50 unanswered offers per player; the 100 newest finished trades are kept per pair.
 - The offers that wait count into the mark beside Friends in the header; the Trades page opens from the
-  friends window, since a phone's header has no room for another link. The site hides both while the
+  friends window. The site hides both while the
   API does not know trades (it is published a few minutes before the API).
 - In every backup.
 
 ### Dashboard (Phase 8b, `services/dashboard.py`, `components/dashboard.tsx`)
 
-- Signed in, the main page (`/`) is the dashboard; for everyone else it is the welcome page. The
-  built page holds the welcome; `lib/saved_sign_in.ts` hides it before the first paint in a browser
-  that holds a sign-in, so a player never sees it flash by. Signing in lands on `/` unless it was
-  asked for from another page.
+- A page of its own, `/dashboard/`, first in the menu after Home (Dennis, 2026-12-29; until then it
+  took the place of the main page). Signing in lands on it unless it was asked for from another page.
 - One dense page with everything in view (Dennis, 2026-12-23: "a dashboard for analysts"): eight
   figures, value against paid, price changes, sets, price bands, concentration, release years,
   colors, types, rarity, finish, condition, the ten most valuable cards, best and worst buys. Panels
@@ -1002,10 +1007,10 @@ references `printings` with `ON DELETE RESTRICT`.
 **Least privilege and account deletion (4c-2, `db/schema.sql`).**
 
 - The deployed backend logs in as `mtg_app`, never as the database owner. `mtg_app` may
-  read and write our four tables, add to `legality_changes` (never edit it), set usernames and collection privacy, keep friends, blocks and trades,
+  read and write our tables of cards, printings, sets, collections and sync runs, add to `legality_changes` (never edit it), set usernames and collection privacy, keep friends, blocks and trades,
   record value history (never delete a player's), make the
   temporary tables the sync uses, read the two browsing views, and nothing else, so on Supabase it cannot read emails or touch accounts in the `auth` schema.
-- Row-level security is on for our twelve tables, locally and on Supabase (which this project
+- Row-level security is on for our thirteen tables, locally and on Supabase (which this project
   set to enable it on every new table; without a policy `mtg_app` would see empty tables).
   `mtg_app` has one allow-all policy, since the backend filters by user in SQL; the owner
   bypasses RLS; Supabase's `anon` and `authenticated` roles have no policy and see nothing.
@@ -1160,6 +1165,16 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   spell of each color; one spell at a time to turn through; lists of the most played, the newest printings
   and recent bans. A list without anything in it has no tab. Until the cards arrive, or if they never
   do, our own drawing (`card_fan.tsx`) stands in.
+  The same page for everyone since 2026-12-29, but for its top: visitors read what the site is, players
+  get a short welcome. The built page holds both; `lib/saved_sign_in.ts` hides the wrong one before the
+  first paint, so neither flashes by.
+- **Set releases** (2026-12-29, `components/set_timeline.tsx`, `lib/timeline.ts`, `api/sets.py`): the last three
+  sets and up to five announced ones on a ruler drawn to scale, each set's symbol and name under its date. The
+  chosen one, at first the next to come, shows its date in large type beside its nine dearest cards. Dennis
+  turned down a first version of boxes in a row as looking generated: no boxes here. Names never overlap:
+  one that would run into a later set's line stands lower (`drawRuler`). Only releases of their own count:
+  `MAIN_TYPES` without a parent set. Left out when the API gives none.
+- **Menu**: a player's links take a second line on a phone (`.menu_player`), since six do not fit beside the logo.
 - **Quick bar** (`components/quick_bar.tsx`): a card search under the header, on every page but Cards,
   which has its own, and sign-in. Pages fade in on moving to them, never on the first load (`app/template.tsx`).
 - **Price changes this week** (`components/price_shelf.tsx`): two up and two down above the collection, from
@@ -1194,7 +1209,7 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   of every page says so. It must also be enabled in Vercel's dashboard. Do not add custom events:
   they need a paid plan and would carry more than a page's address.
 - **Versions** (2026-12-24, `lib/releases.ts`). The list of releases is the one source: its first entry
-  is the version at the bottom of every page, which links to `/updates/`. **Every change a player would
+  is the version at the bottom of every page, which links to `/updates/`, titled Release Notes (Dennis, 2026-12-29). **Every change a player would
   notice adds an entry in the same pull request**, in plain words, grouped as New, Improved and
   Fixed (Dennis, 2026-12-24). A fix says what players saw go wrong. The middle number is for something new,
   the last for fixes and improvements only. `package.json` carries the same number (a unit test compares them).
@@ -1531,6 +1546,7 @@ Test suites (`backend/tests/`):
 | `test_validator.py` | name resolution and every format rule, hand-built cards | nothing |
 | `test_ingest_db.py` | upsert, errata detection, pruning, price pass, printings sync (resync, prune guard, renumbering, cascade), owned printings kept, copies moved to reissued printings, legality changes recorded (bans, restrictions; not new cards, other updates or added formats; pruned with the card) | test DB |
 | `test_legality_api.py` | a card's status in every format and its history, recent changes (window, format, limit), 404s, 422s without echo, listings carry every status | test DB |
+| `test_sets_api.py` | which sets are on the timeline and in what order, a set's dearest cards, the `set=` filter, the list of sets matched without rewriting and short ones refused | test DB |
 | `test_printings_api.py` | `/api/printings` lookup, a card's printings, the printings listing (reprints as rows, per-printing price, rarity and filters, every column's sort both ways, paging, totals), 404s, 422s, rate limit | test DB |
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, usernames (changed once a year, old ones held, unique even when asked at once, refused without echo), no route sends another player's email, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |

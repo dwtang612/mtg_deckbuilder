@@ -210,7 +210,7 @@ function Collection() {
                 <div
                   role="group"
                   aria-label="Selection"
-                  className="sticky top-15 z-10 mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-raised p-3"
+                  className="sticky top-23 z-10 md:top-15 mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-raised p-3"
                 >
                   <p role="status" className="mr-auto text-sm tabular-nums">
                     {selected.size === 0 ? "Choose cards to delete" : `${count(selected.size)} selected`}

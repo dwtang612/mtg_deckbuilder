@@ -25,20 +25,24 @@ export const GROUPS = [
 export const RELEASES: [Release, ...Release[]] = [
   {
     version: "1.4.0",
-    day: "2026-12-28",
-    title: "A new look, and card names finished with Tab",
+    day: "2026-12-29",
+    title: "A new look, and set releases on a timeline",
     added: [
       "A new look for every page: charcoal and violet, slimmer buttons and smoother movement. Prefer it light? Use the button at the top right.",
+      "The home page shows when sets come out: the last three and up to five announced ones, on a timeline drawn to scale. It opens on the next release.",
+      "Press a set's name to see its date, how long until it is out, and its most valuable cards. For a coming set, those are the cards shown so far.",
+      "The home page also shows the most played spells and the newest printings, to players as well as visitors.",
       "A search box under the menu finds any card from every page.",
-      "The home page shows the most played spells and the newest printings.",
       "Your collection shows which of your cards changed most in price this week.",
-      "On the Cards page, every printing can be ordered by newest first.",
+      "On the Cards page, every printing can be ordered by newest first, and a set code filter lists just one set's cards.",
       "Search boxes finish card names for you, in gray, as you type. Press Tab to take the name, or tap the marker in the box on a phone.",
       "The up and down arrows show other names that match, and part of a name is enough: \"bolt\" finds Lightning Bolt.",
       "In a collection, yours or a friend's, only cards that are in it are suggested.",
       "Mana value and price filters take a minimum as well as a maximum: exactly 3 mana, or what you own worth $5 and up.",
     ],
     improved: [
+      "The dashboard has its own page, in the menu beside Home. Signing in still takes you there.",
+      "On a phone, a signed-in player's menu has a line of its own, so its links are easier to press.",
       "Far fewer long waits after a quiet spell: our server now stays awake, and starts faster when it does have to.",
       "Your collection, and a friend's, keep their filters, order and view when you refresh or come back with the back button.",
       "Type and rules text filters look for every word in any order. Put words in \"quotes\" to keep them together.",

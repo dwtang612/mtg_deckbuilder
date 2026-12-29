@@ -1,7 +1,7 @@
 /** Where to go after signing in. The address is anyone's to write, so only this site's own
  *  pages count: a link cannot send a player who has just signed in to somewhere else. */
-const OWN_PAGE = /^\/(cards|decks|collection|friends|friends\/collection|trades|trades\/offer|account)\/(\?[^#\\]*)?$/;
-const HOME = "/"; // a signed-in player's dashboard
+const OWN_PAGE = /^\/(dashboard|cards|decks|collection|friends|friends\/collection|trades|trades\/offer|account)\/(\?[^#\\]*)?$/;
+const HOME = "/dashboard/";
 
 export function returnPath(search: string): string {
   const next = new URLSearchParams(search).get("next") ?? "";

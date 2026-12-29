@@ -20,7 +20,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from psycopg_pool import PoolTimeout
 
-from app.api import account, cards, deck, friends, inventory, legality, printings, trades
+from app.api import account, cards, deck, friends, inventory, legality, printings, sets, trades
 from app.config import get_settings
 from app.db import close_pool, get_pool, open_pool
 from app.services.llm.client import ClaudeFailure
@@ -57,6 +57,7 @@ app.include_router(cards.router)
 app.include_router(deck.router)
 app.include_router(printings.router)
 app.include_router(legality.router)
+app.include_router(sets.router)
 app.include_router(account.router)
 app.include_router(inventory.router)
 app.include_router(friends.router)

@@ -226,7 +226,7 @@ for (const [size, width] of [["a wide screen", 1280], ["a phone", 360]] as const
     await page.goto("/friends/");
     const friends = page.getByRole("dialog", { name: "Friends" });
     await expect(friends.getByText("Nobody yet.")).toBeVisible();
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/dashboard/");
     await expect(friends).toBeVisible();
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();

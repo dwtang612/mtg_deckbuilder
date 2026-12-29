@@ -131,6 +131,8 @@ def test_row_level_security_hides_everything_from_roles_without_a_policy(auth_us
         with as_role(auth_users, "mtg_app") as conn:
             assert conn.execute("SELECT count(*) FROM cards").fetchone()[0] == 1
             assert conn.execute("SELECT count(*) FROM inventory_items").fetchone()[0] == 2
+            conn.execute("INSERT INTO sets VALUES ('x', 'X', 'core', NULL, NULL, false, NULL)")
+            assert conn.execute("SELECT count(*) FROM sets").fetchone()[0] == 1
     finally:
         auth_users.execute("REVOKE SELECT ON cards, inventory_items FROM mtg_outsider")
 

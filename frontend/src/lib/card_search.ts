@@ -71,13 +71,14 @@ export const NO_FILTERS: Filters = {
 
 export interface Search extends Filters {
   q: string;
+  set: string; // a set's code, and only that set
   sort: string;
   view: "cards" | "printings";
   page: number; // from 1
 }
 
 export const EMPTY: Search = {
-  q: "", ...NO_FILTERS, sort: "popular", view: "cards", page: 1,
+  q: "", set: "", ...NO_FILTERS, sort: "popular", view: "cards", page: 1,
 };
 
 const inOrder = (colors: string) => Object.keys(COLORS).filter((c) => colors.includes(c)).join("");
@@ -124,6 +125,7 @@ export function readSearch(params: URLSearchParams): Search {
   const view = params.get("view") === "printings" ? "printings" : "cards";
   return {
     q: readWords(params, "q", 100),
+    set: readWords(params, "set", 10),
     ...readFilters(params),
     sort: readOneOf(params, "sort", Object.keys(sortsFor(view))) || EMPTY.sort,
     view,
@@ -151,6 +153,7 @@ export function apiQuery(search: Search): string {
     offset: String((search.page - 1) * PAGE_SIZE),
   });
   if (search.q.trim()) params.set("q", search.q.trim());
+  if (search.set.trim()) params.set("set", search.set.trim());
   addFilters(params, search);
   return params.toString();
 }

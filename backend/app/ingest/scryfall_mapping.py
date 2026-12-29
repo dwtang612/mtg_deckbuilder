@@ -252,6 +252,35 @@ def map_printing(card: dict[str, Any]) -> PrintingRow | None:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class SetRow:
+    """One set from Scryfall's list, as stored in `sets`."""
+
+    code: str
+    name: str
+    set_type: str
+    parent_code: str | None
+    released_at: str | None  # ISO date
+    digital: bool
+    icon_uri: str | None
+
+
+def map_set(entry: dict[str, Any]) -> SetRow | None:
+    """The `sets` row for one entry, or None if it lacks what names it."""
+    if not (entry.get("code") and entry.get("name") and entry.get("set_type")):
+        return None
+    parent = entry.get("parent_set_code")
+    return SetRow(
+        code=entry["code"].lower(),
+        name=entry["name"],
+        set_type=entry["set_type"],
+        parent_code=parent.lower() if parent else None,
+        released_at=entry.get("released_at"),
+        digital=bool(entry.get("digital")),
+        icon_uri=entry.get("icon_svg_uri"),
+    )
+
+
 def _strip_face(face: dict[str, Any]) -> dict[str, Any]:
     return {k: face[k] for k in FACE_KEYS if face.get(k) is not None}
 

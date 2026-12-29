@@ -339,6 +339,23 @@ def test_browse_views_match_the_tables(live_conn):
     assert counts[0] == counts[1] and counts[2] == counts[3], counts
 
 
+def test_the_sets_tell_releases_from_what_comes_beside_them(live_conn):
+    kinds = dict(
+        live_conn.execute(
+            "SELECT code, (set_type, parent_code IS NULL)::text FROM sets"
+            " WHERE code IN ('fra', 'mul', 'cmm')"
+        ).fetchall()
+    )
+    if not kinds:
+        pytest.skip("no sets yet: apply db/schema.sql, then run the sync")
+    assert kinds == {"fra": "(expansion,t)", "mul": "(masterpiece,f)", "cmm": "(masters,t)"}
+    without = live_conn.execute(
+        "SELECT count(DISTINCT set_code) FROM printings"
+        " WHERE NOT EXISTS (SELECT 1 FROM sets WHERE code = set_code)"
+    ).fetchone()
+    assert without[0] <= 3  # a set can be a day ahead of the other file
+
+
 @pytest.mark.skipif(not os.environ.get("LIVE_DB_REQUIRED"), reason="only right after a sync")
 def test_the_sync_recorded_every_collection(live_conn):
     """A day not recorded can never be filled in, so the daily job fails if one is missing.

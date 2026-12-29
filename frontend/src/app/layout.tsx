@@ -70,7 +70,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             </div>
             <div className="flex shrink-0 items-center gap-5">
               <Link href="/updates/" className="underline-offset-4 hover:text-ink hover:underline">
-                Version {VERSION}: what&apos;s new
+                Version {VERSION}: Release Notes
               </Link>
               <a
                 href={REPORT_URL}

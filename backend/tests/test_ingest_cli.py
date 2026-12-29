@@ -19,6 +19,7 @@ from tests.scryfall_samples import DELVER, FIRE_ICE, SOL_RING, TOKEN, printing, 
 
 MANIFEST_URL = "https://api.scryfall.com/bulk-data"
 ORACLE_URL = "https://data.scryfall.io/oracle-cards/oracle.jsonl.gz"
+SETS_URL = "https://api.scryfall.com/sets"
 DEFAULT_URL = "https://data.scryfall.io/default-cards/default.json"
 UPDATED_AT = "2026-12-15T09:00:00+00:00"
 
@@ -38,6 +39,10 @@ class FakeScryfall:
             printing(SOL_RING, "cmm", "400", prices={"usd": "0.89"}),
         ]
         self.default_body = json.dumps(printings).encode()
+        self.sets: list[dict] | None = [
+            {"code": "c21", "name": "Commander 2021", "set_type": "commander", "digital": False},
+            {"code": "cmm", "name": "Commander Masters", "set_type": "masters", "digital": False},
+        ]
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -67,6 +72,8 @@ class FakeScryfall:
             return httpx.Response(200, content=self.oracle_body)
         if url == DEFAULT_URL:
             return httpx.Response(200, content=self.default_body)
+        if url == SETS_URL and self.sets is not None:
+            return httpx.Response(200, json={"data": self.sets})
         return httpx.Response(404)
 
 
@@ -113,7 +120,13 @@ def test_full_run(cli, conn):
     assert _runs(conn) == [("success", 3, 3, 0, None)]
     price = conn.execute("SELECT prices_usd FROM cards WHERE name = 'Sol Ring'").fetchone()[0]
     assert str(price) == "0.89"  # the price pass ran and kept the cheapest printing
-    assert cli.scryfall.requested == [MANIFEST_URL, ORACLE_URL, MANIFEST_URL, DEFAULT_URL]
+    assert cli.scryfall.requested == [
+        MANIFEST_URL,
+        ORACLE_URL,
+        MANIFEST_URL,
+        DEFAULT_URL,
+        SETS_URL,
+    ]
     codes = conn.execute("SELECT set_code, collector_number FROM printings ORDER BY 1").fetchall()
     assert codes == [("c21", "263"), ("cmm", "400")]
     assert conn.execute("SELECT printings_seen FROM sync_runs").fetchone()[0] == 2
@@ -216,7 +229,10 @@ def test_unchanged_bulk_file_is_not_downloaded_again(cli, conn):
     cli.run("--skip-prices")
     cli.scryfall.requested.clear()
     assert cli.run("--skip-prices") == 0
-    assert cli.scryfall.requested == [MANIFEST_URL]  # checked the date, downloaded nothing
+    assert cli.scryfall.requested == [
+        MANIFEST_URL,
+        SETS_URL,
+    ]  # checked the date, downloaded no cards
     assert len(_runs(conn)) == 1  # and recorded no new run
 
 
@@ -225,6 +241,33 @@ def test_force_downloads_an_unchanged_file(cli):
     cli.scryfall.requested.clear()
     assert cli.run("--skip-prices", "--force") == 0
     assert ORACLE_URL in cli.scryfall.requested
+
+
+def _sets(conn) -> list[tuple]:
+    return conn.execute("SELECT code, name FROM sets ORDER BY code").fetchall()
+
+
+def test_every_run_updates_the_sets_even_without_new_cards(cli, conn):
+    cli.run()
+    assert _sets(conn) == [("c21", "Commander 2021"), ("cmm", "Commander Masters")]
+    cli.scryfall.sets += [{"code": "new", "name": "Just Announced", "set_type": "expansion"}]
+    cli.scryfall.sets[0]["name"] = "Commander (2021)"
+    assert cli.run() == 0
+    assert _sets(conn) == [
+        ("c21", "Commander (2021)"),
+        ("cmm", "Commander Masters"),
+        ("new", "Just Announced"),
+    ]
+    cli.scryfall.sets = [{"no": "code"}, *(cli.scryfall.sets * 10)[:1]]  # cut short
+    assert cli.run() == 1
+    assert len(_sets(conn)) == 3
+
+
+def test_without_the_sets_the_cards_are_still_updated(cli, conn, caplog):
+    cli.scryfall.sets = None
+    assert cli.run() == 1  # so the daily job emails
+    assert _runs(conn) == [("success", 3, 3, 0, None)]
+    assert "updating the list of sets failed" in caplog.text
 
 
 def test_failed_download_records_a_failed_run(cli, conn):
