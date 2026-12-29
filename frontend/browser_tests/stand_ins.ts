@@ -97,7 +97,9 @@ const PRINTINGS: Record<string, Printing[]> = {
 };
 
 const inSet = (p: Printing, query: URLSearchParams) =>
-  !query.get("set") || p.code.split(" ")[0] === query.get("set")!.toUpperCase();
+  !query.get("set") ||
+  p.code.split(" ")[0] === query.get("set")!.toUpperCase() ||
+  p.set_name.toLowerCase().includes(query.get("set")!.toLowerCase());
 
 /** A printing as the lists show it. */
 export const rowOf = (cardIndex: number, printingIndex: number): PrintingRow => {
@@ -346,6 +348,10 @@ export class StandIns {
         e.language === key.language,
     );
 
+  /** How many of this card the player owns, in any printing. */
+  private copiesOf = (e: Entry) =>
+    this.owned.reduce((n, mine) => n + (mine.oracle_id === e.oracle_id ? mine.quantity : 0), 0);
+
   /** One page of a collection, or null for an order these stand-ins do not know. */
   private listing(owned: Entry[], query: URLSearchParams): CollectionPage | null {
     const items = owned.filter((e) => {
@@ -357,7 +363,8 @@ export class StandIns {
         inPrice(e.price_usd, query) &&
         ofColors(card, query) &&
         (query.get("finish") ?? e.finish) === e.finish &&
-        (query.get("condition") ?? e.condition) === e.condition
+        (!query.has("extras") || this.copiesOf(e) > 1) &&
+        (!query.has("missing") || this.copiesOf(e) === 0)
       );
     });
     const sum = (of: (e: Entry) => number) => items.reduce((n, e) => n + of(e), 0);
@@ -586,9 +593,13 @@ export class StandIns {
       return reply(200, checkDeck(decklist, format));
     }
     if (path === "GET /api/sets/timeline") return reply(200, { sets: this.sets });
+    if (path === "GET /api/sets/names")
+      return token ? null : reply(200, { names: named([{ name: "Test Set" }], query) });
     if (path === "GET /api/legality/changes") return reply(200, { changes: this.bans });
     if (url.pathname.startsWith("/api/cards")) {
-      if (token) return null; // card data is public: the sign-in must not be sent along
+      const owned = query.get("owned");
+      // Card data is public: the sign-in is sent along to ask about owned cards, and for nothing else.
+      if (owned === null ? token : !token || !this.signedIn) return null;
       const id = /^\/api\/cards\/([0-9a-f-]{36})\/printings$/.exec(url.pathname)?.[1];
       if (id) return reply(200, { printings: PRINTINGS[id] ?? [] });
       if (path === "GET /api/cards/names") return reply(200, { names: named(CARDS, query) });
@@ -599,6 +610,7 @@ export class StandIns {
             PRINTINGS[c.oracle_id]!.some((p) => matches("", p.code, query.get("q")))) &&
           PRINTINGS[c.oracle_id]!.some((p) => inSet(p, query)) &&
           holds(c.type_line, query.get("type")) &&
+          (owned === null || String(this.owned.some((e) => e.oracle_id === c.oracle_id)) === owned) &&
           ofColors(c, query),
       );
       if (path === "GET /api/cards") return reply(200, { total: found.length, cards: found });

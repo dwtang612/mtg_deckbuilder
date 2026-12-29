@@ -113,8 +113,21 @@ test("a friend's cards are shown with today's prices, and nothing of what was pa
   await page.getByLabel("Search this collection").press("Enter"); // puts the suggestions away
   await expect(main).toContainText("1 copy found");
   await expect(main.getByRole("button", { name: "Test Ring" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Clear all" }).click();
+  await page.getByRole("button", { name: /^Clear/ }).click();
   await expect(main.getByRole("button", { name: "Test Ring" })).toBeVisible();
+});
+
+test("a friend's collection can show only what you do not own", async ({ page, site }) => {
+  site.friendCards = [site.own(0, 0), site.own(1, 0)];
+  site.owned = site.owned.slice(0, 1);
+  site.friends.friends = [{ username: "Ann", since }];
+  await signIn(page);
+  await page.goto("/friends/collection/?player=Ann");
+  const cards = page.getByRole("main").getByRole("listitem");
+  await expect(cards).toHaveCount(2);
+  await page.getByRole("button", { name: "I don't own" }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("Test Bolt");
 });
 
 test("a collection closes as soon as two players are no longer friends", async ({ page, site }) => {

@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent 
 import { getNames, type NameSource } from "@/lib/api";
 import { restOf, stillFitting } from "@/lib/suggestions";
 
-/** A search box for card names that writes the rest of the name in gray while typing. Tab takes it, as
+/** A search box for card names, or names of sets, that writes the rest of the name in gray while typing. Tab takes it, as
  *  does a tap on the marker at the end; the up and down arrows go through the other names. Enter keeps
  *  the text as typed, unless an arrow picked a name. Escape puts the gray name away. */
 export function SearchBox({
@@ -21,7 +21,7 @@ export function SearchBox({
 }: {
   label: string;
   /** Only read aloud, where the placeholder says enough to the eye. */
-  labelHidden?: boolean;
+  labelHidden?: boolean | "phone";
   placeholder?: string;
   className?: string;
   value: string;
@@ -107,15 +107,19 @@ export function SearchBox({
 
   return (
     <div className={`text-sm ${className}`}>
-      <label htmlFor={`${id}box`} className={labelHidden ? "sr-only" : undefined}>
+      <label
+        htmlFor={`${id}box`}
+        className={labelHidden === "phone" ? "max-sm:sr-only" : labelHidden ? "sr-only" : undefined}
+      >
         {label}
       </label>
-      <div className={`relative ${labelHidden ? "" : "mt-1.5"}`}>
+      <div className={`relative ${labelHidden === "phone" ? "sm:mt-1.5" : labelHidden ? "" : "mt-1.5"}`}>
         <input
           ref={box}
           id={`${id}box`}
           type="search"
           autoComplete="off"
+          data-on={value.trim() !== ""}
           className={`field ${name ? "pr-14" : ""}`}
           placeholder={placeholder}
           maxLength={100}

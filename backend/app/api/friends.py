@@ -8,6 +8,7 @@ A blocked player is never told. Their requests look sent and simply go unanswere
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -122,13 +123,18 @@ def friends(user: CurrentUser) -> dict[str, Any]:
 
 @router.get("/collection")
 def friend_collection(
-    username: Annotated[str, Query(pattern=USERNAME)], user: CurrentUser, listing: Listing
+    username: Annotated[str, Query(pattern=USERNAME)],
+    user: CurrentUser,
+    listing: Listing,
+    missing: Annotated[bool, Query(description="only cards you do not own yourself")] = False,
 ) -> dict[str, Any]:
     """A friend's cards and today's prices, searched, filtered and sorted like your own collection.
     What they paid, their gains and their history are never in the answer, and cannot be sorted by.
 
     404 for anyone who is not your friend now, in the same words whether they never were, ended it,
     blocked you, or do not exist. 403 for a friend who keeps their collection private."""
+    if missing:
+        listing["filters"] = replace(listing["filters"], missing_for=user.id)
     with get_pool().connection() as conn:
         try:
             friend = _open_friend(conn, user.id, username)

@@ -11,6 +11,12 @@ export const FORMATS: Record<string, string> = {
   tlr: "Tales of Middle-earth",
 };
 export const RARITIES = ["common", "uncommon", "rare", "mythic", "special"];
+/** The types most players look for. Any other words can be typed. */
+export const TYPES = [
+  "Creature", "Legendary Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker",
+  "Land", "Battle",
+];
+export const OWNED: Record<string, string> = { yes: "You own", no: "Not owned" };
 const CARD_SORTS: Record<string, string> = {
   popular: "Most played",
   name: "Name, A to Z",
@@ -71,14 +77,16 @@ export const NO_FILTERS: Filters = {
 
 export interface Search extends Filters {
   q: string;
-  set: string; // a set's code, and only that set
+  set: string; // one set, by its code or name, or several by part of a name
+  owned: string; // "yes" or "no", for a signed-in player
   sort: string;
-  view: "cards" | "printings";
+  /** "rows" are the same cards as "cards", in the slim rows of a phone. */
+  view: "cards" | "rows" | "printings";
   page: number; // from 1
 }
 
 export const EMPTY: Search = {
-  q: "", set: "", ...NO_FILTERS, sort: "popular", view: "cards", page: 1,
+  q: "", set: "", owned: "", ...NO_FILTERS, sort: "popular", view: "cards", page: 1,
 };
 
 const inOrder = (colors: string) => Object.keys(COLORS).filter((c) => colors.includes(c)).join("");
@@ -120,12 +128,16 @@ export function readFilters(params: URLSearchParams): Filters {
   };
 }
 
-/** Reads the page's address. */
-export function readSearch(params: URLSearchParams): Search {
-  const view = params.get("view") === "printings" ? "printings" : "cards";
+const VIEWS = ["cards", "rows", "printings"] as const;
+
+/** Reads the page's address. `usual` is the view the player last chose, for an address without one. */
+export function readSearch(params: URLSearchParams, usual: string | null = null): Search {
+  const asked = params.get("view") ?? (usual === "rows" ? usual : null);
+  const view = VIEWS.find((v) => v === asked) ?? "cards";
   return {
     q: readWords(params, "q", 100),
-    set: readWords(params, "set", 10),
+    set: readWords(params, "set", 100),
+    owned: readOneOf(params, "owned", Object.keys(OWNED)),
     ...readFilters(params),
     sort: readOneOf(params, "sort", Object.keys(sortsFor(view))) || EMPTY.sort,
     view,
@@ -154,6 +166,7 @@ export function apiQuery(search: Search): string {
   });
   if (search.q.trim()) params.set("q", search.q.trim());
   if (search.set.trim()) params.set("set", search.set.trim());
+  if (search.owned) params.set("owned", String(search.owned === "yes"));
   addFilters(params, search);
   return params.toString();
 }
@@ -173,10 +186,14 @@ export function addFilters(params: URLSearchParams, filters: Filters): void {
   if (severalColors(filters.colors) && !filters.some) params.set("identity_all", "true");
 }
 
-/** How many of these filters are on. */
-export const activeFilters = (s: Filters) =>
-  [s.text, s.type, s.format, s.colors, s.manaFrom || s.mana, s.priceFrom || s.price, s.rarity]
+/** How many of these filters are on, with a page's own beside them. */
+export const activeFilters = (s: Filters, ...own: string[]) =>
+  [s.text, s.type, s.format, s.colors, s.manaFrom || s.mana, s.priceFrom || s.price, s.rarity, ...own]
     .filter((v) => v.trim()).length;
+
+/** What the button that undoes all of it says. */
+export const clearLabel = (filters: number) =>
+  filters === 0 ? "Clear search" : `Clear ${filters === 1 ? "filter" : `${filters} filters`}`;
 
 /** Whether a range is the wrong way round, so nothing can be in it. */
 export const isBackwards = (from: string | null, to: string | null) =>

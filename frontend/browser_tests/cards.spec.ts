@@ -25,7 +25,7 @@ test("a visitor searches, filters, reloads and clears", async ({ page, site }) =
   await expect(page.getByLabel("Card name")).toHaveValue("test");
   await expect(page.getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "true");
 
-  await page.getByRole("button", { name: "Clear all" }).click();
+  await page.getByRole("button", { name: /^Clear/ }).click();
   await expect(page.locator(status)).toHaveText("3 cards");
   await expect(page).toHaveURL("/cards/");
 });
@@ -227,4 +227,25 @@ test("a player adds copies, and they reach the collection", async ({ page, site 
   await page.getByRole("link", { name: "Collection" }).click();
   await expect(page.getByRole("main")).toContainText("$28.50");
   await expect(page.getByRole("main")).toContainText("+$19.10 against what you paid");
+});
+
+test("a set is found by its name, and a player's own cards can be left out", async ({ page, site }) => {
+  site.own(0, 0);
+  await page.goto("/cards/?owned=yes");
+  await expect(page.getByRole("status")).toHaveText("3 cards"); // means nothing for a visitor
+  await expect(page.getByLabel("In your collection")).toHaveCount(0);
+  await page.getByLabel("Set", { exact: true }).fill("tes");
+  await expect(page.getByTestId("rest")).toHaveText("test Set");
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Set", { exact: true })).toHaveValue("Test Set");
+  await expect.poll(() => site.searches.at(-1)?.get("set")).toBe("Test Set");
+
+  await signIn(page);
+  await page.goto("/cards/?owned=yes");
+  await expect(page.getByRole("status")).toHaveText("1 card");
+  await page.getByLabel("In your collection").selectOption("Not owned");
+  await expect(page.getByRole("status")).toHaveText("2 cards");
+  await expect(page.getByRole("button", { name: /^Test Ring/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  await expect(page.getByRole("status")).toHaveText("3 cards");
 });

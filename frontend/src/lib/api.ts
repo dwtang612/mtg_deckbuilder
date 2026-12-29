@@ -335,18 +335,21 @@ export async function getMovers(days: Period, signal: AbortSignal): Promise<Move
   return (await send(`/api/inventory/movers?days=${days}`, { signal })).json();
 }
 
+/** Card data needs no sign-in, and is asked for without it, but for "cards I own". */
+const cardSender = (query: string) => (new URLSearchParams(query).has("owned") ? send : sendPublic);
+
 export async function searchCards(
   query: string,
   signal: AbortSignal,
 ): Promise<{ total: number; cards: Card[] }> {
-  return (await sendPublic(`/api/cards?${query}`, { signal })).json();
+  return (await cardSender(query)(`/api/cards?${query}`, { signal })).json();
 }
 
 export async function searchPrintings(
   query: string,
   signal: AbortSignal,
 ): Promise<{ total: number; printings: PrintingRow[] }> {
-  return (await sendPublic(`/api/cards/printings?${query}`, { signal })).json();
+  return (await cardSender(query)(`/api/cards/printings?${query}`, { signal })).json();
 }
 
 export interface LegalityChange {
@@ -383,7 +386,7 @@ export async function getTimeline(signal: AbortSignal): Promise<SetRelease[]> {
 }
 
 /** Where the names offered while typing come from. */
-export type NameSource = "cards" | "mine" | "friend";
+export type NameSource = "cards" | "sets" | "mine" | "friend";
 
 export async function getNames(
   source: NameSource,
@@ -393,8 +396,8 @@ export async function getNames(
 ): Promise<string[]> {
   const query = new URLSearchParams({ q: part });
   if (source === "friend") query.set("username", friend ?? "");
-  const path = { cards: "cards", mine: "inventory", friend: "friends/collection" }[source];
-  const ask = source === "cards" ? sendPublic : send; // card data needs no sign-in
+  const path = { cards: "cards", sets: "sets", mine: "inventory", friend: "friends/collection" }[source];
+  const ask = source === "cards" || source === "sets" ? sendPublic : send; // these need no sign-in
   return (await (await ask(`/api/${path}/names?${query}`, { signal })).json()).names;
 }
 

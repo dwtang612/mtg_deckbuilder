@@ -105,7 +105,7 @@ export function EntryDialog({
             <p className="text-sm">Copies</p>
             <div className="mt-2 flex items-center gap-3">
               <button
-                className={`button ${last ? "button_danger" : "px-4"}`}
+                className={`button ${last ? "button_danger" : "px-4"} max-sm:min-h-11`}
                 disabled={busy}
                 aria-label={last ? undefined : "Remove one copy"}
                 onClick={() => run(() => removeCopy(entry), last)}
@@ -116,7 +116,7 @@ export function EntryDialog({
                 {entry.quantity}
               </span>
               <button
-                className="button px-4"
+                className="button px-4 max-sm:min-h-11"
                 disabled={busy}
                 aria-label="Add one copy"
                 onClick={() => run(() => addCopy(entry))}

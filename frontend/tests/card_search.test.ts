@@ -22,7 +22,7 @@ describe("the page's address", () => {
   it("is empty for an empty search", () => expect(writeSearch(EMPTY)).toBe(""));
   it("brings back every part of a search", () => {
     const search: Search = {
-      q: "Fire // Ice & 100%", set: "MUL", text: "draw a card", type: "Instant", format: "modern",
+      q: "Fire // Ice & 100%", set: "MUL", owned: "no", text: "draw a card", type: "Instant", format: "modern",
       colors: "UR", some: "1", manaFrom: "0", mana: "3", priceFrom: "0.25", price: "1.5", rarity: "rare", sort: "price_asc",
       view: "printings", page: 3,
     };
@@ -35,6 +35,19 @@ describe("the page's address", () => {
   it("cuts text to what the API accepts", () => expect(read(`q=${"a".repeat(500)}`).q).toHaveLength(100));
   it.each(["0", "1.5", "abc", "99999999"])("reads page=%s as the first page", (page) =>
     expect(read(`page=${page}`).page).toBe(1));
+});
+
+describe("the view", () => {
+  const seen = (query: string, usual: string | null) => readSearch(new URLSearchParams(query), usual).view;
+  it("is the one last chosen, unless the address names one", () => {
+    expect(seen("", "rows")).toBe("rows");
+    expect(seen("", null)).toBe("cards");
+    expect(seen("view=printings", "rows")).toBe("printings");
+    expect(seen("view=cards", "rows")).toBe("cards");
+    expect(seen("", "sideways")).toBe("cards");
+  });
+  it("is always in the address when it is in rows", () =>
+    expect(writeSearch({ ...EMPTY, view: "rows" })).toContain("view=rows"));
 });
 
 describe("sorting by column", () => {
@@ -58,6 +71,11 @@ describe("what is asked of the API", () => {
     expect(Object.fromEntries(api({ q: "  sol ring " }))).toEqual({
       q: "sol ring", sort: "popular", limit: "60", offset: "0",
     }));
+  it("asks about owned cards in the API's words", () => {
+    expect(api({ owned: "yes" }).get("owned")).toBe("true");
+    expect(api({ owned: "no" }).get("owned")).toBe("false");
+    expect(api({}).has("owned")).toBe(false);
+  });
   it("turns pages into offsets", () => expect(api({ page: 3 }).get("offset")).toBe("120"));
   it("keeps a mana value of zero", () => expect(api({ mana: "0" }).get("max_cmc")).toBe("0"));
   it("asks for the colors chosen, colorless among them, and for any with none", () => {

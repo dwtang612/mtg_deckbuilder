@@ -116,11 +116,12 @@ def test_tokens_never_reach_logs_or_responses(client, supa, caplog):
         assert all(token not in b for b in bodies)
 
 
-def test_docs_offer_a_sign_in_field_on_signed_in_routes_only(client):
+def test_docs_offer_a_sign_in_field_only_where_it_is_used(client):
     spec = client.get("/openapi.json").json()
     assert "SupabaseSignIn" in spec["components"]["securitySchemes"]
     assert spec["paths"]["/api/me"]["get"]["security"] == [{"SupabaseSignIn": []}]
-    assert "security" not in spec["paths"]["/api/cards"]["get"]
+    for path in ("/api/cards/names", "/api/sets/timeline", "/api/printings"):
+        assert "security" not in spec["paths"][path]["get"]
 
 
 # --- usernames -----------------------------------------------------------------------------

@@ -133,7 +133,7 @@ function FriendsWindow({
       aria-label="Friends"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
       style={{ translate: `${offset.x}px ${offset.y}px` }}
-      className="fixed inset-x-0 top-23 bottom-0 z-10 m-0 flex h-auto max-h-none w-full max-w-none flex-col border-line bg-panel p-0 text-ink sm:top-auto sm:right-4 sm:bottom-4 sm:left-auto sm:h-[min(38rem,calc(100dvh-8.5rem))] md:h-[min(38rem,calc(100dvh-6.5rem))] sm:w-88 sm:rounded-2xl sm:border sm:shadow-2xl"
+      className="fixed inset-x-0 top-13 bottom-(--bar) z-10 m-0 flex h-auto max-h-none w-full max-w-none flex-col border-line bg-panel p-0 text-ink sm:top-auto sm:right-4 sm:bottom-[calc(var(--bar)+1rem)] sm:left-auto sm:h-[min(38rem,calc(100dvh-9.5rem))] md:h-[min(38rem,calc(100dvh-6.5rem))] sm:w-88 sm:rounded-2xl sm:border sm:shadow-2xl"
     >
       <div
         {...bar}

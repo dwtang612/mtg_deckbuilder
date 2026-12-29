@@ -355,9 +355,9 @@ test("the timeline opens on the next set, and shows any other when its name is p
   }
   await timeline.getByRole("link", { name: "All cards of this set" }).click();
   await expect(page).toHaveURL("/cards/?set=NEW&view=printings");
-  await expect(page.getByRole("textbox", { name: "Set code", exact: true })).toHaveValue("NEW");
+  await expect(page.getByLabel("Set", { exact: true })).toHaveValue("NEW");
   await expect(page.getByRole("status")).toHaveText("3 printings"); // not OLD 7
-  await page.getByRole("button", { name: "Clear all" }).click();
+  await page.getByRole("button", { name: /^Clear/ }).click();
   await expect(page.getByRole("status")).toHaveText("4 printings");
 });
 

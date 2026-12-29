@@ -24,6 +24,34 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.6.0",
+    day: "2026-12-29",
+    title: "Made for your phone, and better filters",
+    added: [
+      "On a phone, a bar at the bottom of the screen with Dashboard, Collection, Cards, Decks and Friends, large enough for a thumb.",
+      "Rows: a small picture, the name, the printing and the price, so many cards fit on a phone's screen. Your collection opens this way there, and each page remembers whether you like rows or a wall.",
+      "The Cards page can show only cards you own, or only those you do not.",
+      "The set filter takes a set's name as well as its code, and completes it when you press Tab.",
+      "Extras: shows the cards in your collection that you have two or more of.",
+      "In a friend's collection, a filter for the cards you do not own yet.",
+      "On a phone, your collection can be put in order by name, price, value, gain and more, on the wall too.",
+    ],
+    improved: [
+      "Card types are chosen from a list. Any other type, such as Elf, can still be typed.",
+      "Filters in use turn violet, and one button says how many there are and clears them.",
+      "On a phone all filters fit in four short lines, so the first cards are in view at once.",
+      "On a phone a card slides up from the bottom, and the button that adds it to your collection stays in reach.",
+      "On a phone you build a trade one side at a time, with larger buttons. The balance, the cash and Send stay at the bottom of the screen.",
+      "Import, Export and Delete all are behind one Manage button on a phone.",
+      "The condition filter made room for the new ones. Conditions are still shown, and the table still sorts by them.",
+    ],
+    fixed: [
+      "On a phone, the menu's links were small and easy to miss with a finger.",
+      "On a phone, the collection's table hid the prices off to the side.",
+      "On a phone, a collection had two search boxes, one above the other.",
+    ],
+  },
+  {
     version: "1.5.2",
     day: "2026-12-29",
     title: "Safer sign-in, and a fix for Safari",

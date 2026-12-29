@@ -269,6 +269,8 @@ class Filters:
     condition: str | None = None
     min_price: float | None = None  # both: today's price of this finish, for one copy
     max_price: float | None = None
+    extras: bool = False  # only cards with two copies or more, over all their printings
+    missing_for: UUID | None = None  # only cards that this other player does not own
 
 
 def _matching(filters: Filters, params: dict[str, Any]) -> str:
@@ -295,6 +297,18 @@ def _matching(filters: Filters, params: dict[str, Any]) -> str:
     if filters.max_price is not None:
         where.append(f"{_PRICE} <= %(max_price)s")
         params["max_price"] = Decimal(str(filters.max_price))
+    if filters.extras:
+        where.append(
+            "p.oracle_id IN (SELECT x.oracle_id FROM inventory_items o"
+            " JOIN printings x USING (scryfall_id) WHERE o.user_id = %(user_id)s"
+            " GROUP BY x.oracle_id HAVING sum(o.quantity) > 1)"
+        )
+    if filters.missing_for is not None:
+        where.append(
+            "p.oracle_id NOT IN (SELECT x.oracle_id FROM inventory_items o"
+            " JOIN printings x USING (scryfall_id) WHERE o.user_id = %(missing_for)s)"
+        )
+        params["missing_for"] = filters.missing_for
     return "".join(f" AND {w}" for w in where)
 
 

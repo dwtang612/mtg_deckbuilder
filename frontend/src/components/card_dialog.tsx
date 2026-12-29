@@ -2,6 +2,7 @@
 
 import { SignInLink } from "./sign_in_link";
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   addCopies,
   ApiError,
@@ -31,6 +32,7 @@ import { Notice } from "./notice";
 import { PaidFields } from "./paid_fields";
 import { useSession } from "./session";
 import { Symbols } from "./symbols";
+import { usePhone } from "./use_phone";
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -51,6 +53,7 @@ export function CardDialog({
   const [holdings, setHoldings] = useState<Holdings | null>(null);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -84,6 +87,7 @@ export function CardDialog({
   return (
     <Dialog
       wide
+      onFoot={setFoot}
       title={card.name}
       beside={
         card.mana_cost && (
@@ -128,6 +132,7 @@ export function CardDialog({
               printing={printing}
               onChoose={setChosen}
               signedIn={signedIn}
+              foot={foot}
               onAdded={() => setVersion((v) => v + 1)}
             />
           )}
@@ -184,14 +189,18 @@ function AddForm({
   printing,
   onChoose,
   signedIn,
+  foot,
   onAdded,
 }: {
   printings: Printing[];
   printing: Printing;
   onChoose: (id: string) => void;
   signedIn: boolean;
+  /** Where the button stands on a phone: always in reach, however long the card's text is. */
+  foot: HTMLElement | null;
   onAdded: () => void;
 }) {
+  const phone = usePhone();
   const finishes = finishesOf(printing);
   const [finish, setFinish] = useState<Finish>(finishes[0] ?? "nonfoil");
   const [condition, setCondition] = useState("NM");
@@ -240,8 +249,15 @@ function AddForm({
     }
   }
 
+  const notice = result && <Notice tone={result.tone}>{result.text}</Notice>;
+  const button = (
+    <button form="add_copies" className="button button_primary max-sm:min-h-11 max-sm:w-full" disabled={busy}>
+      {busy ? "Adding..." : "Add to collection"}
+    </button>
+  );
+  const atFoot = phone && foot !== null;
   return (
-    <form onSubmit={add} className="space-y-4">
+    <form id="add_copies" onSubmit={add} className="space-y-4">
       <label className="block">
         <span className="mb-1.5 block">
           {printings.length === 1 ? "Printing" : `Printing (${printings.length} to choose from)`}
@@ -322,16 +338,22 @@ function AddForm({
             onPrice={setPaid}
             label="What you paid for each"
           />
-          <button className="button button_primary" disabled={busy}>
-            {busy ? "Adding..." : "Add to collection"}
-          </button>
+          {atFoot
+            ? createPortal(
+                <div className="space-y-2">
+                  {notice}
+                  {button}
+                </div>,
+                foot,
+              )
+            : button}
         </>
       ) : (
         <p className="text-muted">
           <SignInLink className="link">Sign in</SignInLink> to add it to your collection.
         </p>
       )}
-      {result && <Notice tone={result.tone}>{result.text}</Notice>}
+      {!atFoot && notice}
     </form>
   );
 }

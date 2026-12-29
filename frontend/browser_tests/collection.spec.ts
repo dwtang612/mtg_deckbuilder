@@ -150,18 +150,19 @@ test("the collection is filtered by what describes a card or a copy", async ({ p
   const main = page.getByRole("main");
   const cards = main.getByRole("listitem");
   await expect(cards).toHaveCount(3);
-  await page.getByLabel("Type contains").fill("artifact");
+  await page.getByRole("combobox", { name: "Type", exact: true }).selectOption("Artifact");
   await expect(cards).toHaveCount(2);
   await expect(main).toContainText("3 copies found, worth $12.50");
   await page.getByLabel("Finish").selectOption("Foil");
   await expect(cards).toHaveCount(1);
-  await page.getByLabel("Condition").selectOption("Near mint");
+  await page.getByRole("button", { name: "Red" }).click();
+  await expect(page.getByRole("button", { name: "Clear 3 filters" })).toBeVisible();
   await expect(main).toContainText("You own no card that matches all of that.");
   await expect(main).toContainText("$13.20"); // the whole collection's value stays
 
-  await page.getByRole("button", { name: "Clear all" }).click();
+  await page.getByRole("button", { name: /^Clear/ }).click();
   await expect(cards).toHaveCount(3);
-  await expect(page.getByLabel("Type contains")).toHaveValue("");
+  await expect(page.getByRole("combobox", { name: "Type", exact: true })).toHaveValue("");
   await page.getByRole("button", { name: "Red" }).click();
   await expect(cards).toHaveCount(1); // colorless cards show only when colorless is chosen too
   await expect(cards).toContainText("Test Bolt");
@@ -180,20 +181,20 @@ test("a collection keeps its search in the address, through a refresh and coming
   site.own(1, 0);
   await signIn(page);
   const main = page.getByRole("main");
-  await page.getByLabel("Type contains").fill("artifact");
+  await page.getByRole("combobox", { name: "Type", exact: true }).selectOption("Artifact");
   await main.getByRole("button", { name: "Table" }).click();
-  await expect(page).toHaveURL("/collection/?type=artifact&view=table");
+  await expect(page).toHaveURL("/collection/?type=Artifact&view=table");
   await expect(main.getByRole("row")).toHaveCount(2); // the headings, and one card
 
   await page.reload();
-  await expect(page.getByLabel("Type contains")).toHaveValue("artifact");
+  await expect(page.getByRole("combobox", { name: "Type", exact: true })).toHaveValue("Artifact");
   await expect(main.getByRole("row")).toHaveCount(2);
 
   await page.getByRole("link", { name: "Decks" }).first().click();
   await expect(page).toHaveURL("/decks/");
   await page.goBack();
-  await expect(page.getByLabel("Type contains")).toHaveValue("artifact");
-  await page.getByRole("button", { name: "Clear all" }).click();
+  await expect(page.getByRole("combobox", { name: "Type", exact: true })).toHaveValue("Artifact");
+  await page.getByRole("button", { name: /^Clear/ }).click();
   await expect(page).toHaveURL("/collection/?view=table");
   await expect(main.getByRole("row")).toHaveCount(3);
 });
@@ -309,4 +310,39 @@ test("cards that changed most in price this week stand above the collection", as
   };
   await page.reload();
   await expect(week.getByRole("listitem")).toHaveText([/Ring\+\$3\.00/, /Bolt\+\$2\.00/, /Regret-\$4\.00/]);
+});
+
+test("extras are cards you have two or more of, in any printing", async ({ page, site }) => {
+  site.own(0, 0);
+  site.own(0, 1, { finish: "foil" });
+  site.own(1, 0);
+  await signIn(page);
+  const cards = page.getByRole("main").getByRole("listitem");
+  await expect(cards).toHaveCount(3);
+  await page.getByRole("button", { name: /^Extras/ }).click();
+  await expect(cards).toHaveCount(2);
+  await expect(page).toHaveURL("/collection/?extras=1");
+  await page.getByRole("button", { name: /^Extras/ }).click();
+  await expect(cards).toHaveCount(3);
+});
+
+test("a type that is not on the list can be typed", async ({ page, site }) => {
+  site.own(0, 0);
+  site.own(1, 0);
+  await signIn(page);
+  const cards = page.getByRole("main").getByRole("listitem");
+  await page.getByRole("combobox", { name: "Type", exact: true }).selectOption("Type your own...");
+  const typed = page.getByLabel("Type contains");
+  await expect(typed).toBeFocused();
+  await typed.fill("inst");
+  await expect(cards).toHaveCount(1);
+  await typed.fill(""); // still there to type in
+  await expect(cards).toHaveCount(2);
+  await typed.fill("inst");
+  await expect(page).toHaveURL("/collection/?type=inst");
+  await page.reload();
+  await expect(typed).toHaveValue("inst");
+  await page.getByRole("button", { name: "Back to the list of types" }).click();
+  await expect(page.getByRole("combobox", { name: "Type", exact: true })).toHaveValue("");
+  await expect(cards).toHaveCount(2);
 });

@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Choice } from "@/components/choice";
-import { CollectionFilters, Found, useCollectionSearch } from "@/components/collection_filters";
+import { Arrange, CollectionFilters, Found, useCollectionSearch } from "@/components/collection_filters";
 import { CollectionTable, CollectionWall, entryId } from "@/components/collection_lists";
 import { DeleteCollectionDialog } from "@/components/delete_collection_dialog";
 import { DeleteSelectedDialog } from "@/components/delete_selected_dialog";
@@ -15,6 +14,7 @@ import { PackPriceDialog } from "@/components/pack_price_dialog";
 import { Pager } from "@/components/pager";
 import { PriceShelf } from "@/components/price_shelf";
 import { SignedInOnly } from "@/components/signed_in_only";
+import { usePhone } from "@/components/use_phone";
 import {
   ApiError,
   exportCollection,
@@ -51,6 +51,8 @@ function Collection() {
   const [importing, setImporting] = useState(false);
   const [repricing, setRepricing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [managing, setManaging] = useState(false); // on a phone, whether its buttons are out
+  const phone = usePhone();
   const [deleting, setDeleting] = useState<"all" | "selected" | null>(null);
   // Cards being chosen, kept across pages and searches; null when nothing is being chosen.
   const [selected, setSelected] = useState<ReadonlyMap<string, Entry> | null>(null);
@@ -133,13 +135,28 @@ function Collection() {
 
   return (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-6">
-        <div>
-          <h1 className="title">Collection</h1>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 sm:items-start sm:gap-y-6">
+        <div className="min-w-0 max-sm:flex-1">
+          <h1 className="title max-sm:text-sm max-sm:font-normal max-sm:tracking-normal max-sm:text-muted">
+            Collection
+            {page && !empty && (
+              <span className="sm:hidden">, {plural(page.totals.copies, "copy", "copies")}</span>
+            )}
+          </h1>
           {page && !empty && <Summary totals={page.totals} />}
         </div>
         {page && !empty && (
-          <div className="flex flex-wrap gap-3">
+          <button
+            className="button sm:hidden"
+            aria-expanded={managing}
+            aria-controls="manage"
+            onClick={() => setManaging(!managing)}
+          >
+            Manage
+          </button>
+        )}
+        {page && !empty && (
+          <div id="manage" className={`flex flex-wrap gap-2 sm:gap-3 ${managing ? "" : "max-sm:hidden"}`}>
             <button className="button" onClick={() => setImporting(true)}>
               Import
             </button>
@@ -187,18 +204,19 @@ function Collection() {
 
       {page && !empty && (
         <>
-          <PriceShelf key={version} />
+          {/* On a phone the cards themselves come first; the dashboard has the same. */}
+          {!phone && <PriceShelf key={version} />}
           {/* As on the Cards page: filters beside the results where there is room, else above. */}
-          <div className="mt-8 grid gap-x-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+          <div className="mt-4 grid gap-x-6 sm:mt-8 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
             <CollectionFilters search={search} type={type} choose={choose} />
             <div className="min-w-0 lg:col-start-2">
-              <div className="mt-6 flex flex-wrap items-center gap-3">
+              <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-6 sm:gap-3">
                 <Found search={search} searched={query.search} found={page.found} choose={choose} />
-                <Choice
-                  label="View"
-                  options={{ wall: "Wall", table: "Table" }}
-                  value={view}
-                  onChange={setView}
+                <Arrange
+                  sort={query.sort}
+                  onSort={(sort) => setQuery((old) => ({ ...old, sort, offset: 0 }))}
+                  view={view}
+                  onView={setView}
                 />
                 {!selected && (
                   <button className="button" onClick={() => setSelected(new Map())}>
@@ -210,7 +228,7 @@ function Collection() {
                 <div
                   role="group"
                   aria-label="Selection"
-                  className="sticky top-23 z-10 md:top-15 mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-raised p-3"
+                  className="sticky top-13 z-10 mt-4 sm:mt-6 md:top-15 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-raised p-3"
                 >
                   <p role="status" className="mr-auto text-sm tabular-nums">
                     {selected.size === 0 ? "Choose cards to delete" : `${count(selected.size)} selected`}
@@ -314,12 +332,12 @@ function Collection() {
 
 function Summary({ totals }: { totals: Totals }) {
   return (
-    <div className="mt-6">
-      <p className="text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl">
+    <div className="sm:mt-6">
+      <p className="text-4xl font-semibold tracking-tight tabular-nums sm:text-6xl">
         {usd(totals.value_usd)}
       </p>
       {totals.gain_usd !== null && (
-        <p className="mt-3">
+        <p className="max-sm:text-sm sm:mt-3">
           <span className={`font-medium tabular-nums ${gainColor(totals.gain_usd)}`}>
             {gain(totals.gain_usd)}
           </span>{" "}
@@ -330,7 +348,7 @@ function Summary({ totals }: { totals: Totals }) {
           </span>
         </p>
       )}
-      <p className="mt-1 text-sm text-muted">
+      <p className="mt-1 text-sm text-muted max-sm:hidden">
         {plural(totals.copies, "copy", "copies")} of {plural(totals.cards, "card")}
         {totals.unpriced_entries > 0 &&
           `; ${plural(totals.unpriced_entries, "entry has", "entries have")} no price today`}
