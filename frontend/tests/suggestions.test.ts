@@ -20,3 +20,9 @@ it("writes the rest of the name, or the whole one when it starts differently", (
   expect(restOf("Sol Ring", "sol ")).toBe("Ring");
   expect(restOf("Lightning Bolt", "bolt")).toBe("  →  Lightning Bolt");
 });
+it("does not ask for accents", () => {
+  expect(stillFitting(["Nazgûl", "Jötun Grunt"], "nazg")).toEqual(["Nazgûl"]);
+  expect(restOf("Nazgûl", "nazg")).toBe("ûl");
+  expect(restOf("Urza's Saga", "Urza’s ")).toBe("Saga"); // a phone's apostrophe
+  expect(stillFitting(["Nazgûl"], "nazgul")).toEqual([]);
+});

@@ -3,6 +3,7 @@ import { Symbols } from "@/components/symbols";
 import {
   COLORS,
   FORMATS,
+  isBackwards,
   MANA_VALUES,
   RARITIES,
   severalColors,
@@ -32,7 +33,8 @@ export function CardFilters({
   choose: (change: Partial<Filters>) => void; // applies at once
   children?: ReactNode;
 }) {
-  const badPrice = filters.price.trim() !== "" && parsePrice(filters.price) === null;
+  const badPrice = (end: "priceFrom" | "price") =>
+    filters[end].trim() !== "" && parsePrice(filters[end]) === null;
   return (
     <section
       aria-label="Filters"
@@ -70,7 +72,7 @@ export function CardFilters({
         <input
           className="field"
           maxLength={50}
-          placeholder="Legendary Creature"
+          placeholder="Legendary Elf"
           value={filters.type}
           onChange={(e) => type({ type: e.target.value })}
         />
@@ -79,10 +81,11 @@ export function CardFilters({
         <input
           className="field"
           maxLength={100}
-          placeholder="draw a card"
+          placeholder={'"draw a card"'}
           value={filters.text}
           onChange={(e) => type({ text: e.target.value })}
         />
+        <span className="mt-1 block text-xs text-muted">Quotes keep words together.</span>
       </Field>
       <Field label="Playable in">
         <select
@@ -106,32 +109,44 @@ export function CardFilters({
           ))}
         </select>
       </Field>
-      <Field label="Mana value">
-        <select
-          className="field"
-          value={filters.mana}
-          onChange={(e) => choose({ mana: e.target.value })}
-        >
-          <option value="">Any</option>
-          {MANA_VALUES.map((n) => (
-            <option key={n} value={n}>
-              {n === "0" ? "0" : `${n} or less`}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Price up to">
-        <input
-          className="field aria-invalid:border-loss"
-          inputMode="decimal"
-          placeholder="$"
-          maxLength={12}
-          aria-invalid={badPrice}
-          value={filters.price}
-          onChange={(e) => type({ price: e.target.value })}
-        />
-        {badPrice && <span className="mt-1 block text-loss">Use dollars, such as 1.50.</span>}
-      </Field>
+      <Range label="Mana value" problem={isBackwards(filters.manaFrom, filters.mana) && BACKWARDS}>
+        {(["manaFrom", "mana"] as const).map((end) => (
+          <select
+            key={end}
+            className="field min-w-0"
+            aria-label={`Mana value, ${end === "mana" ? "at most" : "at least"}`}
+            value={filters[end]}
+            onChange={(e) => choose({ [end]: e.target.value })}
+          >
+            <option value="">{end === "mana" ? "Max" : "Min"}</option>
+            {MANA_VALUES.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        ))}
+      </Range>
+      <Range
+        label="Price in dollars"
+        problem={
+          badPrice("priceFrom") || badPrice("price")
+            ? "Use dollars, such as 1.50."
+            : isBackwards(parsePrice(filters.priceFrom), parsePrice(filters.price)) && BACKWARDS
+        }
+      >
+        {(["priceFrom", "price"] as const).map((end) => (
+          <input
+            key={end}
+            className="field min-w-0 aria-invalid:border-loss"
+            inputMode="decimal"
+            aria-label={`Price, ${end === "price" ? "at most" : "at least"}`}
+            placeholder={end === "price" ? "Max" : "Min"}
+            maxLength={12}
+            aria-invalid={badPrice(end)}
+            value={filters[end]}
+            onChange={(e) => type({ [end]: e.target.value })}
+          />
+        ))}
+      </Range>
       {children}
     </section>
   );
@@ -142,4 +157,25 @@ export const Field = ({ label, children }: { label: string; children: ReactNode 
     <span className="mb-1.5 block">{label}</span>
     {children}
   </label>
+);
+
+const BACKWARDS = "The first is higher than the second.";
+
+/** Two controls for the two ends of a range. */
+const Range = ({
+  label,
+  problem,
+  children,
+}: {
+  label: string;
+  problem: string | false;
+  children: ReactNode;
+}) => (
+  <fieldset className="min-w-0 text-sm">
+    <legend className="mb-1.5">{label}</legend>
+    <div className="grid grid-cols-2 gap-2">{children}</div>
+    <p aria-live="polite" className="text-loss">
+      {problem && <span className="mt-1 block">{problem}</span>}
+    </p>
+  </fieldset>
 );

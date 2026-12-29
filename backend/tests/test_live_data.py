@@ -97,6 +97,25 @@ def test_database_has_room_to_grow(live_conn):
     )
 
 
+def test_the_filters_read_words_in_any_order_and_names_without_accents(live_conn):
+    from psycopg.rows import dict_row
+
+    from app.api.cards import card_filters
+    from app.services.suggestions import suggest_names
+
+    def count(**typed):
+        rest = dict.fromkeys(("q", "text", "fmt", "identity", "type_line", "max_cmc"))
+        rest |= {"max_price": None, "rarity": None, "printings": False} | typed
+        where, params = card_filters(**rest)
+        sql = f"SELECT count(*) FROM browse_cards c WHERE {' AND '.join(where)}"
+        return live_conn.execute(sql, params).fetchone()[0]
+
+    assert count(type_line="legendary elf") == count(type_line="elf legendary") > 100
+    assert count(text="destroy creature") > count(text='"destroy target creature"') > 100
+    with live_conn.cursor(row_factory=dict_row) as rows:
+        assert "Nazgûl" in suggest_names(rows, "nazgul")
+
+
 # --- printings (Phase 4) -----------------------------------------------------------------
 
 

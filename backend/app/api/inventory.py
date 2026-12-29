@@ -107,7 +107,9 @@ def _listing(
     identity: cards.IDENTITY = None,
     identity_all: cards.ALL_COLORS = False,
     type_line: cards.TYPE = None,
+    min_cmc: cards.MIN_CMC = None,
     max_cmc: cards.MAX_CMC = None,
+    min_price: cards.MIN_PRICE = None,
     max_price: cards.MAX_PRICE = None,
     rarity: cards.RARITY = None,
     finish: inv.Finish | None = None,
@@ -132,8 +134,9 @@ def _listing(
         None,
         printings=False,
         identity_all=identity_all,
+        min_cmc=min_cmc,
     )
-    filters = inv.Filters(where, values, rarity, finish, condition, max_price)
+    filters = inv.Filters(where, values, rarity, finish, condition, min_price, max_price)
     return {"q": q, "filters": filters, "limit": limit, "offset": offset, "sort": sort}
 
 

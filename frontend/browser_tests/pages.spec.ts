@@ -221,6 +221,23 @@ test("the logo is in the browser tab, and in the header without crowding it", as
   }
 });
 
+test("the header and the page stand in the same place everywhere", async ({ page, site }) => {
+  site.own(0, 0);
+  await signIn(page);
+  await page.setViewportSize({ width: 1800, height: 900 });
+  const edges = async () => {
+    const [bar, main] = [await page.getByRole("navigation", { name: "Main" }).boundingBox(), await page.getByRole("main").boundingBox()];
+    return [bar!.x, bar!.width, main!.x, main!.width];
+  };
+  await page.goto("/cards/");
+  const first = await edges();
+  for (const [path, title] of [["/", "Dashboard"], ["/collection/", "Collection"], ["/account/", "Card_Shark7"]] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    expect(await edges(), path).toEqual(first);
+  }
+});
+
 test("turning the phone while the page is fading is not an error", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/cards/");

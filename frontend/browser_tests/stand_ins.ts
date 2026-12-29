@@ -153,6 +153,16 @@ const matches = (name: string, code: string, search: string | null) => {
   );
 };
 
+/** Every word, in any order, as the API reads them (quotes are its own to test). */
+const holds = (value: string, words: string | null) =>
+  (words ?? "").toLowerCase().split(/\s+/).every((word) => value.toLowerCase().includes(word));
+
+const inPrice = (value: number | null, query: URLSearchParams) => {
+  const [from, to] = [query.get("min_price"), query.get("max_price")];
+  if (value === null) return from === null && to === null;
+  return value >= Number(from ?? 0) && value <= Number(to ?? Infinity);
+};
+
 /** The names offered while typing. */
 const named = (cards: { name: string }[], query: URLSearchParams) => [
   ...new Set(cards.map((c) => c.name).filter((name) => matches(name, "", query.get("q")))),
@@ -322,12 +332,11 @@ export class StandIns {
   private listing(owned: Entry[], query: URLSearchParams): CollectionPage | null {
     const items = owned.filter((e) => {
       const card = CARDS.find((c) => c.oracle_id === e.oracle_id)!;
-      const holds = (key: string, value: string) =>
-        value.toLowerCase().includes((query.get(key) ?? "").toLowerCase());
       return (
         matches(e.name, e.code, query.get("q")) &&
-        holds("text", card.oracle_text ?? "") &&
-        holds("type", card.type_line) &&
+        holds(card.oracle_text ?? "", query.get("text")) &&
+        holds(card.type_line, query.get("type")) &&
+        inPrice(e.price_usd, query) &&
         ofColors(card, query) &&
         (query.get("finish") ?? e.finish) === e.finish &&
         (query.get("condition") ?? e.condition) === e.condition
@@ -563,7 +572,7 @@ export class StandIns {
         (c) =>
           (matches(c.name, "", query.get("q")) ||
             PRINTINGS[c.oracle_id]!.some((p) => matches("", p.code, query.get("q")))) &&
-          c.type_line.toLowerCase().includes((query.get("type") ?? "").toLowerCase()) &&
+          holds(c.type_line, query.get("type")) &&
           ofColors(c, query),
       );
       if (path === "GET /api/cards") return reply(200, { total: found.length, cards: found });

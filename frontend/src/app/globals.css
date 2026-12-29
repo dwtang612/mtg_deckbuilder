@@ -66,6 +66,7 @@
   }
   html {
     background: var(--color-bench);
+    scrollbar-gutter: stable; /* or a page too short to scroll would stand a little to the right */
     scroll-padding-top: 4.75rem; /* the header stays in view: never scroll something under it */
   }
   body {
@@ -95,12 +96,9 @@
 }
 
 @layer components {
+  /* One width for every page, so the header never moves on going from one to another. */
   .page_width {
     @apply mx-auto w-full max-w-6xl;
-  }
-  /* The dashboard shows a lot at once, so its page, header and footer are wider. */
-  body:has(.dashboard) .page_width {
-    @apply max-w-[96rem];
   }
   .title {
     @apply text-3xl font-semibold tracking-tight;

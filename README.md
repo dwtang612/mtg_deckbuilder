@@ -12,7 +12,7 @@ Free to use. Card search and deck checking need no account.
   shows what would change before anything is saved), and export it all again.
 - **Card search** by name or set code (`MUL`, or `MUL 33` for one printing), with filters for rules
   text, type, format, colors, rarity, mana value and price. Every search box finishes card names as
-  you type; Tab takes one. About 35,000 cards and 101,000 printings, refreshed every day.
+  you type (Tab takes one), and accents are optional: `nazgul` finds Nazgûl. About 35,000 cards and 101,000 printings, refreshed every day.
 - **Dashboard.** What your collection is worth against what you paid, recorded every day, with price
   changes, breakdowns and your best and worst buys.
 - **Friends.** Ask by exact username, and see each other's cards and today's prices,

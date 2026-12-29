@@ -35,6 +35,8 @@ below and in code comments, as history only.
 - [x] Version 1.3.3, imports count as from packs, and one button resets every price, 2026-12-24. Live
 - [ ] Version 1.4, the first weekly release, on branch `version_1.4`
   - [x] Names suggested while searching, 2026-12-28 (see "Website"). Reviewed
+  - [x] Better filters on the Cards and Collection pages, 2026-12-29 (see "Filters" under "Website").
+    Awaiting review
   - [x] A shorter wait when the API has been asleep, 2026-12-29 (see "Deployment"). Awaiting review
   - [x] A look inspired by Steam on every page, from a mock-up Dennis approved, 2026-12-28: charcoal and
     violet, a new home page, a search bar on every page (see "Website"). Reviewed
@@ -450,7 +452,7 @@ Request flow for `/deck/suggest`:
 | `POST /deck/validate` | none | free | parse, resolve, validate; returns cards (each with its `card`, the same fields as `/api/cards`), issues, parse errors, stats |
 | `POST /deck/analyze` | `X-Provider-Key` | ai | the above, then a Claude audit (simple tier), cached |
 | `POST /deck/suggest` | `X-Provider-Key` | ai | audit (cached or fresh), then the upgrade agent (deckbuilding tier), then validator re-checks; each add carries its `card` |
-| `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; `identity=UR` keeps cards of only those colors, and colorless ones only if `C` is among the letters (Dennis, 2026-12-23); `identity_all=true` wants all of the colors in one card, which the site asks for when several are chosen, unless told that some will do (2026-12-24); each card carries `legalities` (every format's status) |
+| `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `type=` and `text=` hold words to find in any order, with "quotes" for words kept together; `min_cmc`, `max_cmc`, `min_price` and `max_price` are the ends of a range (a card without a price is in none); `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; `identity=UR` keeps cards of only those colors, and colorless ones only if `C` is among the letters (Dennis, 2026-12-23); `identity_all=true` wants all of the colors in one card, which the site asks for when several are chosen, unless told that some will do (2026-12-24); each card carries `legalities` (every format's status) |
 | `GET /api/cards/names?q=` | none | free | up to 8 card names to offer while typing (`q` 2 to 100 characters): names starting with it, then names with a word that does, then the rest, most played first |
 | `GET /api/inventory/names?q=`, `GET /api/friends/collection/names?username=&q=` | sign-in | free | the same, only of cards you own or a friend owns; the friend's is refused exactly as their collection is |
 | `GET /api/cards/{oracle_id}/legality` | none | free | the card's status in every format, and its recorded changes newest first (at most 200) |
@@ -467,7 +469,7 @@ Request flow for `/deck/suggest`:
 | `GET /api/trades` | sign-in | free | your trades with today's friends, those that await your answer first (at most 200); `give` and `get` as you see them, with the prices when offered and today's |
 | `POST /api/trades` | sign-in | free | offer a friend a trade: `{username, give, get, cash_usd, cash_from_you}`, each side up to 50 entries as `{scryfall_id, finish, condition, language, quantity}`; 404 for anyone who is not a friend, 409 if either does not own the cards, 403 for asking from a private collection |
 | `POST /api/trades/{id}/change`, `/accept`, `/end` | sign-in | free | rewrite an open offer (then the other answers), accept one that awaits you, or decline, take back or call off. `change` and `accept` name the `revision` you saw; 409 if it changed since |
-| `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `max_cmc`, and the copy's own `rarity` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
+| `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `min_cmc`, `max_cmc`, and the copy's own `rarity`, `min_price` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
 | `GET /api/inventory/movers?days=7` | sign-in | free | your five cards up the most and five down the most over about a week, month, three months or a year (`days` 7, 30, 90 or 365), each with its picture, and the first day we have prices for |
 | `POST /api/inventory/add` | sign-in | free | add copies: `{scryfall_id}` or `{set, number}`, plus `finish`, `condition`, `language`, `quantity` (1 to 1,000) and `paid_each` (USD per copy; without it, from a pack at $0.40); returns the entry's new count |
@@ -494,6 +496,9 @@ anything that reads the full `cards` (~95 MB) or `printings` (~65 MB) table wait
   that set's cards. One index lookup first asks whether such a set exists, so any other search
   keeps the fast name filter. About 50 codes are also words in names ("war", "ice"): both show, the set's own
   cards first in the default order.
+- Accents are optional (2026-12-29, `services/accents.py`): the names that have any, about 100, are kept in
+  memory for an hour and compared there, so the name index stays as it is and the schema did not change.
+  `core/search_text.py` reads what was typed, curly quotes from phones included.
 - Answers are kept in memory for an hour (`listing_cache`, 256 entries, per instance):
   card data changes once a day.
 - Responses over 1 KB are gzipped (`GZipMiddleware`); no response carries a secret, so
@@ -793,7 +798,8 @@ Data quirks seen in the live file (relevant to Phase 2):
 - One dense page with everything in view (Dennis, 2026-12-23: "a dashboard for analysts"): eight
   figures, value against paid, price changes, sets, price bands, concentration, release years,
   colors, types, rarity, finish, condition, the ten most valuable cards, best and worst buys. Panels
-  are divided by hairlines, not boxed. This page, its header and its footer are wider than the rest.
+  are divided by hairlines, not boxed. Every page has the same
+  width since 2026-12-29 (Dennis), so the header stays where it is.
 - One period (1W, 1M, 3M, 1Y) sets the chart, the change and the price changes together. It opens on
   the longest one the history fills.
 - Value against paid by day, from `collection_values`. The line breaks at a day that was not
@@ -1166,6 +1172,9 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   them on a narrow one. The Cards and Collection pages share them (`components/card_filters.tsx`);
   the collection adds finish and condition, and says how many copies match and their value. Card walls show one card to a row on a phone; the rest of the phone layout
   is for later.
+  Collection pages keep search, filters, order, page and view in the address, as the Cards page does (`readShown`,
+  2026-12-29). For a friend's, an order by paid or gain in the address is dropped. Mana value and price are ranges;
+  the address keeps `mana` and `price` for the upper end, so older bookmarks still work.
 - **Addresses.** A deck is `/decks/?deck=<id>`, and `?deck=new` until there is something to save.
   Signing in returns to the page it was asked from (`?next=`, `src/lib/return_path.ts`), which may
   only be one of this site's own pages, so a link cannot lead a signed-in player elsewhere.
@@ -1512,6 +1521,7 @@ Test suites (`backend/tests/`):
 | `test_cors.py` | only the configured website origins may call the API from a browser | nothing |
 | `test_config.py` | Claude model tiers: defaults and per-tier env overrides | nothing |
 | `test_audit.py` | audit stats, deck hash, card-name cleaning, cache LRU and expiry | nothing |
+| `test_search_text.py` | words, quoted phrases and accents in what a player types | nothing |
 | `test_set_code.py` | reading a search as a set code, with or without a number | nothing |
 | `test_limits.py` | rate-limit windows, buckets, memory sweep | nothing |
 | `test_suggestion_check.py` | every rule for suggested adds and cuts, budget, validator re-check loop | nothing |

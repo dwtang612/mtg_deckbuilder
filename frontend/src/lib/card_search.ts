@@ -58,12 +58,15 @@ export interface Filters {
   format: string;
   colors: string; // letters in WUBRGC order; "C" is colorless
   some: string; // "1": of several colors, a card may have only some
-  mana: string;
-  price: string;
+  manaFrom: string;
+  mana: string; // at most
+  priceFrom: string;
+  price: string; // at most
   rarity: string;
 }
 export const NO_FILTERS: Filters = {
-  text: "", type: "", format: "", colors: "", some: "", mana: "", price: "", rarity: "",
+  text: "", type: "", format: "", colors: "", some: "", manaFrom: "", mana: "", priceFrom: "",
+  price: "", rarity: "",
 };
 
 export interface Search extends Filters {
@@ -86,39 +89,58 @@ export const toggleColor = (colors: string, color: string): string => {
 /** Whether there is a choice between all of the colors and some: colorless is not one of them. */
 export const severalColors = (colors: string) => colors.replace("C", "").length > 1;
 
-/** Reads the page's address. Anything it does not recognize is dropped, never sent on. */
-export function readSearch(params: URLSearchParams): Search {
-  const words = (key: string, max: number) => (params.get(key) ?? "").slice(0, max);
-  const oneOf = (key: string, allowed: string[]) => {
-    const value = params.get(key) ?? "";
-    return allowed.includes(value) ? value : "";
-  };
+/** Reads one part of an address: text cut to a length, or one of the values allowed, else "". */
+export const readWords = (params: URLSearchParams, key: string, max: number) =>
+  (params.get(key) ?? "").slice(0, max);
+export const readOneOf = (params: URLSearchParams, key: string, allowed: string[]) => {
+  const value = params.get(key) ?? "";
+  return allowed.includes(value) ? value : "";
+};
+export function readPage(params: URLSearchParams): number {
   const page = Number(params.get("page"));
-  const view = params.get("view") === "printings" ? "printings" : "cards";
+  return Number.isInteger(page) && page >= 1 && page <= 5000 ? page : 1;
+}
+
+/** Reads the filters in an address. Anything not recognized is dropped, never sent on. */
+export function readFilters(params: URLSearchParams): Filters {
+  const words = (key: string, max: number) => readWords(params, key, max);
+  const oneOf = (key: string, allowed: string[]) => readOneOf(params, key, allowed);
   return {
-    q: words("q", 100),
     text: words("text", 100),
     type: words("type", 50),
     format: oneOf("format", Object.keys(FORMATS)),
     colors: inOrder(params.get("colors") ?? ""),
     some: oneOf("some", ["1"]),
+    manaFrom: oneOf("manaFrom", MANA_VALUES),
     mana: oneOf("mana", MANA_VALUES),
+    priceFrom: parsePrice(params.get("priceFrom") ?? "") ?? "",
     price: parsePrice(params.get("price") ?? "") ?? "",
     rarity: oneOf("rarity", RARITIES),
-    sort: oneOf("sort", Object.keys(sortsFor(view))) || EMPTY.sort,
+  };
+}
+
+/** Reads the page's address. */
+export function readSearch(params: URLSearchParams): Search {
+  const view = params.get("view") === "printings" ? "printings" : "cards";
+  return {
+    q: readWords(params, "q", 100),
+    ...readFilters(params),
+    sort: readOneOf(params, "sort", Object.keys(sortsFor(view))) || EMPTY.sort,
     view,
-    page: Number.isInteger(page) && page >= 1 && page <= 5000 ? page : 1,
+    page: readPage(params),
   };
 }
 
 /** The address for a search: only what differs from an empty one. */
-export function writeSearch(search: Search): string {
+export const writeSearch = (search: Search): string => writeDifferent(search, EMPTY).toString();
+
+export function writeDifferent<T extends object>(search: T, empty: T): URLSearchParams {
   const params = new URLSearchParams();
-  for (const key of Object.keys(EMPTY) as (keyof Search)[]) {
+  for (const key of Object.keys(empty) as (keyof T & string)[]) {
     const value = String(search[key]).trim();
-    if (value && value !== String(EMPTY[key])) params.set(key, value);
+    if (value && value !== String(empty[key])) params.set(key, value);
   }
-  return params.toString();
+  return params;
 }
 
 /** The same search in the API's terms. */
@@ -139,7 +161,9 @@ export function addFilters(params: URLSearchParams, filters: Filters): void {
   set("text", filters.text.trim());
   set("type", filters.type.trim());
   set("format", filters.format);
+  set("min_cmc", filters.manaFrom);
   set("max_cmc", filters.mana);
+  set("min_price", parsePrice(filters.priceFrom));
   set("max_price", parsePrice(filters.price));
   set("rarity", filters.rarity);
   set("identity", filters.colors);
@@ -148,7 +172,12 @@ export function addFilters(params: URLSearchParams, filters: Filters): void {
 
 /** How many of these filters are on. */
 export const activeFilters = (s: Filters) =>
-  [s.text, s.type, s.format, s.colors, s.mana, s.price, s.rarity].filter((v) => v.trim()).length;
+  [s.text, s.type, s.format, s.colors, s.manaFrom || s.mana, s.priceFrom || s.price, s.rarity]
+    .filter((v) => v.trim()).length;
+
+/** Whether a range is the wrong way round, so nothing can be in it. */
+export const isBackwards = (from: string | null, to: string | null) =>
+  Boolean(from && to && Number(from) > Number(to));
 
 const FINISH_ORDER = ["nonfoil", "foil", "etched"] as const;
 const FINISH_PRICE = { nonfoil: "usd", foil: "usd_foil", etched: "usd_etched" } as const;

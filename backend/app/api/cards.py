@@ -23,8 +23,10 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.limits import free_rate_limit
+from app.core.search_text import straight, words
 from app.core.set_code import read_set_code
 from app.db import get_pool
+from app.services.accents import accented_matches
 from app.services.search import escape_like
 from app.services.suggestions import suggest_names
 
@@ -102,7 +104,13 @@ Q = Annotated[
     str | None, Query(max_length=100, description="name contains, or set code: MUL, MUL 33")
 ]
 PART = Annotated[str, Query(min_length=2, max_length=100, description="part of a card name")]
-TEXT = Annotated[str | None, Query(max_length=100, description="oracle text contains")]
+TEXT = Annotated[
+    str | None,
+    Query(
+        max_length=100,
+        description='rules text holds every word, in any order; "quotes" keep words together',
+    ),
+]
 FMT = Annotated[str | None, Query(alias="format")]
 IDENTITY = Annotated[
     str | None,
@@ -114,8 +122,12 @@ IDENTITY = Annotated[
 ALL_COLORS = Annotated[
     bool, Query(description="with identity: a card must have all of these colors, not just some")
 ]
-TYPE = Annotated[str | None, Query(alias="type", max_length=50)]
+TYPE = Annotated[
+    str | None, Query(alias="type", max_length=50, description="type line, read as `text` is")
+]
+MIN_CMC = Annotated[float | None, Query(ge=0, le=20)]
 MAX_CMC = Annotated[float | None, Query(ge=0, le=20)]
+MIN_PRICE = Annotated[float | None, Query(ge=0)]
 MAX_PRICE = Annotated[float | None, Query(ge=0)]
 RARITY = Annotated[str | None, Query(description=", ".join(RARITIES))]
 LIMIT = Annotated[int, Query(ge=1, le=120)]
@@ -176,6 +188,8 @@ def card_filters(
     *,
     printings: bool,
     identity_all: bool = False,
+    min_cmc: float | None = None,
+    min_price: float | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """WHERE fragments (fixed text only) and their bound values, shared by both listings and, for
     what describes a card, the collection.
@@ -186,10 +200,15 @@ def card_filters(
     if q:
         # a card's full name holds every face name ("Fire // Ice"), checked on the data
         where.append(_NAME)
-        params["q"] = f"%{escape_like(q)}%"
-    if text:
-        where.append(r"c.oracle_text ILIKE %(text)s ESCAPE '\'")
-        params["text"] = f"%{escape_like(text)}%"
+        params["q"] = f"%{escape_like(straight(q))}%"
+    for key, column, typed in (
+        ("text", "c.oracle_text", text),
+        ("type_line", "c.type_line", type_line),
+    ):
+        # one condition per word, since the trigram indexes cannot answer ILIKE ALL
+        for n, word in enumerate(words(typed or "")):
+            where.append(rf"{column} ILIKE %({key}_{n})s ESCAPE '\'")
+            params[f"{key}_{n}"] = f"%{escape_like(word)}%"
     if fmt:
         if fmt not in FORMATS:
             raise HTTPException(422, "Unknown format name.")  # never repeats the input
@@ -207,14 +226,18 @@ def card_filters(
             every = "c.color_identity @> %(identity_all)s::text[]"
             where.append(f"({every} OR c.color_identity = '{{}}')" if "C" in colors else every)
             params["identity_all"] = needed
-    if type_line:
-        where.append(r"c.type_line ILIKE %(type_line)s ESCAPE '\'")
-        params["type_line"] = f"%{escape_like(type_line)}%"
+    if min_cmc is not None:
+        where.append("c.cmc >= %(min_cmc)s")
+        params["min_cmc"] = Decimal(str(min_cmc))
     if max_cmc is not None:
         where.append("c.cmc <= %(max_cmc)s")
         params["max_cmc"] = Decimal(str(max_cmc))
+    price = "p.price" if printings else "c.prices_usd"  # no price matches no limit
+    if min_price is not None:
+        where.append(f"{price} >= %(min_price)s")
+        params["min_price"] = Decimal(str(min_price))
     if max_price is not None:
-        where.append("p.price <= %(max_price)s" if printings else "c.prices_usd <= %(max_price)s")
+        where.append(f"{price} <= %(max_price)s")
         params["max_price"] = Decimal(str(max_price))
     if rarity:
         if rarity not in RARITIES:
@@ -227,18 +250,32 @@ def card_filters(
     return where, params
 
 
-def _with_set(
+def _named(
     conn: psycopg.Connection, q: str | None, where: list[str], params: dict[str, Any], own: str
 ) -> list[str]:
-    """The filters, with the name filter widened when `q` is a real set code. Any other search
-    keeps the plain name filter, which the trigram index answers. `own` says which rows are in
-    the set, given its `%(in_set)s` ids: fixed text, as everywhere here."""
-    read = read_set_code(q or "")
-    if read is None:
+    """The filters, with the name filter widened to names that match without their accents, and to a
+    set's cards when `q` is a real set code. Any other search keeps the plain name filter, which the
+    trigram index answers. `own` says which rows are in the set, given its `%(in_set)s` ids: fixed
+    text, as everywhere here."""
+    if not q:
         return where
+    either = [_NAME]
+    if accented := accented_matches(conn, q):
+        either.append("c.oracle_id = ANY(%(accented)s::uuid[])")
+        params["accented"] = list(accented)
+    if _find_set(conn, q, params, own):
+        either.append(own)
+    return [f"({' OR '.join(either)})" if w == _NAME else w for w in where]
+
+
+def _find_set(conn: psycopg.Connection, q: str, params: dict[str, Any], own: str) -> bool:
+    """Whether `q` is a real set code; if so, `params` gets the ids of what it names."""
+    read = read_set_code(q)
+    if read is None:
+        return False
     code, numbers = read
     if not conn.execute("SELECT 1 FROM printings WHERE set_code = %s LIMIT 1", (code,)).fetchone():
-        return where
+        return False
     found = conn.execute(
         """
         SELECT oracle_id, scryfall_id FROM browse_printings
@@ -249,7 +286,7 @@ def _with_set(
     ).fetchall()
     column = "oracle_id" if own == _CARD_IN_SET else "scryfall_id"
     params["in_set"] = list({r[column] for r in found})
-    return [f"({_NAME} OR {own})" if w == _NAME else w for w in where]
+    return True
 
 
 # Which rows are in the searched set.
@@ -272,7 +309,9 @@ def list_cards(
     identity: IDENTITY = None,
     identity_all: ALL_COLORS = False,
     type_line: TYPE = None,
+    min_cmc: MIN_CMC = None,
     max_cmc: MAX_CMC = None,
+    min_price: MIN_PRICE = None,
     max_price: MAX_PRICE = None,
     rarity: RARITY = None,
     limit: LIMIT = 60,
@@ -292,6 +331,8 @@ def list_cards(
         rarity,
         printings=False,
         identity_all=identity_all,
+        min_cmc=min_cmc,
+        min_price=min_price,
     )
     key = ("cards", _cache_key(params), sort, limit, offset)
     if (hit := listing_cache.get(key)) is not None:
@@ -299,7 +340,7 @@ def list_cards(
 
     params |= {"limit": limit, "offset": offset}
     with get_pool().connection() as conn:
-        where = _with_set(conn, q, where, params, _CARD_IN_SET)
+        where = _named(conn, q, where, params, _CARD_IN_SET)
         frm = "FROM browse_cards c " + (("WHERE " + " AND ".join(where)) if where else "")
         # frm and the sort are built only from fixed fragments; values are bound parameters
         order = _order(SORTS, sort, params, _CARD_IN_SET)
@@ -320,7 +361,9 @@ def list_printings(
     identity: IDENTITY = None,
     identity_all: ALL_COLORS = False,
     type_line: TYPE = None,
+    min_cmc: MIN_CMC = None,
     max_cmc: MAX_CMC = None,
+    min_price: MIN_PRICE = None,
     max_price: MAX_PRICE = None,
     rarity: RARITY = None,
     limit: LIMIT = 60,
@@ -329,7 +372,7 @@ def list_printings(
 ) -> dict[str, Any]:
     """Every paper printing of the matching cards: reprints are separate rows, each with its
     set, collector number, rarity and own price (its cheapest finish). Card filters apply to
-    the card; `max_price` and `rarity` apply to the printing."""
+    the card; the price limits and `rarity` apply to the printing."""
     if sort not in PRINTING_SORTS:
         raise HTTPException(422, f"Unknown sort; use one of: {', '.join(PRINTING_SORTS)}.")
     where, params = card_filters(
@@ -343,6 +386,8 @@ def list_printings(
         rarity,
         printings=True,
         identity_all=identity_all,
+        min_cmc=min_cmc,
+        min_price=min_price,
     )
     key = ("printings", _cache_key(params), sort, limit, offset)
     if (hit := listing_cache.get(key)) is not None:
@@ -352,7 +397,7 @@ def list_printings(
     set_names = _SET_NAMES if sort in ("set_asc", "set_desc") else ""
     params |= {"limit": limit, "offset": offset}
     with get_pool().connection() as conn:
-        where = _with_set(conn, q, where, params, _PRINTING_IN_SET)
+        where = _named(conn, q, where, params, _PRINTING_IN_SET)
         matching = ("WHERE " + " AND ".join(where)) if where else ""
         order = _order(PRINTING_SORTS, sort, params, _PRINTING_IN_SET)
         ids_sql = (

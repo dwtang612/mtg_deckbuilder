@@ -125,16 +125,19 @@ def _fresh_limits_and_caches():
     from app.api.cards import listing_cache, name_cache
     from app.api.limits import limiter
     from app.main import reset_health_cache
+    from app.services import accents
     from app.services.llm.audit import audit_cache
 
     limiter.reset()
     audit_cache.clear()
     listing_cache.clear()
     name_cache.clear()
+    accents.forget()
     reset_health_cache()
     yield
     limiter.reset()
     audit_cache.clear()
     listing_cache.clear()
     name_cache.clear()
+    accents.forget()
     reset_health_cache()

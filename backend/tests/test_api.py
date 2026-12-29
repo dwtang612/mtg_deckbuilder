@@ -130,6 +130,20 @@ def test_names_are_offered_the_likeliest_first(client):
     assert client.get("/api/cards/names").status_code == 422
 
 
+def test_accents_are_not_needed_to_find_a_name(client, conn):
+    ring, hoard = "Lim-Dûl's Ring", "Lim-Dul Hoard"
+    conn.execute("UPDATE cards SET name = %s WHERE name = %s", (ring, SOL))
+    conn.execute("UPDATE cards SET name = %s WHERE name = %s", (hoard, FIRE))
+    refresh_browse(conn)
+    for q in ("dul", "LIM-DUL"):
+        assert names(client.get("/api/cards", params={"q": q})) == [ring, hoard]
+        assert client.get("/api/cards/names", params={"q": q}).json()["names"] == [ring, hoard]
+    assert names(client.get("/api/cards", params={"q": "dûl"})) == [ring]
+    assert names(client.get("/api/cards", params={"q": "dul’s"})) == [ring]  # a phone's apostrophe
+    assert names(client.get("/api/cards", params={"q": "dul", "min_cmc": 2})) == [hoard]
+    assert names(client.get("/api/cards", params={"q": "nazgul"})) == []
+
+
 def test_list_defaults_to_popularity_with_unranked_last(client):
     resp = client.get("/api/cards")
     assert names(resp) == [SOL, DELVER_NAME, FIRE]
@@ -156,6 +170,17 @@ def test_list_defaults_to_popularity_with_unranked_last(client):
         ({"identity": ""}, [SOL]),
         ({"type": "creature"}, [DELVER_NAME]),
         ({"max_cmc": 1}, [SOL, DELVER_NAME]),
+        ({"min_cmc": 2}, [FIRE]),
+        ({"min_cmc": 1, "max_cmc": 1}, [SOL, DELVER_NAME]),  # exactly 1
+        ({"min_cmc": 5, "max_cmc": 1}, []),
+        ({"min_price": 1.49}, [SOL, DELVER_NAME]),  # and unpriced cards by a minimum
+        ({"min_price": 1.5, "max_price": 1000}, [DELVER_NAME]),
+        ({"type": "wizard human"}, [DELVER_NAME]),  # every word, in any order
+        ({"type": "wizard goblin"}, []),
+        ({"text": "divided, damage"}, [FIRE]),
+        ({"text": '"divided damage"'}, []),  # quotes keep words together
+        ({"text": "“damage divided”"}, [FIRE]),  # as a phone types them
+        ({"text": ' "" , '}, [SOL, DELVER_NAME, FIRE]),  # nothing to look for
         ({"max_price": 2}, [SOL]),  # unpriced cards are excluded by a price cap
         ({"q": "o", "max_cmc": 1, "identity": "UC"}, [SOL, DELVER_NAME]),  # filters combine
         ({"q": "no such card"}, []),
@@ -204,6 +229,8 @@ def test_pages_never_repeat_or_skip(client):
         {"limit": 0},
         {"limit": 121},
         {"max_cmc": -1},
+        {"min_cmc": 21},
+        {"min_price": -1},
         {"q": "x" * 101},
     ],
 )

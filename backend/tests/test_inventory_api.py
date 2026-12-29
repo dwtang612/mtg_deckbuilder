@@ -237,6 +237,9 @@ def test_search_and_paging(client):
         ({"rarity": "mythic"}, ["CMM 400 nonfoil"]),  # the copy's own printing, not any printing
         ({"finish": "foil"}, ["C21 263 foil", "ISD 51 foil"]),
         ({"condition": "LP"}, ["CMM 400 nonfoil"]),
+        ({"min_price": 1.51}, ["C21 263 foil"]),  # no price is not a match
+        ({"min_cmc": 2}, []),
+        ({"type": "wizard human"}, ["ISD 51 foil"]),
         ({"max_price": 1.5}, ["C21 263 nonfoil", "CMM 400 nonfoil"]),  # the foil costs 4
         ({"finish": "foil", "q": "c21"}, ["C21 263 foil"]),
         ({"finish": "etched"}, []),
@@ -378,6 +381,16 @@ def test_chosen_entries_are_deleted_together_and_only_mine(client, other):
     assert delete(chosen).json() == {"deleted_entries": 0}  # again: harmless
     assert delete(keys).json() == {"deleted_entries": 1}
     assert collection(client, headers=other)["totals"]["copies"] == 1  # the same card, theirs
+
+
+def test_accents_are_not_needed_to_find_my_cards(client, conn):
+    conn.execute("UPDATE cards SET name = 'Söl Ring' WHERE name = 'Sol Ring'")
+    refresh_browse(conn)
+    add(client, set="c21", number="263")
+    add(client, set="isd", number="51", finish="foil")
+    assert [i["name"] for i in collection(client, q="sol ring")["items"]] == ["Söl Ring"]
+    found = client.get("/api/inventory/names", params={"q": "sol"}).json()["names"]
+    assert found == ["Söl Ring"]
 
 
 def test_only_names_in_my_collection_are_offered(client, other, conn):

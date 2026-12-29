@@ -36,9 +36,17 @@ export const RELEASES: [Release, ...Release[]] = [
       "Search boxes finish card names for you, in gray, as you type. Press Tab to take the name, or tap the marker in the box on a phone.",
       "The up and down arrows show other names that match, and part of a name is enough: \"bolt\" finds Lightning Bolt.",
       "In a collection, yours or a friend's, only cards that are in it are suggested.",
+      "Mana value and price filters take a minimum as well as a maximum: exactly 3 mana, or what you own worth $5 and up.",
     ],
     improved: [
       "Far fewer long waits after a quiet spell: our server now stays awake, and starts faster when it does have to.",
+      "Your collection, and a friend's, keep their filters, order and view when you refresh or come back with the back button.",
+      "Type and rules text filters look for every word in any order. Put words in \"quotes\" to keep them together.",
+    ],
+    fixed: [
+      "Filtering by type or rules text found nothing unless the words were in the exact order printed on the card: \"legendary elf\" found no cards at all.",
+      "The menu jumped to the side on going to or from the dashboard, which was wider than the other pages.",
+      "Names with accents could not be found without typing the accent: \"nazgul\" now finds Nazgûl.",
     ],
   },
   {

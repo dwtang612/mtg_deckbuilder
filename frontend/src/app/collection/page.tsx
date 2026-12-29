@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { Choice } from "@/components/choice";
 import { CollectionFilters, Found, useCollectionSearch } from "@/components/collection_filters";
-import { CollectionTable, CollectionWall, entryId, type View } from "@/components/collection_lists";
+import { CollectionTable, CollectionWall, entryId } from "@/components/collection_lists";
 import { DeleteCollectionDialog } from "@/components/delete_collection_dialog";
 import { DeleteSelectedDialog } from "@/components/delete_selected_dialog";
 import { EntryDialog } from "@/components/entry_dialog";
@@ -23,22 +24,29 @@ import {
   type Entry,
   type Totals,
 } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/card_search";
 import { collectionQuery, EVERYTHING } from "@/lib/collection_search";
 import { count, gain, gainColor, plural, usd } from "@/lib/format";
 
-const PAGE_SIZE = 60;
 export default function CollectionRoute() {
   // Keyed by player, so nothing of one account is ever left on screen for the next.
-  return <SignedInOnly>{(session) => <Collection key={session.userId} />}</SignedInOnly>;
+  return (
+    <SignedInOnly>
+      {(session) => (
+        <Suspense>
+          <Collection key={session.userId} />
+        </Suspense>
+      )}
+    </SignedInOnly>
+  );
 }
 
 function Collection() {
-  const { search, query, setQuery, type, choose } = useCollectionSearch();
+  const { search, query, setQuery, type, choose, view, setView } = useCollectionSearch(useSearchParams());
   const [version, setVersion] = useState(0);
   const [page, setPage] = useState<CollectionPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<View>("wall");
   const [open, setOpen] = useState<Entry | null>(null);
   const [importing, setImporting] = useState(false);
   const [repricing, setRepricing] = useState(false);
@@ -51,6 +59,9 @@ function Collection() {
     const controller = new AbortController();
     getCollection(collectionQuery(query.search, { ...query, limit: PAGE_SIZE }), controller.signal)
       .then((next) => {
+        // That page is gone, after a deletion or in an old address: back to the first.
+        if (next.items.length === 0 && query.offset > 0)
+          return setQuery((old) => ({ ...old, offset: 0 }));
         setPage(next);
         setError(null);
         setLoading(false);
@@ -61,7 +72,7 @@ function Collection() {
         setLoading(false);
       });
     return () => controller.abort();
-  }, [query, version]);
+  }, [query, setQuery, version]);
 
   const refresh = () => setVersion((v) => v + 1);
   /** After the whole collection changed: back to the first page of all of it. */

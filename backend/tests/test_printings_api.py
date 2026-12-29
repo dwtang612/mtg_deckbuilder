@@ -129,6 +129,8 @@ def test_a_printings_price_is_its_cheapest_finish(client):
 
 def test_max_price_and_price_sort_use_each_printings_own_price(client):
     cheap = client.get("/api/cards/printings", params={"max_price": 1}).json()
+    dear = client.get("/api/cards/printings", params={"min_price": 1.01}).json()
+    assert all(p["price_usd"] > 1 for p in dear["printings"]) and dear["total"] > 0
     assert _codes(cheap) == [("CMM", "400")]  # unpriced SLD is not "under $1"
     by_price = client.get("/api/cards/printings", params={"sort": "price_asc"}).json()
     assert _codes(by_price) == [("CMM", "400"), ("C21", "263"), ("ISD", "51★"), ("SLD", "1500")]

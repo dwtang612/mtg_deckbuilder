@@ -5,6 +5,7 @@ import {
   EMPTY,
   COLUMN_SORTS,
   finishesOf,
+  isBackwards,
   priceOf,
   readSearch,
   sortsFor,
@@ -22,14 +23,14 @@ describe("the page's address", () => {
   it("brings back every part of a search", () => {
     const search: Search = {
       q: "Fire // Ice & 100%", text: "draw a card", type: "Instant", format: "modern",
-      colors: "UR", some: "1", mana: "0", price: "1.5", rarity: "rare", sort: "price_asc",
+      colors: "UR", some: "1", manaFrom: "0", mana: "3", priceFrom: "0.25", price: "1.5", rarity: "rare", sort: "price_asc",
       view: "printings", page: 3,
     };
     expect(read(writeSearch(search))).toEqual(search);
   });
   it("drops anything it does not recognize", () =>
     expect(
-      read("format=chess&rarity=shiny&sort=;drop&mana=99&price=free&view=x&page=-2&colors=XYZ"),
+      read("format=chess&rarity=shiny&sort=;drop&mana=99&manaFrom=x&price=free&priceFrom=-1&view=x&page=-2&colors=XYZ"),
     ).toEqual(EMPTY));
   it("cuts text to what the API accepts", () => expect(read(`q=${"a".repeat(500)}`).q).toHaveLength(100));
   it.each(["0", "1.5", "abc", "99999999"])("reads page=%s as the first page", (page) =>
@@ -69,6 +70,11 @@ describe("what is asked of the API", () => {
     expect(api({ colors: "UR", some: "1" }).has("identity_all")).toBe(false);
     expect(api({ colors: "RC" }).has("identity_all")).toBe(false); // one color
   });
+  it("sends both ends of a range, or either", () => {
+    const both = api({ manaFrom: "3", mana: "3", priceFrom: "5", price: "10" });
+    expect(["min_cmc", "max_cmc", "min_price", "max_price"].map((k) => both.get(k))).toEqual(["3", "3", "5", "10"]);
+    expect(api({ manaFrom: "7" }).has("max_cmc")).toBe(false);
+  });
   it("leaves out a price that is not one", () => {
     expect(api({ price: "$1,000" }).get("max_price")).toBe("1000");
     expect(api({ price: "cheap" }).has("max_price")).toBe(false);
@@ -89,6 +95,14 @@ describe("colors", () => {
 it("counts filters, not the name, order or view", () => {
   const search: Search = { ...EMPTY, q: "x", sort: "name", format: "modern", mana: "0" };
   expect(activeFilters(search)).toBe(2);
+  expect(activeFilters({ ...search, manaFrom: "0", priceFrom: "5" })).toBe(3); // a range is one filter
+});
+
+it("knows a range that is the wrong way round, by number and not by letter", () => {
+  expect(isBackwards("7", "10")).toBe(false);
+  expect(isBackwards("10", "7")).toBe(true);
+  expect(isBackwards("3", "3")).toBe(false);
+  expect(isBackwards("3", "")).toBe(false);
 });
 
 it("offers only finishes the printing has, each at its own price", () => {
