@@ -47,7 +47,7 @@ below and in code comments, as history only.
 - [x] Version 1.5, swapping the cards of an agreed trade, 2026-12-29 (see "Trades"). Live
 - [x] Version 1.5.1, pages that load in downwards (see "Cascade") and tests of a whole trade and its speed,
   2026-12-29. Live
-- [x] Version 1.5.2, the browser tests in Safari's engine and the two faults they found, 2026-12-29, on branch
+- [x] Version 1.5.2, the browser tests in Safari's engine and the faults they found, 2026-12-29, on branch
   `version_1.5.2`. Awaiting review
 - [ ] **Next: version 2.0**, paid AI deck upgrades
 - [ ] No version yet: the phone layout in detail, the hosted MCP server
@@ -1163,7 +1163,7 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
 - **Cascade** (2026-12-29, Dennis; `.cascade` in `globals.css`, `app/template.tsx`). On moving to a page its parts
   drop into place from top to bottom, 35 ms apart, 0.8 s in all at most; cards, table rows and dashboard
   panels do the same when they load. Only position and opacity move, which phones draw cheaply. The first page
-  shows its parts at once. Going back only fades, since it may land in the middle of a long page.
+  shows its parts at once, but for the home page, which always arrives so (2026-12-29). Going back only fades, since it may land in the middle of a long page.
 - **Mana symbols** (`src/components/symbols.tsx`) are Scryfall's icons. Dennis chose them over our
   own lettered badges (2026-12-23), knowing Wizards' fan content FAQ lists them as off-limits.
 - **Missing pictures** (2026-12-23, `components/card_picture.tsx`, `components/picture.tsx`). If a card's
@@ -1276,6 +1276,8 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
     one `TODAY`. Never the real date in a test.
   - Fades are off, except in the test about them. Nothing is measured or counted the instant after
     a click: use an `expect` that waits, `expect.poll`, or `expectFits`.
+  - `page.goto` and `page.reload` wait until our script runs the page (`started` in `stand_ins.ts`): what is
+    pressed before that does nothing. A test about that moment, or of a page without scripts, passes `waitUntil`.
   - No retries: a test that passes the second time is a fault to find.
   - After changing browser tests, run `npm run test:browser:slow` (a slower processor, late answers).
     It found a real bug on its first day: a slow sign-out sent players home from wherever they were.
@@ -1314,6 +1316,7 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   every field in the address. Only the sign-in form is in the built HTML; its button stays disabled until the
   page has started, which holds back Enter too, and what was typed by then is kept (version 1.5.2, found by
   the Safari tests on GitHub's slower machines). Do the same for any form drawn before sign-in is known.
+  `SearchBox` likewise takes over what was typed early.
 - **Leaked passwords** (2026-12-23, `src/lib/leaked_password.ts`) are refused for a new account and a
   new password. Supabase's own check needs its paid plan, so the browser asks Have I Been Pwned's
   free lookup: it sends five characters of the password's hash, never the password or the whole hash,

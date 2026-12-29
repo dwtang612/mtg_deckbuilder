@@ -44,6 +44,7 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
   test("every page fits the screen", async ({ page, site }) => {
+    test.slow(); // over twenty pages, one after another
     site.own(0, 1, { quantity: 1000, finish: "foil", paid_each: "1.00" });
     // Each page with what it loads last, so an empty page never counts as one that fits.
     for (const [path, last] of [
@@ -133,7 +134,7 @@ test("dark at first; a choice of light is kept, from the first paint", async ({ 
   await page.route("**/*.js", (route) =>
     route.fulfill({ contentType: "text/javascript", body: "" }),
   );
-  await page.goto("/decks/");
+  await page.goto("/decks/", { waitUntil: "load" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.unroute("**/*.js");
 
@@ -256,7 +257,7 @@ test("a page arrives part by part, and so do its cards; going back only fades", 
     Object.assign(window, { seen });
     addEventListener("animationstart", (e) => {
       const { tagName, parentElement } = e.target as HTMLElement;
-      seen.push(`${e.animationName} ${tagName} in ${parentElement!.tagName}`);
+      seen.push(`${e.animationName} ${tagName} in ${parentElement?.tagName}`);
     });
   });
   const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen.splice(0));
@@ -272,6 +273,11 @@ test("a page arrives part by part, and so do its cards; going back only fades", 
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1, name: "Release Notes" })).toBeVisible();
   await expect.poll(seen).toContain("fade DIV in MAIN");
+  await page.goto("/"); // except the home page, which arrives in parts even as the first
+  arrived.length = 0;
+  await expect.poll(async () => arrived.push(...(await seen())) && arrived).toEqual(
+    expect.arrayContaining(["drop H1 in DIV", "drop P in DIV", "drop SECTION in DIV"]),
+  );
 });
 
 test("turning the phone while the page is fading is not an error", async ({ page }) => {
@@ -410,6 +416,22 @@ test("the home page goes on without a timeline", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Most played spells" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Set releases" })).toHaveCount(0);
+});
+
+test("a search typed before the page has started is not lost", async ({ page }) => {
+  let start = () => {};
+  const started = new Promise<void>((done) => (start = done));
+  await page.route("**/_next/static/chunks/*.js", async (route) => {
+    await started;
+    await route.fallback();
+  });
+  await page.goto("/updates/", { waitUntil: "commit" });
+  const box = page.getByLabel("Find any card");
+  await box.fill("bol");
+  start();
+  await expect(page.getByTestId("rest")).toHaveText("bol  →  Test Bolt");
+  await box.press("Tab");
+  await expect(page).toHaveURL("/cards/?q=Test+Bolt");
 });
 
 test("the search under the menu works from any page", async ({ page }) => {

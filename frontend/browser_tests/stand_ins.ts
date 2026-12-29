@@ -829,6 +829,19 @@ export async function expectFits(page: Page, what?: string): Promise<void> {
 
 /** Every test gets fresh stand-ins, and fails on any browser error, security policy
  *  violation, or request nobody planned for, whatever else it checks. */
+/** Waits until our script runs the page: React has marked every button, link and field as its own. One
+ *  pressed before that does nothing, which a slow machine turned into failures at random. */
+async function started(page: Page): Promise<void> {
+  const running = () =>
+    page
+      .evaluate(() => {
+        const parts = [...document.querySelectorAll("button, a[href], input, select, textarea")];
+        return parts.length > 0 && parts.every((e) => Object.keys(e).some((key) => key.startsWith("__react")));
+      })
+      .catch(() => false); // the page is just moving on to another
+  await expect.poll(running, { message: "the page has started", intervals: [10, 20, 50], timeout: 10_000 }).toBe(true);
+}
+
 export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
   allowErrors: [false, { option: true }],
   site: [
@@ -867,6 +880,18 @@ export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
         }
         await site.answer(route);
       });
+      // A test about the time before that says when it wants to go on, with `waitUntil`.
+      const [goto, reload] = [page.goto.bind(page), page.reload.bind(page)];
+      page.goto = async (url, options) => {
+        const response = await goto(url, options);
+        if (!options?.waitUntil) await started(page);
+        return response;
+      };
+      page.reload = async (options) => {
+        const response = await reload(options);
+        if (!options?.waitUntil) await started(page);
+        return response;
+      };
       await run(site);
       if (allowErrors) return;
       expect(errors, "errors in the browser").toEqual([]);

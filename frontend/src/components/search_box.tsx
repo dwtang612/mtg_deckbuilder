@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
 import { getNames, type NameSource } from "@/lib/api";
 import { restOf, stillFitting } from "@/lib/suggestions";
 
@@ -57,6 +57,16 @@ export function SearchBox({
     };
   }, [open, part, source, friend]);
 
+  // The box is on the page before our script runs: what was typed in it by then counts as typed now.
+  const box = useRef<HTMLInputElement>(null);
+  const takeOver = useEffectEvent(() => {
+    const early = box.current?.value;
+    if (!early || early === value) return;
+    put(false);
+    onType(early);
+  });
+  useEffect(() => takeOver(), []);
+
   // The last names are narrowed at once, before the server's answer for the new text.
   const offered = open ? stillFitting(names, part) : [];
   // Kept by name, so names arriving late do not change what was picked.
@@ -102,6 +112,7 @@ export function SearchBox({
       </label>
       <div className={`relative ${labelHidden ? "" : "mt-1.5"}`}>
         <input
+          ref={box}
           id={`${id}box`}
           type="search"
           autoComplete="off"

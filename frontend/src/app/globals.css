@@ -240,23 +240,30 @@
 }
 
 /* Whatever is put into it drops into place, each part just after the one above it: the parts of a page
-   (app/template.tsx), and cards, rows and panels as they load. Dialogs have a fade of their own. */
+   (app/template.tsx), and cards, rows and panels as they load. Dialogs have a fade of their own.
+   A part marked `in_parts` stays still, and those inside its `parts` come one by one instead. */
 @layer components {
-  .cascade > :not(dialog) {
+  .cascade {
+    --step: 35ms;
+  }
+  .cascade .parts {
+    --step: 80ms;
+  }
+  :is(.cascade, .cascade .parts) > :not(dialog, .in_parts) {
     animation: drop 380ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
   }
-  .cascade > :nth-child(2) { animation-delay: 35ms; }
-  .cascade > :nth-child(3) { animation-delay: 70ms; }
-  .cascade > :nth-child(4) { animation-delay: 105ms; }
-  .cascade > :nth-child(5) { animation-delay: 140ms; }
-  .cascade > :nth-child(6) { animation-delay: 175ms; }
-  .cascade > :nth-child(7) { animation-delay: 210ms; }
-  .cascade > :nth-child(8) { animation-delay: 245ms; }
-  .cascade > :nth-child(9) { animation-delay: 280ms; }
-  .cascade > :nth-child(10) { animation-delay: 315ms; }
-  .cascade > :nth-child(11) { animation-delay: 350ms; }
-  .cascade > :nth-child(12) { animation-delay: 385ms; }
-  .cascade > :nth-child(n + 13) { animation-delay: 420ms; }
+  :is(.cascade, .cascade .parts) > :nth-child(2) { animation-delay: calc(var(--step) * 1); }
+  :is(.cascade, .cascade .parts) > :nth-child(3) { animation-delay: calc(var(--step) * 2); }
+  :is(.cascade, .cascade .parts) > :nth-child(4) { animation-delay: calc(var(--step) * 3); }
+  :is(.cascade, .cascade .parts) > :nth-child(5) { animation-delay: calc(var(--step) * 4); }
+  :is(.cascade, .cascade .parts) > :nth-child(6) { animation-delay: calc(var(--step) * 5); }
+  :is(.cascade, .cascade .parts) > :nth-child(7) { animation-delay: calc(var(--step) * 6); }
+  :is(.cascade, .cascade .parts) > :nth-child(8) { animation-delay: calc(var(--step) * 7); }
+  :is(.cascade, .cascade .parts) > :nth-child(9) { animation-delay: calc(var(--step) * 8); }
+  :is(.cascade, .cascade .parts) > :nth-child(10) { animation-delay: calc(var(--step) * 9); }
+  :is(.cascade, .cascade .parts) > :nth-child(11) { animation-delay: calc(var(--step) * 10); }
+  :is(.cascade, .cascade .parts) > :nth-child(12) { animation-delay: calc(var(--step) * 11); }
+  :is(.cascade, .cascade .parts) > :nth-child(n + 13) { animation-delay: calc(var(--step) * 12); }
 }
 
 /* The cross-fade of lib/fade.ts. Clicks reach the new page while it is still fading in. */
