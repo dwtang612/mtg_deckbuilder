@@ -2,11 +2,11 @@
 
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { getNames, type NameSource } from "@/lib/api";
-import { stillFitting } from "@/lib/suggestions";
+import { restOf, stillFitting } from "@/lib/suggestions";
 
-/** A search box for card names that offers names while typing. Arrow keys move through them, Tab
- *  takes the marked one (or the first), Enter the marked one. Escape, or Enter with none marked,
- *  puts the list away and keeps the text. */
+/** A search box for card names that writes the rest of the name in gray while typing. Tab takes it, as
+ *  does a tap on the marker at the end; the up and down arrows go through the other names. Enter keeps
+ *  the text as typed, unless an arrow picked a name. Escape puts the gray name away. */
 export function SearchBox({
   label,
   labelHidden = false,
@@ -36,7 +36,7 @@ export function SearchBox({
   const id = useId();
   const [names, setNames] = useState<string[]>([]);
   const [open, setOpen] = useState(false); // only typing opens it
-  const [markedName, setMarkedName] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null); // with an arrow key
   const part = value.trim();
 
   useEffect(() => {
@@ -59,37 +59,35 @@ export function SearchBox({
 
   // The last names are narrowed at once, before the server's answer for the new text.
   const offered = open ? stillFitting(names, part) : [];
-  const showing = offered.length > 0;
-  // Kept by name, so names arriving late do not move or lose the mark.
-  const marked = markedName === null ? -1 : offered.indexOf(markedName);
+  // Kept by name, so names arriving late do not change what was picked.
+  const at = picked === null ? 0 : Math.max(offered.indexOf(picked), 0);
+  const name = offered[at];
 
-  function take(name: string) {
-    setOpen(false);
-    setMarkedName(null);
-    onChoose(name);
+  function put(away: boolean) {
+    setOpen(!away);
+    setPicked(null);
+  }
+
+  function take(taken: string) {
+    put(true);
+    onChoose(taken);
   }
 
   function press(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing) return;
-    if (onEnter && event.key === "Enter" && marked < 0) {
-      setOpen(false);
-      event.preventDefault();
-      return onEnter();
-    }
-    if (!showing) {
-      // Names still on their way must not open over the results afterwards.
-      if (event.key === "Enter" || event.key === "Escape") setOpen(false);
-      return;
-    }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    const name = offered[event.key === "Tab" ? Math.max(marked, 0) : marked];
-    if (step) {
-      // One place more than there are names: the text as typed, with none marked.
-      const places = offered.length + 1;
-      setMarkedName(offered[((marked + 1 + step + places) % places) - 1] ?? null);
-    } else if (event.key === "Escape" || (event.key === "Enter" && marked < 0)) {
-      setOpen(false); // the text as typed is what they want
-    } else if (name && (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey))) {
+    if (event.key === "Enter" && !(name && name === picked)) {
+      put(true); // names still on their way must not appear over the results afterwards
+      if (!onEnter) return;
+      onEnter();
+    } else if (!name) {
+      if (event.key === "Escape") put(true);
+      return;
+    } else if (event.key === "Escape") {
+      put(true);
+    } else if (step) {
+      setPicked(offered[(at + step + offered.length) % offered.length]!);
+    } else if (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) {
       take(name);
     } else {
       return;
@@ -98,58 +96,56 @@ export function SearchBox({
   }
 
   return (
-    <div className={`relative text-sm ${className}`}>
-      <label htmlFor={`${id}box`} className={labelHidden ? "sr-only" : undefined}>{label}</label>
-      <input
-        id={`${id}box`}
-        type="search"
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={showing}
-        aria-controls={`${id}list`}
-        aria-activedescendant={showing && marked >= 0 ? `${id}${marked}` : undefined}
-        autoComplete="off"
-        className={`field ${labelHidden ? "" : "mt-1.5"}`}
-        placeholder={placeholder}
-        maxLength={100}
-        value={value}
-        onChange={(e) => {
-          setOpen(true);
-          setMarkedName(null);
-          onType(e.target.value);
-        }}
-        onKeyDown={press}
-        onBlur={() => setOpen(false)}
-      />
-      <ul
-        id={`${id}list`}
-        role="listbox"
-        aria-label="Suggestions"
-        hidden={!showing}
-        className="absolute inset-x-0 top-full z-20 mt-1.5 animate-fade overflow-hidden rounded-xl border border-line bg-panel p-1 shadow-2xl"
-        onMouseDown={(e) => e.preventDefault()} // the box keeps the focus
-      >
-        {offered.map((name, i) => (
-          <li
-            key={name}
-            id={`${id}${i}`}
-            role="option"
-            aria-selected={i === marked}
-            className="flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 transition-colors duration-200 hover:bg-raised pointer-coarse:min-h-10 aria-selected:bg-raised"
-            onClick={() => take(name)}
-          >
-            {name}
-            {i === Math.max(marked, 0) && (
-              <kbd
-                aria-hidden
-                className="shrink-0 rounded-md border border-line px-1.5 text-xs text-muted pointer-coarse:hidden"
-              >
-                Tab
-              </kbd>
-            )}
-          </li>
-        ))}
-      </ul>
+    <div className={`text-sm ${className}`}>
+      <label htmlFor={`${id}box`} className={labelHidden ? "sr-only" : undefined}>
+        {label}
+      </label>
+      <div className={`relative ${labelHidden ? "" : "mt-1.5"}`}>
+        <input
+          id={`${id}box`}
+          type="search"
+          autoComplete="off"
+          className={`field ${name ? "pr-14" : ""}`}
+          placeholder={placeholder}
+          maxLength={100}
+          value={value}
+          onChange={(e) => {
+            put(false);
+            onType(e.target.value);
+          }}
+          onKeyDown={press}
+          onBlur={() => put(true)}
+        />
+        {name && (
+          <>
+            {/* Lies exactly over the box: the typed part takes its room, unseen, and the rest follows. */}
+            <span
+              aria-hidden
+              data-testid="rest"
+              className="pointer-events-none absolute inset-0 right-20 flex items-center border border-transparent pl-3 text-base text-muted sm:text-sm"
+            >
+              <span className="truncate whitespace-pre">
+                <span className="invisible">{value}</span>
+                {restOf(name, value)}
+              </span>
+            </span>
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`Tab: ${name}`}
+              className="press absolute inset-y-1.5 right-1.5 rounded-md border border-line bg-raised px-2 text-xs font-medium text-muted hover:text-ink"
+              onMouseDown={(e) => e.preventDefault()} // the box keeps the focus
+              onClick={() => take(name)}
+            >
+              <span className="pointer-coarse:hidden">Tab</span>
+              <span className="hidden pointer-coarse:inline">Use</span>
+            </button>
+          </>
+        )}
+        <span aria-live="polite" className="sr-only">
+          {name && `${name}, Tab to take it`}
+        </span>
+      </div>
     </div>
   );
 }

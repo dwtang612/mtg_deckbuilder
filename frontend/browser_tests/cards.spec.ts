@@ -119,42 +119,46 @@ test("copies of other printings are not mistaken for the one shown", async ({ pa
   await expect(dialog).not.toContainText("None of them is the printing");
 });
 
-test("names are offered while typing, and taken with the keyboard or a click", async ({ page }) => {
+test("the rest of a name is written in gray, and taken with Tab or a click", async ({ page }) => {
   await page.goto("/cards/");
   const box = page.getByLabel("Card name or set code");
-  const offered = page.getByRole("listbox", { name: "Suggestions" }).getByRole("option");
+  const rest = page.getByTestId("rest"); // the typed part is in it too, unseen
   await box.pressSequentially("te");
-  await expect(offered).toHaveText([/^Test Ring/, /^Test Bolt/]);
-  await box.press("Tab"); // the first, with none marked
+  await expect(rest).toHaveText("test Ring");
+  await box.press("Tab");
   await expect(box).toHaveValue("Test Ring");
   await expect(box).toBeFocused();
-  await expect(offered).toHaveCount(0);
+  await expect(rest).toHaveCount(0);
   await expect(page.locator(status)).toHaveText("1 card");
-  await box.press("Tab"); // with no list, Tab moves on as everywhere
+  await box.press("Tab"); // with nothing to take, Tab moves on as everywhere
   await expect(box).not.toBeFocused();
 
   await box.fill("test");
-  await expect(offered).toHaveCount(2);
+  await expect(rest).toHaveText("test Ring");
   await box.press("ArrowDown");
-  await box.press("ArrowDown");
-  await expect(offered.nth(1)).toHaveAttribute("aria-selected", "true");
-  await box.press("Enter");
+  await expect(rest).toHaveText("test Bolt");
+  await box.press("ArrowDown"); // round to the first
+  await expect(rest).toHaveText("test Ring");
+  await box.press("ArrowUp");
+  await expect(rest).toHaveText("test Bolt");
+  await box.press("Enter"); // picked with an arrow
   await expect(box).toHaveValue("Test Bolt");
 
   await box.fill("test");
-  await offered.first().click();
+  await page.getByRole("button", { name: "Tab: Test Ring" }).click();
   await expect(box).toHaveValue("Test Ring");
+  await expect(box).toBeFocused();
 
   await box.fill("test");
-  await expect(offered).toHaveCount(2);
-  await box.press("Escape"); // puts the list away and keeps the text
-  await expect(offered).toHaveCount(0);
+  await expect(rest).toHaveText("test Ring");
+  await box.press("Escape"); // puts it away and keeps the text
+  await expect(rest).toHaveCount(0);
   await expect(box).toHaveValue("test");
   await box.press("End");
   await box.press("Backspace");
-  await expect(offered).toHaveCount(2);
-  await box.press("Enter"); // the same, with none marked
-  await expect(offered).toHaveCount(0);
+  await expect(rest).toHaveText("test Ring");
+  await box.press("Enter"); // the text as typed
+  await expect(rest).toHaveCount(0);
   await expect(box).toHaveValue("tes");
 });
 
@@ -162,7 +166,7 @@ test("in a collection only its own cards are offered", async ({ page, site }) =>
   site.own(1, 0);
   await signIn(page);
   await page.getByLabel("Search your collection").pressSequentially("test");
-  await expect(page.getByRole("listbox", { name: "Suggestions" }).getByRole("option")).toHaveText([/^Test Bolt/]);
+  await expect(page.getByTestId("rest")).toHaveText("test Bolt");
 });
 
 test("several colors find cards that are all of them, or only some when asked", async ({ page, site }) => {

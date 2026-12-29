@@ -26,18 +26,19 @@ export const RELEASES: [Release, ...Release[]] = [
   {
     version: "1.4.0",
     day: "2026-12-28",
-    title: "A new look, and suggestions while you search",
+    title: "A new look, and card names finished with Tab",
     added: [
       "A new look for every page: charcoal and violet, slimmer buttons and smoother movement. Prefer it light? Use the button at the top right.",
       "A search box under the menu finds any card from every page.",
       "The home page shows the most played spells and the newest printings.",
       "Your collection shows which of your cards changed most in price this week.",
       "On the Cards page, every printing can be ordered by newest first.",
-      "Search boxes offer card names as you type. Move through them with the arrow keys, and press Tab to take one.",
-      "In a collection, yours or a friend's, only cards that are in it are offered.",
+      "Search boxes finish card names for you, in gray, as you type. Press Tab to take the name, or tap the marker in the box on a phone.",
+      "The up and down arrows show other names that match, and part of a name is enough: \"bolt\" finds Lightning Bolt.",
+      "In a collection, yours or a friend's, only cards that are in it are suggested.",
     ],
     improved: [
-      "A shorter wait for the first visitor after a quiet spell, when our server has been asleep.",
+      "Far fewer long waits after a quiet spell: our server now stays awake, and starts faster when it does have to.",
     ],
   },
   {

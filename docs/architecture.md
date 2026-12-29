@@ -1159,8 +1159,9 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
 - **Price changes this week** (`components/price_shelf.tsx`): two up and two down above the collection, from
   the dashboard's route. Left out when there are none.
 - **Suggestions** (2026-12-28, `components/search_box.tsx`, `services/suggestions.py`): every search box
-  offers names while typing. Arrow keys mark one, Tab takes the marked one or the first, Enter the
-  marked one, Escape (or Enter with none marked) puts the list away. If they cannot be loaded, the box works without them.
+  writes the rest of a name in gray while typing, with no list (Dennis, 2026-12-29). Tab takes it, or a tap on
+  the marker in the box; up and down go through the others; Enter keeps the text as typed unless an arrow
+  picked a name; Escape puts it away. A name that starts differently follows an arrow (bolt → Lightning Bolt). If they cannot be loaded, the box works without them.
 - **Filters** are always in view (Dennis, 2026-12-23): beside the results on a wide screen, above
   them on a narrow one. The Cards and Collection pages share them (`components/card_filters.tsx`);
   the collection adds finish and condition, and says how many copies match and their value. Card walls show one card to a row on a phone; the rest of the phone layout

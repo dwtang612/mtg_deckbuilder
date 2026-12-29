@@ -267,7 +267,7 @@ test("the search under the menu works from any page", async ({ page }) => {
   await page.goto("/updates/");
   const box = page.getByLabel("Find any card");
   await box.fill("bol");
-  await expect(page.getByRole("option")).toHaveText([/^Test Bolt/]);
+  await expect(page.getByTestId("rest")).toHaveText("bol  →  Test Bolt");
   await box.press("Tab");
   await expect(page).toHaveURL("/cards/?q=Test+Bolt");
   await expect(page.getByLabel("Card name or set code")).toHaveValue("Test Bolt");

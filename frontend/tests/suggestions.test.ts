@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { stillFitting } from "@/lib/suggestions";
+import { restOf, stillFitting } from "@/lib/suggestions";
 
 const NAMES = ["Sol Ring", "Sol Talisman", "Consol"];
 
@@ -11,5 +11,12 @@ it("narrows the names as more is typed", () => {
 it("offers nothing for a single letter, or once the name is complete", () => {
   expect(stillFitting(NAMES, "s")).toEqual([]);
   expect(stillFitting(NAMES, "sol ring")).toEqual([]);
-  expect(stillFitting(["Fire", "Fire // Ice"], "fire")).toHaveLength(2);
+  expect(stillFitting(["Fire", "Fire // Ice"], "fire")).toEqual(["Fire // Ice"]);
+});
+it("puts names that start with the text first", () =>
+  expect(stillFitting(["Consol", "Sol Ring"], "sol")).toEqual(["Sol Ring", "Consol"]));
+it("writes the rest of the name, or the whole one when it starts differently", () => {
+  expect(restOf("Sol Ring", "sol r")).toBe("ing");
+  expect(restOf("Sol Ring", "sol ")).toBe("Ring");
+  expect(restOf("Lightning Bolt", "bolt")).toBe("  →  Lightning Bolt");
 });
