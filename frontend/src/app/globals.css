@@ -1,23 +1,28 @@
 @import "tailwindcss";
 
-/* A calm, editorial workshop: paper by day, charcoal by night, one brass accent, and card art
-   as the only loud thing on the page. Green and red are kept for gains, losses and trouble.
+/* A dark game library: charcoal by default, one violet accent, card art as the only loud thing on
+   the page. Brass is the logo's alone; green and red are kept for gains, losses and trouble.
    tests/theme.test.ts checks that every text color can be read on every surface. */
 @theme {
   --color-*: initial;
-  --color-bench: #f6f4ef;
-  --color-panel: #edeae2;
-  --color-raised: #e4e0d5;
-  --color-line: #d4cfc3;
-  --color-ink: #171614;
-  --color-muted: #5f5b54;
-  --color-brass: #875428;
-  --color-brass-bright: #74461f;
-  --color-gain: #256b3c;
-  --color-loss: #ab372d;
+  --color-top: #131317;
+  --color-bench: #18181d;
+  --color-panel: #1f1f26;
+  --color-raised: #2c2b35;
+  --color-line: #373643;
+  --color-ink: #ececf1;
+  --color-muted: #aba9b8;
+  --color-accent: #bba8ff;
+  --color-accent-bright: #cfc2ff;
+  --color-primary: #7553dc;
+  --color-primary-bright: #7e5ee3;
+  --color-on-primary: #ffffff;
+  --color-brass: #dcae62;
+  --color-gain: #93cf6b;
+  --color-loss: #f59d8a;
+  --radius-md: 0.5625rem;
   --font-sans: var(--font-body), system-ui, sans-serif;
-  --font-sign: var(--font-heading), Georgia, serif;
-  --animate-fade: fade 400ms ease both;
+  --animate-fade: fade 320ms ease backwards;
 }
 
 @keyframes fade {
@@ -27,48 +32,49 @@
 }
 
 @layer base {
-  /* The top of the home page: its background and the fan of cards on it. */
+  /* The glow behind the top of every page, and our own drawing of a fan of cards. */
   :root {
-    --fan-ground: var(--color-panel);
-    --fan-glow: #fffdf8;
-    --fan-card: #fffefa;
-    --fan-card-low: #ece6d9;
-    --fan-edge: #c4a985;
-    --fan-shadow: rgb(74 52 24 / 0.22);
-  }
-  [data-theme="dark"] {
-    --fan-ground: var(--color-bench);
-    --fan-glow: #2a2720;
-    --fan-card: #2d3136;
-    --fan-card-low: #1b1e21;
-    --fan-edge: #5d5138;
+    --glow: #32303d;
+    --fan-card: #34333f;
+    --fan-card-low: #1c1c22;
+    --fan-edge: #56536a;
     --fan-shadow: rgb(0 0 0 / 0.5);
-    --color-bench: #131517;
-    --color-panel: #1a1d20;
-    --color-raised: #24282c;
-    --color-line: #32373c;
-    --color-ink: #ebe8e1;
-    --color-muted: #a2a6a5;
-    --color-brass: #d9a857;
-    --color-brass-bright: #e9bf78;
-    --color-gain: #82c492;
-    --color-loss: #ea8f7d;
     color-scheme: dark;
+  }
+  [data-theme="light"] {
+    --glow: #e6e1f6;
+    --fan-card: #ffffff;
+    --fan-card-low: #ebe8f4;
+    --fan-edge: #bdb5d8;
+    --fan-shadow: rgb(50 38 96 / 0.2);
+    --color-top: #ffffff;
+    --color-bench: #f8f7fb;
+    --color-panel: #f0eef6;
+    --color-raised: #e4e1ee;
+    --color-line: #d5d1e1;
+    --color-ink: #19181f;
+    --color-muted: #5b5768;
+    --color-accent: #5b3cc4;
+    --color-accent-bright: #4a2eab;
+    --color-primary: #6440c8;
+    --color-primary-bright: #5735b6;
+    --color-on-primary: #ffffff;
+    --color-brass: #7f5213;
+    --color-gain: #256b3c;
+    --color-loss: #a5342a;
+    color-scheme: light;
   }
   html {
     background: var(--color-bench);
-    scroll-padding-top: 5.5rem; /* the header stays in view: never scroll something under it */
-  }
-  html:not([data-theme]) {
-    color-scheme: light;
+    scroll-padding-top: 4.75rem; /* the header stays in view: never scroll something under it */
   }
   body {
     font-family: var(--font-sans);
     color: var(--color-ink);
+    background: radial-gradient(70rem 32rem at 50% 0, var(--glow), transparent) no-repeat;
   }
   h1,
   h2 {
-    font-family: var(--font-sign);
     text-wrap: balance;
   }
   button:not(:disabled),
@@ -76,12 +82,12 @@
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid var(--color-brass-bright);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
   dialog[open],
   dialog::backdrop {
-    animation: fade 400ms ease both;
+    animation: fade 320ms ease backwards;
   }
   dialog::backdrop {
     background: rgb(8 9 10 / 0.6);
@@ -97,19 +103,40 @@
     @apply max-w-[96rem];
   }
   .title {
-    @apply text-4xl font-semibold tracking-tight;
+    @apply text-3xl font-semibold tracking-tight;
   }
+  /* Small and flat. A finger gets more room than a mouse pointer. */
   .button {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-line bg-transparent px-4 text-sm font-semibold transition-colors duration-350 hover:border-muted disabled:opacity-50;
+    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-line bg-ink/5 px-3.5 text-sm font-semibold hover:border-muted hover:bg-ink/10 active:scale-[0.97] disabled:opacity-50 pointer-coarse:min-h-10;
+    transition:
+      background-color 200ms ease,
+      border-color 200ms ease,
+      color 200ms ease,
+      scale 160ms ease;
+  }
+  .button:disabled {
+    scale: none;
   }
   .button_primary {
-    @apply border-brass bg-brass text-bench hover:border-brass-bright hover:bg-brass-bright;
+    @apply border-primary bg-primary text-on-primary hover:border-primary-bright hover:bg-primary-bright;
   }
   .button_danger {
-    @apply border-loss text-loss hover:border-loss hover:bg-loss hover:text-bench;
+    @apply border-loss/60 bg-transparent text-loss hover:border-loss hover:bg-loss hover:text-bench;
   }
   .field {
-    @apply min-h-10 w-full rounded-md border border-line bg-bench px-3 text-base placeholder:text-muted sm:text-sm;
+    @apply min-h-9 w-full rounded-md border border-line bg-bench px-3 text-base transition-colors duration-200 placeholder:text-muted hover:border-muted sm:text-sm pointer-coarse:min-h-10;
+  }
+  /* A group of things that belong together, such as a table or the filters. */
+  .surface {
+    @apply rounded-xl border border-line bg-panel;
+  }
+  /* A row or tile that opens something. */
+  .press {
+    @apply active:scale-[0.99];
+    transition:
+      background-color 200ms ease,
+      color 200ms ease,
+      scale 160ms ease;
   }
   [data-player] .visitors_only,
   html:not([data-player]) .players_only {
@@ -128,7 +155,6 @@
     font-size: max(0.6875rem, 4.4cqw);
   }
   .plain_card_name {
-    font-family: var(--font-sign);
     font-size: max(0.9375rem, 7cqw);
     @apply leading-tight font-semibold;
   }
@@ -146,11 +172,37 @@
     min-width: 1.45em;
     line-height: 1;
   }
+  /* Five cards in a hand. The box is as tall as the hand is, so nothing under it moves. */
+  .fan {
+    @apply relative mx-auto aspect-[5/4] w-full max-w-md lg:max-w-lg;
+    container-type: inline-size;
+  }
+  .fan > li {
+    position: absolute;
+    top: 9%;
+    left: 30%;
+    width: 40%;
+    border-radius: 4.5%;
+    transform-origin: 50% 145%;
+    filter: drop-shadow(0 2cqw 3cqw var(--fan-shadow));
+  }
+  .fan > li:nth-child(1) {
+    rotate: -22deg;
+  }
+  .fan > li:nth-child(2) {
+    rotate: -11deg;
+  }
+  .fan > li:nth-child(4) {
+    rotate: 11deg;
+  }
+  .fan > li:nth-child(5) {
+    rotate: 22deg;
+  }
   .link {
-    @apply text-brass underline-offset-4 hover:underline;
+    @apply text-accent underline-offset-4 hover:underline;
   }
   /* The white symbol is nearly the color of the paper; a hairline keeps its edge in view. */
-  html:not([data-theme]) .mana {
+  [data-theme="light"] .mana {
     filter: drop-shadow(0 0 0.6px var(--color-ink));
   }
 }
@@ -161,7 +213,7 @@
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 400ms;
+  animation-duration: 320ms;
 }
 
 @media (prefers-reduced-motion: reduce) {

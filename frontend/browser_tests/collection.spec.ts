@@ -228,6 +228,7 @@ test("several cards are chosen across searches and deleted together", async ({ p
   await expect(ring).toHaveAttribute("aria-pressed", "true"); // chosen, not opened
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByLabel("card name or set code").fill("bolt");
+  await page.getByLabel("card name or set code").press("Enter"); // puts the suggestions away
   await expect(ring).toHaveCount(0);
   await page.getByRole("button", { name: "Table" }).click();
   const bolt = page.getByRole("button", { name: "Test Bolt" });
@@ -250,4 +251,24 @@ test("several cards are chosen across searches and deleted together", async ({ p
   await page.getByLabel("card name or set code").fill("");
   await expect(page.getByRole("row")).toHaveCount(2); // the heading, and the card not chosen
   expect(site.owned.map((e) => e.name)).toEqual(["Day Side // Night Side"]);
+});
+
+test("cards that changed most in price this week stand above the collection", async ({ page, site }) => {
+  site.own(0, 0);
+  await signIn(page);
+  await page.goto("/collection/");
+  await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeVisible();
+  const week = page.getByRole("region", { name: "Price changes this week" });
+  await expect(week).toHaveCount(0); // nothing changed: nothing is said
+  const moved = (name: string, change_usd: number) => ({
+    scryfall_id: name, name, code: "NEW 1", finish: "nonfoil" as const, copies: 1,
+    since: "2026-12-16", before_usd: 5, price_usd: 5 + change_usd, change_usd,
+  });
+  site.movers["7"] = {
+    days: 7, first_day: "2026-12-01",
+    gainers: [moved("Test Ring", 3), moved("Test Bolt", 2), moved("Test Third", 1)],
+    losers: [moved("Test Regret", -4)],
+  };
+  await page.reload();
+  await expect(week.getByRole("listitem")).toHaveText([/Ring\+\$3\.00/, /Bolt\+\$2\.00/, /Regret-\$4\.00/]);
 });

@@ -4,6 +4,7 @@ import { EVERYTHING, isFiltered, type CollectionSearch } from "@/lib/collection_
 import { CONDITIONS, FINISHES, plural, usd } from "@/lib/format";
 import type { CollectionSort } from "@/lib/sorting";
 import { CardFilters, Field, options } from "./card_filters";
+import { SearchBox } from "./search_box";
 
 type Change = (change: Partial<CollectionSearch>) => void;
 
@@ -34,29 +35,28 @@ export function useCollectionSearch() {
 }
 
 export function CollectionFilters({
-  whose,
+  friend = null,
   search,
   type,
   choose,
 }: {
-  whose: "your" | "this";
+  /** The friend whose collection it is, or null for the player's own. */
+  friend?: string | null;
   search: CollectionSearch;
   type: Change;
   choose: Change;
 }) {
   return (
     <>
-      <label className="block text-sm lg:col-start-2">
-        Search {whose} collection by card name or set code
-        <input
-          type="search"
-          className="field mt-1.5"
-          placeholder="Sol Ring, MUL or MUL 33"
-          maxLength={100}
-          value={search.q}
-          onChange={(e) => type({ q: e.target.value })}
-        />
-      </label>
+      <SearchBox
+        label={`Search ${friend ? "this" : "your"} collection by card name or set code`}
+        className="lg:col-start-2"
+        source={friend ? "friend" : "mine"}
+        friend={friend}
+        value={search.q}
+        onType={(q) => type({ q })}
+        onChoose={(q) => choose({ q })}
+      />
       <CardFilters filters={search} type={type} choose={choose}>
         <Field label="Finish">
           <select

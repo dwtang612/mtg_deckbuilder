@@ -67,7 +67,7 @@ function Trades({ session }: { session: SignedIn }) {
         <section aria-label={title} className="mt-12">
           <h2 className="text-2xl font-semibold">{title}</h2>
           {about && <p className="mt-1.5 max-w-[65ch] text-sm text-muted">{about}</p>}
-          <ul className="mt-4 divide-y divide-line border-y border-line">
+          <ul className="mt-4 surface divide-y divide-line px-4">
             {found.map((t) => (
               // Keyed by its revision too, so no half-made choice is carried over to a changed offer.
               <Offer key={`${t.id} ${t.revision} ${t.status}`} trade={t} busy={busy} act={act} />

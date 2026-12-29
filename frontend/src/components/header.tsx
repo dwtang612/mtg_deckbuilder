@@ -10,7 +10,7 @@ import { SignInLink } from "./sign_in_link";
 import { Wheel } from "./wheel";
 
 const ITEM =
-  "rounded px-1 py-2.5 text-[0.8125rem] font-medium text-muted transition-colors duration-350 hover:text-ink sm:px-2 sm:text-[0.9375rem] aria-[current=page]:text-ink aria-expanded:text-ink";
+  "press rounded-md px-1.5 py-1.5 text-[0.8125rem] font-medium text-muted hover:text-ink sm:px-2.5 sm:text-sm sm:hover:bg-ink/6 aria-[current=page]:text-ink sm:aria-[current=page]:bg-ink/10 aria-expanded:text-ink sm:aria-expanded:bg-ink/10";
 
 export function Header() {
   const session = useSession();
@@ -38,11 +38,11 @@ export function Header() {
     </Link>
   );
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-bench">
-      <nav aria-label="Main" className="page_width flex h-15 items-center px-3 sm:h-18 sm:gap-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-1.5 font-sign text-lg font-semibold tracking-tight sm:gap-2 sm:text-[1.375rem]">
+    <header className="sticky top-0 z-20 border-b border-line bg-top">
+      <nav aria-label="Main" className="page_width flex h-15 items-center px-3 sm:gap-6 sm:px-6">
+        <Link href="/" className="flex items-center gap-1.5 text-lg font-bold tracking-tight sm:gap-2 sm:text-[1.1875rem]">
           <Wheel
-            className={`size-7 shrink-0 text-brass sm:size-7 ${signedIn ? "min-[480px]:size-5" : "min-[390px]:size-5"}`}
+            className={`size-7 shrink-0 text-brass sm:size-6.5 ${signedIn ? "min-[480px]:size-5" : "min-[390px]:size-5"}`}
           />
           {/* Narrow phones have room for the wheel only, more of them beside a player's links; the
               name is still read aloud. */}
@@ -50,7 +50,9 @@ export function Header() {
             Deck<span className="text-brass">wright</span>
           </span>
         </Link>
-        <div className="ml-auto flex items-center sm:gap-2">
+        <div className="flex flex-1 items-center justify-end sm:gap-1">
+          {/* On a narrow screen the logo is the way home. */}
+          <span className="contents max-md:hidden">{item("/", "Home")}</span>
           {item("/cards/", "Cards")}
           {item("/decks/", "Decks")}
           {signedIn && item("/collection/", "Collection")}
@@ -64,17 +66,18 @@ export function Header() {
             >
               Friends
               {requests > 0 && (
-                <span aria-hidden className="absolute top-1.5 right-0 size-1.5 rounded-full bg-brass sm:top-2" />
+                <span aria-hidden className="absolute top-1.5 right-0 size-1.5 rounded-full bg-accent sm:top-2" />
               )}
             </button>
           )}
+          <span aria-hidden className="flex-1 max-sm:hidden" />
           {session.status === "signed_in" && item("/account/", "Account", session.username)}
-          {session.status === "signed_out" && <SignInLink className={ITEM}>Sign in</SignInLink>}
+          {session.status === "signed_out" && <SignInLink className="button button_primary min-h-8 px-3 max-sm:mx-1.5 max-sm:text-[0.8125rem]">Sign in</SignInLink>}
           <button
             aria-label="Switch between light and dark"
             title="Switch between light and dark"
             onClick={() => fade(switchTheme)}
-            className="-mr-1.5 flex h-10 w-7 items-center justify-center rounded text-muted transition-colors duration-350 hover:text-ink sm:-mr-3 sm:w-10"
+            className="-mr-1.5 flex h-10 w-7 items-center justify-center rounded-md text-muted transition-colors duration-200 hover:text-ink sm:-mr-3 sm:w-10"
           >
             <svg aria-hidden viewBox="0 0 16 16" className="size-4">
               <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.5" />

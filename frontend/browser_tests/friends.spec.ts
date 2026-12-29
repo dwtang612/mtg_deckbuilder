@@ -110,6 +110,7 @@ test("a friend's cards are shown with today's prices, and nothing of what was pa
     await expect(main.getByRole("button", { name })).toHaveCount(0);
 
   await page.getByLabel("Search this collection").fill("bolt");
+  await page.getByLabel("Search this collection").press("Enter"); // puts the suggestions away
   await expect(main).toContainText("1 copy found");
   await expect(main.getByRole("button", { name: "Test Ring" })).toHaveCount(0);
   await page.getByRole("button", { name: "Clear all" }).click();
@@ -203,7 +204,7 @@ test("the window stays open from page to page, and closes when asked", async ({ 
   await expect(friends.getByLabel("Add a friend")).toHaveValue("half_typed");
   await expect(friends.getByRole("button", { name: "Accept Ben" })).toBeVisible();
   // The page beside it still works.
-  await page.getByRole("main").getByRole("searchbox").or(page.getByRole("main").getByRole("textbox")).first().fill("bolt");
+  await page.getByLabel("Card name or set code").fill("bolt");
   await expect(page).toHaveURL(/q=bolt/);
 
   await friends.getByLabel("Add a friend").press("Escape");

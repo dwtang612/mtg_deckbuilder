@@ -22,7 +22,8 @@ that retired design; nothing in it reflects the current system.
 
 Work is planned in versions since 2026-12-24 (Dennis), the same numbers players see on the site: one
 at a time, each on its own branch (`version_1.2`), reviewed and live before the next. "Versions ahead"
-says what each one holds. Before that it was planned in phases; their numbers stay on finished work
+says what each one holds. Since 2026-12-28 a version is released once a week (Dennis): the week's
+work gathers on its branch and is merged together, since merging is what publishes. Before that it was planned in phases; their numbers stay on finished work
 below and in code comments, as history only.
 
 - [x] Version 1.2, a friend's collection, 2026-12-24 (see "Friends"). Live
@@ -31,10 +32,14 @@ below and in code comments, as history only.
 - [x] Version 1.3, trade offers, 2026-12-24 (see "Trades"). Live
 - [x] Version 1.3.1, the friends window no longer reopens at every refresh, 2026-12-24. Live
 - [x] Version 1.3.2, cards without a price count as from a pack, 2026-12-24 (see "Purchase prices"). Live
-- [x] Version 1.3.3, imports count as from packs, and one button resets every price, 2026-12-24. Awaiting review
-- [ ] **Next: version 1.4**, swapping the cards of an agreed trade
+- [x] Version 1.3.3, imports count as from packs, and one button resets every price, 2026-12-24. Live
+- [ ] Version 1.4, the first weekly release, on branch `version_1.4`
+  - [x] Names suggested while searching, 2026-12-28 (see "Website"). Awaiting review
+  - [x] A look inspired by Steam on every page, from a mock-up Dennis approved, 2026-12-28: charcoal and
+    violet, a new home page, a search bar on every page (see "Website"). Awaiting review
+- [ ] **Next: version 1.5**, swapping the cards of an agreed trade
 - [ ] Version 2.0, paid AI deck upgrades
-- [ ] No version yet: a more flavorful home page, the phone layout in detail, the hosted MCP server
+- [ ] No version yet: the phone layout in detail, the hosted MCP server
 - [ ] By about 2027-03-19, whatever the version: the end of Google's free trial (see "Deployment" below)
 
 Finished, with what is left to check:
@@ -132,8 +137,7 @@ Finished, with what is left to check:
     - [x] Filters always in view, one card to a row on a phone, deleting chosen cards or a whole collection,
       sign-in that returns to the page before, and a home page for the new direction, 2026-12-23.
       104 website unit tests and 36 browser tests. Awaiting review
-    - [ ] A more flavorful home page (Dennis: later); first step 2026-12-23, the link preview's
-      design (`components/card_fan.tsx`) at the top, in place of four Magic cards
+    - [x] A more flavorful home page, in version 1.4, 2026-12-28
     - [ ] The phone layout in detail (Dennis: later)
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
@@ -229,7 +233,7 @@ and use no AI. **Proposed** marks a choice Dennis has not confirmed yet.
 
 Version 1.3 is built; see "Trades".
 
-**Version 1.4: agreeing and swapping.**
+**Version 1.5: agreeing and swapping.**
 - Offers can already be accepted (1.3), which changes nothing else. From now on it
   sets the cards aside, so they cannot be promised twice (**proposed**).
 - After meeting, both press "We traded" (**proposed**, over changing collections when the offer is
@@ -446,9 +450,11 @@ Request flow for `/deck/suggest`:
 | `POST /deck/analyze` | `X-Provider-Key` | ai | the above, then a Claude audit (simple tier), cached |
 | `POST /deck/suggest` | `X-Provider-Key` | ai | audit (cached or fresh), then the upgrade agent (deckbuilding tier), then validator re-checks; each add carries its `card` |
 | `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `rarity=` keeps cards with any printing of that rarity; `format=` takes any of the 23 formats; `identity=UR` keeps cards of only those colors, and colorless ones only if `C` is among the letters (Dennis, 2026-12-23); `identity_all=true` wants all of the colors in one card, which the site asks for when several are chosen, unless told that some will do (2026-12-24); each card carries `legalities` (every format's status) |
+| `GET /api/cards/names?q=` | none | free | up to 8 card names to offer while typing (`q` 2 to 100 characters): names starting with it, then names with a word that does, then the rest, most played first |
+| `GET /api/inventory/names?q=`, `GET /api/friends/collection/names?username=&q=` | sign-in | free | the same, only of cards you own or a friend owns; the friend's is refused exactly as their collection is |
 | `GET /api/cards/{oracle_id}/legality` | none | free | the card's status in every format, and its recorded changes newest first (at most 200) |
 | `GET /api/legality/changes?format=&days=30&limit=100` | none | free | recent bans, unbans, restrictions and rotations across all cards (days 1 to 366, limit up to 500) |
-| `GET /api/cards/printings` | none | free | every paper printing of the matching cards (same filters; price, `max_price` and `rarity` are the printing's own), with set, number and rarity. Sorts by any column, both ways: the card sorts plus `type_`, `rarity_`, `set_` (name) and `code_` with `asc` or `desc` |
+| `GET /api/cards/printings` | none | free | every paper printing of the matching cards (same filters; price, `max_price` and `rarity` are the printing's own), with set, number and rarity. Sorts by any column, both ways: the card sorts plus `type_`, `rarity_`, `set_` (name) and `code_` with `asc` or `desc`, and `newest` |
 | `GET /api/printings?set=C21&number=263` | none | free | one printing by its code (set case-insensitive); 404 if none |
 | `GET /api/cards/{oracle_id}/printings` | none | free | every paper printing of a card, newest first; 404 for an unknown card |
 | `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID, own email, username (null until chosen), the day it may next be changed (null: now) and how many friend requests and trade offers await an answer; 401 without a valid token, 503 if sign-in is not configured |
@@ -462,7 +468,7 @@ Request flow for `/deck/suggest`:
 | `POST /api/trades/{id}/change`, `/accept`, `/end` | sign-in | free | rewrite an open offer (then the other answers), accept one that awaits you, or decline, take back or call off. `change` and `accept` name the `revision` you saw; 409 if it changed since |
 | `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `max_cmc`, and the copy's own `rarity` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
-| `GET /api/inventory/movers?days=7` | sign-in | free | your five cards up the most and five down the most over about a week, month, three months or a year (`days` 7, 30, 90 or 365), and the first day we have prices for |
+| `GET /api/inventory/movers?days=7` | sign-in | free | your five cards up the most and five down the most over about a week, month, three months or a year (`days` 7, 30, 90 or 365), each with its picture, and the first day we have prices for |
 | `POST /api/inventory/add` | sign-in | free | add copies: `{scryfall_id}` or `{set, number}`, plus `finish`, `condition`, `language`, `quantity` (1 to 1,000) and `paid_each` (USD per copy; without it, from a pack at $0.40); returns the entry's new count |
 | `POST /api/inventory/remove` | sign-in | free | same body; removing more than you own is 409, reaching 0 deletes the entry |
 | `POST /api/inventory/price` | sign-in | free | set what every copy of one entry cost: the same body with `paid_each` (required; `null`: from a pack) and no `quantity`; 404 if you do not own it |
@@ -767,7 +773,7 @@ Data quirks seen in the live file (relevant to Phase 2):
   comes before looking at what is owned, so it tells nothing about the collection.
 - **Nothing is accepted unseen.** Every change counts `revision` up, and accepting names the one that was on
   screen. Changes between two players happen one at a time, under the same lock as friendships.
-- Accepting checks that both still own the cards, and changes no collection until version 1.4. It does not
+- Accepting checks that both still own the cards, and changes no collection until version 1.5. It does not
   set the cards aside either, so one copy can be in several offers.
 - Cash is a note. The site never moves money.
 - The sync keeps a printing that is part of a trade, and moves the item when Scryfall reissues it, as for owned ones.
@@ -1116,15 +1122,15 @@ and set the repository variables `GCP_BACKUP_ACCOUNT` and `GCP_BACKUP_BUCKET` fr
 Direction (Dennis, 2026-12-23): "a calm, editorial workshop where the card art is the only loud
 thing." References: Scryfall (search), Moxfield (deck page), Letterboxd (a wall of covers),
 Linear (overall calm), Robinhood (one big value, the gain under it). The theme is in
-`src/app/globals.css`: paper surfaces, or charcoal in the dark theme, one brass accent, green and
-red for gains, losses and trouble only; Zilla Slab headings, Hanken Grotesk text. Spacing and
+`src/app/globals.css`: charcoal, or near white in the light theme, one violet accent, brass for the logo only, green and
+red for gains, losses and trouble only; Hanken Grotesk throughout. Spacing and
 thin lines before boxes. Card art is never cropped, tinted or covered where the artist is named.
 
-- **Themes** (`src/lib/theme.ts`). Light unless the player chose dark with the button in the
+- **Themes** (`src/lib/theme.ts`). Dark (charcoal and violet, Dennis, 2026-12-28) unless the player chose light with the button in the
   header, kept in `localStorage` (`deckwright_theme`). A small script in `<head>` sets it before
   anything is drawn. `tests/theme.test.ts` checks every text color on every surface in both
-  themes against WCAG AA (4.5 to 1); a few light colors are darker than the brief's to pass.
-- **Fades** (`src/lib/fade.ts`): the browser's own view transitions, 400 ms, for the theme, view
+  themes against WCAG AA (4.5 to 1), and the words on violet buttons too.
+- **Fades** (`src/lib/fade.ts`): the browser's own view transitions, 320 ms, for the theme, view
   switches and closing a window. None for visitors who prefer reduced motion.
 - **Mana symbols** (`src/components/symbols.tsx`) are Scryfall's icons. Dennis chose them over our
   own lettered badges (2026-12-23), knowing Wizards' fan content FAQ lists them as off-limits.
@@ -1143,6 +1149,17 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   address is dropped, never sent on. Two views: a wall of cards, or a list of every printing with
   its set code, sorted by clicking a column's name (in the API, over the whole list, not just
   the page shown). Card data is asked for without the sign-in token, which it does not need.
+- **Home page** (2026-12-28, `components/showcase.tsx`, `lib/showcase.ts`): five real cards, the most played
+  spell of each color; one spell at a time to turn through; lists of the most played, the newest printings
+  and recent bans. A list without anything in it has no tab. Until the cards arrive, or if they never
+  do, our own drawing (`card_fan.tsx`) stands in.
+- **Quick bar** (`components/quick_bar.tsx`): a card search under the header, on every page but Cards,
+  which has its own, and sign-in. Pages fade in on moving to them, never on the first load (`app/template.tsx`).
+- **Price changes this week** (`components/price_shelf.tsx`): two up and two down above the collection, from
+  the dashboard's route. Left out when there are none.
+- **Suggestions** (2026-12-28, `components/search_box.tsx`, `services/suggestions.py`): every search box
+  offers names while typing. Arrow keys mark one, Tab takes the marked one or the first, Enter the
+  marked one, Escape (or Enter with none marked) puts the list away. If they cannot be loaded, the box works without them.
 - **Filters** are always in view (Dennis, 2026-12-23): beside the results on a wide screen, above
   them on a narrow one. The Cards and Collection pages share them (`components/card_filters.tsx`);
   the collection adds finish and condition, and says how many copies match and their value. Card walls show one card to a row on a phone; the rest of the phone layout

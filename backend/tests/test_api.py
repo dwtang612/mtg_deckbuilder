@@ -114,6 +114,22 @@ def test_the_front_page_leads_to_the_website(client):
     assert resp.headers["location"] == "https://mtgdeckwright.com"
 
 
+def test_names_are_offered_the_likeliest_first(client):
+    def offered(q):
+        return client.get("/api/cards/names", params={"q": q}).json()["names"]
+
+    assert offered("RI") == [SOL]  # a word starts with it
+    assert offered(" ice") == [FIRE]
+    assert offered("se") == [DELVER_NAME]
+    # starting with it, then a word that does, then inside a word, whatever is played most
+    assert offered("in") == [DELVER_NAME, SOL]
+    assert offered("fi") == [FIRE]
+    assert offered("%%") == offered("__") == offered("  ") == []
+    for q in ("s", "x" * 101):
+        assert client.get("/api/cards/names", params={"q": q}).status_code == 422
+    assert client.get("/api/cards/names").status_code == 422
+
+
 def test_list_defaults_to_popularity_with_unranked_last(client):
     resp = client.get("/api/cards")
     assert names(resp) == [SOL, DELVER_NAME, FIRE]

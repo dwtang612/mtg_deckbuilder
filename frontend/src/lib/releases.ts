@@ -24,6 +24,20 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.4.0",
+    day: "2026-12-28",
+    title: "A new look, and suggestions while you search",
+    added: [
+      "A new look for every page: charcoal and violet, slimmer buttons and smoother movement. Prefer it light? Use the button at the top right.",
+      "A search box under the menu finds any card from every page.",
+      "The home page shows the most played spells and the newest printings.",
+      "Your collection shows which of your cards changed most in price this week.",
+      "On the Cards page, every printing can be ordered by newest first.",
+      "Search boxes offer card names as you type. Move through them with the arrow keys, and press Tab to take one.",
+      "In a collection, yours or a friend's, only cards that are in it are offered.",
+    ],
+  },
+  {
     version: "1.3.3",
     day: "2026-12-24",
     title: "What you really paid",

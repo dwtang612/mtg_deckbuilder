@@ -22,6 +22,7 @@ const CARD_SORTS: Record<string, string> = {
 };
 const PRINTING_SORTS: Record<string, string> = {
   ...CARD_SORTS,
+  newest: "Newest first",
   type_asc: "Type, A to Z",
   type_desc: "Type, Z to A",
   rarity_asc: "Rarity, common first",

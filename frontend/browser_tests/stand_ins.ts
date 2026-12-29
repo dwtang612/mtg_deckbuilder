@@ -15,6 +15,7 @@ import type {
   FriendCollection,
   FriendLists,
   ImportReport,
+  LegalityChange,
   Movers,
   NewCopies,
   Printing,
@@ -152,6 +153,11 @@ const matches = (name: string, code: string, search: string | null) => {
   );
 };
 
+/** The names offered while typing. */
+const named = (cards: { name: string }[], query: URLSearchParams) => [
+  ...new Set(cards.map((c) => c.name).filter((name) => matches(name, "", query.get("q")))),
+];
+
 /** Does what Vercel's script does with a visit: asks the site's filter, then sends the address. */
 const COUNTER = `
   let filter = (event) => event;
@@ -257,6 +263,9 @@ export class StandIns {
   history: DayValue[] = [];
   dashboard: Partial<DashboardData> = {};
   movers: Partial<Record<string, Movers>> = {};
+
+  /** Recent changes of what is legal. */
+  bans: LegalityChange[] = [];
 
   /** Set to make every page of the collection this short. */
   pageSize: number | null = null;
@@ -543,10 +552,12 @@ export class StandIns {
       this.decklists.push(decklist);
       return reply(200, checkDeck(decklist, format));
     }
+    if (path === "GET /api/legality/changes") return reply(200, { changes: this.bans });
     if (url.pathname.startsWith("/api/cards")) {
       if (token) return null; // card data is public: the sign-in must not be sent along
       const id = /^\/api\/cards\/([0-9a-f-]{36})\/printings$/.exec(url.pathname)?.[1];
       if (id) return reply(200, { printings: PRINTINGS[id] ?? [] });
+      if (path === "GET /api/cards/names") return reply(200, { names: named(CARDS, query) });
       this.searches.push(query);
       const found = CARDS.filter(
         (c) =>
@@ -586,6 +597,10 @@ export class StandIns {
         const page = this.listing(this.owned, query);
         return page && reply(200, page);
       }
+      case "GET /api/inventory/names":
+        return reply(200, { names: named(this.owned, query) });
+      case "GET /api/friends/collection/names":
+        return reply(200, { names: named(this.friendCards, query) });
       case "GET /api/friends/collection": {
         const name = query.get("username")!.toLowerCase();
         const friend = this.friends.friends.find((p) => p.username.toLowerCase() === name);

@@ -23,6 +23,7 @@ from app.db import get_pool
 from app.services import dashboard as dash
 from app.services import inventory as inv
 from app.services.collection_import import Mode, Prices, import_collection
+from app.services.suggestions import suggest_names
 
 router = APIRouter(
     prefix="/api/inventory",
@@ -144,6 +145,12 @@ def list_collection(user: CurrentUser, listing: Listing) -> dict[str, Any]:
     """Your collection, one page at a time in the order you choose, with totals over all of it.
     The filters are the card listing's, except that rarity and price are those of your copy."""
     return _run(lambda c: inv.list_collection(c, user.id, **listing))
+
+
+@router.get("/names")
+def names(user: CurrentUser, q: cards.PART) -> dict[str, Any]:
+    """Up to 8 names of cards you own to offer while typing, the likeliest first."""
+    return {"names": _run(lambda c: suggest_names(c, q, user.id))}
 
 
 @router.post("/add")

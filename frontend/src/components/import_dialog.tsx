@@ -174,7 +174,7 @@ function Choice<T extends string>({
           <input
             type="radio"
             name={name}
-            className="mt-1 accent-brass"
+            className="mt-1 accent-accent"
             checked={value === option}
             onChange={() => onChange(option)}
           />

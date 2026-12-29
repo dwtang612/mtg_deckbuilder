@@ -13,7 +13,7 @@ const mover = (name: string, before_usd: number, price_usd: number, change: Part
 test("signing in turns the main page into the dashboard; signing out turns it back", async ({ page, site }) => {
   site.own(0, 0, { quantity: 3, paid_each: "1.00" });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Deckwright" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Know what is in your boxes/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Dashboard" })).toHaveCount(0);
   await page.getByRole("link", { name: "Sign in to start" }).click();
   await page.getByLabel("Email").fill(PLAYER.email);
@@ -23,10 +23,10 @@ test("signing in turns the main page into the dashboard; signing out turns it ba
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("$4.50");
   await expect(page.getByRole("main")).toContainText("+$1.50");
-  await expect(page.getByRole("heading", { level: 1, name: "Deckwright" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: /^Know what is in your boxes/ })).toHaveCount(0);
 
   await signOut(page);
-  await expect(page.getByRole("heading", { level: 1, name: "Deckwright" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Know what is in your boxes/ })).toBeVisible();
 });
 
 test("a returning player never sees the visitors' page first", async ({ page, site }) => {
@@ -36,10 +36,10 @@ test("a returning player never sees the visitors' page first", async ({ page, si
   await page.route("**/*.js", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   await page.goto("/");
   await expect(page.getByText("Opening your dashboard...")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: "Deckwright" })).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1, name: /^Know what is in your boxes/ })).toBeHidden();
   await page.evaluate(() => localStorage.clear());
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Deckwright" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Know what is in your boxes/ })).toBeVisible();
   await expect(page.getByText("Opening your dashboard...")).toBeHidden();
 });
 

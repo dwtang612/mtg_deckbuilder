@@ -76,6 +76,7 @@ def collection(client, headers=None, **params):
         ("GET", f"/api/inventory/cards/{SOL_RING['oracle_id']}"),
         ("DELETE", "/api/inventory?confirm=everything"),
         ("GET", "/api/inventory/export"),
+        ("GET", "/api/inventory/names?q=sol"),
         ("POST", "/api/inventory/price"),
         ("POST", "/api/inventory/price/clear?confirm=all-prices"),
         ("POST", "/api/inventory/delete"),
@@ -377,6 +378,20 @@ def test_chosen_entries_are_deleted_together_and_only_mine(client, other):
     assert delete(chosen).json() == {"deleted_entries": 0}  # again: harmless
     assert delete(keys).json() == {"deleted_entries": 1}
     assert collection(client, headers=other)["totals"]["copies"] == 1  # the same card, theirs
+
+
+def test_only_names_in_my_collection_are_offered(client, other, conn):
+    refresh_browse(conn)
+    add(client, set="c21", number="263")
+    add(client, set="cmm", number="400")
+    add(client, set="isd", number="51", finish="foil", headers=other)
+
+    def offered(headers=None):
+        params = {"q": "in"}  # Sol Ring, and Delver's "Insectile"
+        return client.get("/api/inventory/names", params=params, headers=headers).json()["names"]
+
+    assert offered() == ["Sol Ring"]  # once, though in two printings
+    assert offered(other) == ["Delver of Secrets // Insectile Aberration"]
 
 
 def test_deleting_everything_needs_confirmation_and_only_deletes_mine(client, other):

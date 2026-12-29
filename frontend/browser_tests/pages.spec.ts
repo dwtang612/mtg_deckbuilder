@@ -21,6 +21,9 @@ const columns = (page: Page) =>
     return { off: Math.max(...off.map(Math.abs)), spill: box.scrollWidth - box.clientWidth };
   });
 
+const DARK = "rgb(24, 24, 29)";
+const LIGHT = "rgb(248, 247, 251)";
+
 test("headings stand over their columns, and a wide screen shows every column", async ({ page, site }) => {
   site.own(0, 1, { quantity: 1000, finish: "foil", condition: "MP", paid_each: "1.00" });
   await signIn(page);
@@ -113,26 +116,26 @@ test.describe("on a phone", () => {
   });
 });
 
-test("light at first; a choice of dark is kept, from the first paint", async ({ page }) => {
+test("dark at first; a choice of light is kept, from the first paint", async ({ page }) => {
   const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
   await page.goto("/");
-  await expect.poll(background).toBe("rgb(246, 244, 239)");
+  await expect.poll(background).toBe(DARK);
   await page.getByRole("button", { name: "Switch between light and dark" }).click();
-  await expect.poll(background).toBe("rgb(19, 21, 23)");
+  await expect.poll(background).toBe(LIGHT);
 
   // With the site's own files made empty, only the page itself runs: what is painted first.
   await page.route("**/*.js", (route) =>
     route.fulfill({ contentType: "text/javascript", body: "" }),
   );
   await page.goto("/decks/");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.unroute("**/*.js");
 
   await page.goto("/cards/");
   await page.getByRole("button", { name: "Switch between light and dark" }).click();
-  await expect.poll(background).toBe("rgb(246, 244, 239)");
+  await expect.poll(background).toBe(DARK);
   await page.reload();
-  await expect.poll(background).toBe("rgb(246, 244, 239)");
+  await expect.poll(background).toBe(DARK);
 });
 
 test.describe("the security policy", () => {
@@ -228,19 +231,55 @@ test("turning the phone while the page is fading is not an error", async ({ page
   }
 });
 
-test("the home page opens with our own drawing, in both themes", async ({ page }) => {
+test("the home page shows cards to turn through, and lists to open them from", async ({ page, site }) => {
+  site.bans = [
+    { oracle_id: "1", name: "Test Bolt", format: "modern", old_status: "legal", new_status: "banned", changed_at: "2026-12-20T10:00:00+00:00" },
+    { oracle_id: "2", name: "Rotated Away", format: "standard", old_status: "legal", new_status: "not_legal", changed_at: "2026-12-20T10:00:00+00:00" },
+  ];
   await page.goto("/");
-  const opening = page.getByRole("region", { name: "Deckwright", exact: true });
-  await expect(opening.getByRole("heading", { level: 1, name: "Deckwright" })).toBeVisible();
-  await expect(opening.getByRole("link", { name: "Search cards" })).toBeVisible();
-  await expect(opening).toHaveCSS("background-color", "rgb(237, 234, 226)");
-  await page.getByRole("button", { name: "Switch between light and dark" }).click();
-  await expect(opening).toHaveCSS("background-color", "rgb(19, 21, 23)");
-  await expect(page.locator('img[src*="scryfall"]')).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Know what is in your boxes, and what it is worth.");
+  const featured = page.getByRole("region", { name: "Most played spells" });
+  await expect(featured.getByRole("heading", { level: 3 })).toHaveText("Test Ring");
+  await featured.getByRole("button", { name: "Next card" }).click();
+  await expect(featured.getByRole("heading", { level: 3 })).toHaveText("Test Bolt");
+  await featured.getByRole("button", { name: "Show Test Ring" }).click();
+  await featured.getByRole("button", { name: "Previous card" }).click(); // round to the last
+  await expect(featured.getByRole("heading", { level: 3 })).toHaveText("Test Bolt");
+  await featured.getByRole("button", { name: "See card" }).click();
+  await expect(page.getByRole("dialog", { name: "Test Bolt" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const lists = page.getByRole("region", { name: "Lists of cards" });
+  await lists.getByRole("button", { name: "New printings" }).click();
+  await lists.getByRole("button", { name: /^Test Ring/ }).click();
+  await expect(page.getByRole("dialog", { name: "Test Ring" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await lists.getByRole("button", { name: "Bans and unbans" }).click();
+  await expect(lists.getByRole("listitem")).toHaveCount(1); // a rotation is no ban
+  await expect(lists.getByText("Banned in Modern")).toBeVisible();
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 740 });
     await expectFits(page, `at ${width}`);
   }
+});
+
+test("the search under the menu works from any page", async ({ page }) => {
+  await page.goto("/updates/");
+  const box = page.getByLabel("Find any card");
+  await box.fill("bol");
+  await expect(page.getByRole("option")).toHaveText([/^Test Bolt/]);
+  await box.press("Tab");
+  await expect(page).toHaveURL("/cards/?q=Test+Bolt");
+  await expect(page.getByLabel("Card name or set code")).toHaveValue("Test Bolt");
+  await expect(box).toHaveCount(0); // the page's own search is enough
+  await page.goto("/updates/");
+  await box.fill("ring");
+  await box.press("Enter"); // the text as typed
+  await expect(page).toHaveURL("/cards/?q=ring");
+  await page.goto("/updates/");
+  await page.getByRole("navigation", { name: "Browse" }).getByRole("link", { name: "New printings" }).click();
+  await expect(page).toHaveURL("/cards/?sort=newest&view=printings");
+  await expect(page.getByLabel("Order")).toHaveValue("newest");
 });
 
 test("visits are counted by page, without searches or sign-in codes", async ({ page, site }) => {

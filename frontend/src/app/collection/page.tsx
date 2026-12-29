@@ -12,6 +12,7 @@ import { ImportDialog } from "@/components/import_dialog";
 import { Notice } from "@/components/notice";
 import { PackPriceDialog } from "@/components/pack_price_dialog";
 import { Pager } from "@/components/pager";
+import { PriceShelf } from "@/components/price_shelf";
 import { SignedInOnly } from "@/components/signed_in_only";
 import {
   ApiError,
@@ -175,9 +176,10 @@ function Collection() {
 
       {page && !empty && (
         <>
+          <PriceShelf key={version} />
           {/* As on the Cards page: filters beside the results where there is room, else above. */}
-          <div className="mt-10 grid gap-x-10 border-t border-line pt-8 lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-            <CollectionFilters whose="your" search={search} type={type} choose={choose} />
+          <div className="mt-8 grid gap-x-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+            <CollectionFilters search={search} type={type} choose={choose} />
             <div className="min-w-0 lg:col-start-2">
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Found search={search} searched={query.search} found={page.found} choose={choose} />
@@ -197,7 +199,7 @@ function Collection() {
                 <div
                   role="group"
                   aria-label="Selection"
-                  className="sticky top-15 z-10 mt-6 flex flex-wrap items-center gap-3 border-y border-line bg-bench py-3 sm:top-18"
+                  className="sticky top-15 z-10 mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-raised p-3"
                 >
                   <p role="status" className="mr-auto text-sm tabular-nums">
                     {selected.size === 0 ? "Choose cards to delete" : `${count(selected.size)} selected`}
@@ -302,7 +304,7 @@ function Collection() {
 function Summary({ totals }: { totals: Totals }) {
   return (
     <div className="mt-6">
-      <p className="text-5xl font-medium tracking-tight tabular-nums sm:text-7xl">
+      <p className="text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl">
         {usd(totals.value_usd)}
       </p>
       {totals.gain_usd !== null && (

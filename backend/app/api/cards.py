@@ -26,6 +26,7 @@ from app.api.limits import free_rate_limit
 from app.core.set_code import read_set_code
 from app.db import get_pool
 from app.services.search import escape_like
+from app.services.suggestions import suggest_names
 
 router = APIRouter(prefix="/api/cards", tags=["cards"], dependencies=[Depends(free_rate_limit)])
 
@@ -62,6 +63,7 @@ PRINTING_SORTS = {
     "set_desc": f"n.set_name DESC, p.set_code, {_NUMBER} NULLS LAST, p.collector_number",
     "code_asc": f"p.set_code ASC, {_NUMBER} ASC NULLS LAST, p.collector_number ASC",
     "code_desc": f"p.set_code DESC, {_NUMBER} DESC NULLS LAST, p.collector_number DESC",
+    "newest": f"p.released_at DESC NULLS LAST, {_POPULAR}",  # sets shown early come first
     "price_asc": f"p.price ASC NULLS LAST, c.edhrec_rank ASC NULLS LAST, {_NEWEST}",
     "price_desc": f"p.price DESC NULLS LAST, c.edhrec_rank ASC NULLS LAST, {_NEWEST}",
     "cmc_asc": f"c.cmc ASC, c.edhrec_rank ASC NULLS LAST, c.oracle_id, {_NEWEST}",
@@ -99,6 +101,7 @@ RARITIES = ("common", "uncommon", "rare", "mythic", "special")
 Q = Annotated[
     str | None, Query(max_length=100, description="name contains, or set code: MUL, MUL 33")
 ]
+PART = Annotated[str, Query(min_length=2, max_length=100, description="part of a card name")]
 TEXT = Annotated[str | None, Query(max_length=100, description="oracle text contains")]
 FMT = Annotated[str | None, Query(alias="format")]
 IDENTITY = Annotated[
@@ -155,6 +158,7 @@ class ListingCache:
 
 
 listing_cache = ListingCache()
+name_cache = ListingCache(max_entries=1024)  # its own, so typing never pushes out a listing
 
 
 _NAME = r"c.name ILIKE %(q)s ESCAPE '\'"
@@ -394,6 +398,18 @@ def _total(
     if 0 < got < limit or (got == 0 and offset == 0):
         return offset + got
     return conn.execute(count_sql, params).fetchone()["total"]
+
+
+@router.get("/names")
+def names(q: PART) -> dict[str, Any]:
+    """Up to 8 card names to offer while typing, the likeliest first."""
+    key = (q.strip().lower(),)
+    if (hit := name_cache.get(key)) is not None:
+        return hit
+    with get_pool().connection() as conn:
+        result = {"names": suggest_names(conn, q)}
+    name_cache.put(key, result)
+    return result
 
 
 @router.get("/stats")

@@ -25,7 +25,7 @@ export function SortableHeading({
         {/* In the gap between columns, on the side with room, so the words stay in line with the cells. */}
         <span
           aria-hidden
-          className={`absolute w-3 text-brass ${className.includes("text-right") ? "right-full -mr-2" : "left-full -ml-2"} ${direction ? "" : "opacity-0 group-hover:opacity-60"}`}
+          className={`absolute w-3 text-accent ${className.includes("text-right") ? "right-full -mr-2" : "left-full -ml-2"} ${direction ? "" : "opacity-0 group-hover:opacity-60"}`}
         >
           {direction === "descending" ? "↓" : "↑"}
         </span>

@@ -8,6 +8,7 @@ import { useCollectionSearch } from "@/components/collection_filters";
 import { entryId } from "@/components/collection_lists";
 import { Notice } from "@/components/notice";
 import { Pager } from "@/components/pager";
+import { SearchBox } from "@/components/search_box";
 import { SignedInOnly } from "@/components/signed_in_only";
 import { Balance, TradeRow, unpricedNote } from "@/components/trade_parts";
 import {
@@ -165,7 +166,7 @@ function Editor({ start }: { start: Start }) {
         <form
           onSubmit={submit}
           aria-label="The offer"
-          className="space-y-6 self-start lg:sticky lg:top-24 lg:order-2 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-1"
+          className="space-y-6 self-start lg:sticky lg:top-20 lg:order-2 lg:max-h-[calc(100dvh-6.25rem)] lg:overflow-y-auto lg:pr-1"
         >
           {side("give", "You give", give)}
           {side("get", "You get", get)}
@@ -239,7 +240,7 @@ function Editor({ start }: { start: Start }) {
 }
 
 function Copies({ item, onChange }: { item: Chosen; onChange: (quantity: number) => void }) {
-  const step = "size-9 rounded text-lg leading-none text-muted transition-colors duration-350 hover:text-ink disabled:opacity-40";
+  const step = "size-9 rounded-md text-lg leading-none text-muted transition-colors duration-200 hover:text-ink disabled:opacity-40";
   return (
     <div className="flex shrink-0 items-center" role="group" aria-label={`Copies of ${item.name}`}>
       <button
@@ -276,7 +277,7 @@ function Picker({
   chosen: Chosen[];
   onAdd: (item: Chosen, quantity: number) => void;
 }) {
-  const { search, query, setQuery, type } = useCollectionSearch();
+  const { search, query, setQuery, type, choose } = useCollectionSearch();
   const [page, setPage] = useState<{ items: SharedEntry[]; found: { entries: number } } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -304,17 +305,15 @@ function Picker({
   const inTrade = new Map(chosen.map((i) => [entryId(i), i.quantity]));
   return (
     <>
-      <label className="mt-6 block text-sm">
-        Search {username ? "their" : "your"} cards by name or set code
-        <input
-          type="search"
-          className="field mt-1.5"
-          placeholder="Sol Ring, MUL or MUL 33"
-          maxLength={100}
-          value={search.q}
-          onChange={(e) => type({ q: e.target.value })}
-        />
-      </label>
+      <SearchBox
+        label={`Search ${username ? "their" : "your"} cards by name or set code`}
+        className="mt-6"
+        source={username ? "friend" : "mine"}
+        friend={username}
+        value={search.q}
+        onType={(q) => type({ q })}
+        onChoose={(q) => choose({ q })}
+      />
       {error && (
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Notice tone="error">{error}</Notice>
@@ -339,7 +338,7 @@ function Picker({
                 note={
                   <p className="text-xs text-muted tabular-nums">
                     {usd(item.price_usd)}, {plural(item.quantity, "copy", "copies")}
-                    {already > 0 && <span className="text-brass">, {count(already)} in the offer</span>}
+                    {already > 0 && <span className="text-accent">, {count(already)} in the offer</span>}
                   </p>
                 }
               >

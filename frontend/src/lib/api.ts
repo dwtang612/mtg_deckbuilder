@@ -161,6 +161,8 @@ export interface Mover {
   scryfall_id: string;
   name: string;
   code: string;
+  /** Missing from an API older than the site, for the minutes between publishing the two. */
+  image?: string | null;
   finish: Finish;
   copies: number;
   since: string;
@@ -345,6 +347,40 @@ export async function searchPrintings(
   signal: AbortSignal,
 ): Promise<{ total: number; printings: PrintingRow[] }> {
   return (await sendPublic(`/api/cards/printings?${query}`, { signal })).json();
+}
+
+export interface LegalityChange {
+  oracle_id: string;
+  name: string;
+  format: string;
+  old_status: string;
+  new_status: string;
+  changed_at: string;
+}
+
+/** Cards banned, restricted or freed again in the last days, newest first; rotations left out. */
+export async function getLegalityChanges(days: number, signal: AbortSignal): Promise<LegalityChange[]> {
+  const { changes } = await (await sendPublic(`/api/legality/changes?days=${days}`, { signal })).json();
+  const strict = ["banned", "restricted"];
+  return (changes as LegalityChange[]).filter(
+    (c) => strict.includes(c.old_status) || strict.includes(c.new_status),
+  );
+}
+
+/** Where the names offered while typing come from. */
+export type NameSource = "cards" | "mine" | "friend";
+
+export async function getNames(
+  source: NameSource,
+  friend: string | null,
+  part: string,
+  signal: AbortSignal,
+): Promise<string[]> {
+  const query = new URLSearchParams({ q: part });
+  if (source === "friend") query.set("username", friend ?? "");
+  const path = { cards: "cards", mine: "inventory", friend: "friends/collection" }[source];
+  const ask = source === "cards" ? sendPublic : send; // card data needs no sign-in
+  return (await (await ask(`/api/${path}/names?${query}`, { signal })).json()).names;
 }
 
 export async function getPrintings(oracleId: string, signal: AbortSignal): Promise<Printing[]> {

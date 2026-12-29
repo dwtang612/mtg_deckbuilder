@@ -16,12 +16,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.api.account import CurrentUser
+from app.api.cards import PART
 from app.api.inventory import Listing
 from app.api.limits import free_rate_limit, require_https
 from app.db import get_pool
 from app.services import inventory as inv
 from app.services import trades
 from app.services.friendship import find_friend, lock_pair
+from app.services.suggestions import suggest_names
 
 MAX_WAITING = 50  # unanswered requests of one player, so nobody can write to everybody
 
@@ -102,6 +104,14 @@ def _blocked(conn: psycopg.Connection, blocker: UUID, blocked: UUID) -> bool:
     )
 
 
+def _open_friend(conn: psycopg.Connection, me: UUID, username: str) -> dict[str, Any]:
+    """The friend whose collection `me` may look at now; anyone else is refused."""
+    friend = find_friend(conn, me, username)
+    if friend["collection_private"]:
+        raise HTTPException(403, f"{friend['username']} keeps their collection private.")
+    return friend
+
+
 @router.get("")
 def friends(user: CurrentUser) -> dict[str, Any]:
     """Your friends (and whose collection is private), the requests you received and sent, the
@@ -121,13 +131,26 @@ def friend_collection(
     blocked you, or do not exist. 403 for a friend who keeps their collection private."""
     with get_pool().connection() as conn:
         try:
-            friend = find_friend(conn, user.id, username)
-            if friend["collection_private"]:
-                raise HTTPException(403, f"{friend['username']} keeps their collection private.")
+            friend = _open_friend(conn, user.id, username)
             shared = inv.shared_collection(conn, friend["user_id"], **listing)
         except inv.InventoryError as exc:
             raise HTTPException(exc.status, exc.message) from None
     return {"username": friend["username"], **shared}
+
+
+@router.get("/collection/names")
+def friend_names(
+    username: Annotated[str, Query(pattern=USERNAME)], user: CurrentUser, q: PART
+) -> dict[str, Any]:
+    """Up to 8 names of cards a friend owns, to offer while typing. Refused exactly as their
+    collection is."""
+    with get_pool().connection() as conn:
+        try:
+            return {
+                "names": suggest_names(conn, q, _open_friend(conn, user.id, username)["user_id"])
+            }
+        except inv.InventoryError as exc:
+            raise HTTPException(exc.status, exc.message) from None
 
 
 @router.post("/privacy")

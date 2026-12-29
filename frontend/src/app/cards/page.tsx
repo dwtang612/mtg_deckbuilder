@@ -8,6 +8,7 @@ import { CardTile, WALL } from "@/components/card_tile";
 import { Choice } from "@/components/choice";
 import { Notice } from "@/components/notice";
 import { Pager } from "@/components/pager";
+import { SearchBox } from "@/components/search_box";
 import { SortableHeading } from "@/components/sortable_heading";
 import { Symbols } from "@/components/symbols";
 import { ApiError, searchCards, searchPrintings, type Card, type PrintingRow } from "@/lib/api";
@@ -99,18 +100,15 @@ function Cards() {
     <>
       <h1 className="title">Cards</h1>
       {/* The filters stand beside the results where there is room, else above them. */}
-      <div className="mt-6 grid gap-x-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-        <label className="block text-sm lg:col-start-2">
-          Card name or set code
-          <input
-            type="search"
-            className="field mt-1.5"
-            placeholder="Sol Ring, MUL or MUL 33"
-            maxLength={100}
-            value={search.q}
-            onChange={(e) => type({ q: e.target.value })}
-          />
-        </label>
+      <div className="mt-6 grid gap-x-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+        <SearchBox
+          label="Card name or set code"
+          className="lg:col-start-2"
+          source="cards"
+          value={search.q}
+          onType={(q) => type({ q })}
+          onChoose={(q) => choose({ q })}
+        />
         <CardFilters filters={search} type={type} choose={choose} />
         <div className="min-w-0 lg:col-start-2">
           <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -234,7 +232,7 @@ function Printings({
   );
   const cell = "px-2 py-1.5 whitespace-nowrap tabular-nums";
   return (
-    <div className="mt-6 overflow-x-auto border-y border-line">
+    <div className="mt-6 surface overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="border-b border-line text-left text-muted">
           <tr>
@@ -249,10 +247,10 @@ function Printings({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.scryfall_id} className="border-b border-line last:border-0 hover:bg-panel">
+            <tr key={row.scryfall_id} className="border-b border-line transition-colors duration-200 last:border-0 hover:bg-raised">
               <td className="min-w-36 px-2 py-1.5">
                 <button
-                  className="min-h-8 text-left hover:text-brass"
+                  className="min-h-8 text-left hover:text-accent"
                   onClick={() => onOpen({ card: row, printingId: row.scryfall_id })}
                 >
                   {row.name}

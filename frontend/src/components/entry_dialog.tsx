@@ -69,7 +69,7 @@ export function EntryDialog({
     ["Price today", usd(entry.price_usd)],
   ];
   const last = entry.quantity === 1;
-  // The field shows a rounded average, so saving it untouched would alter the true total.
+  // The field shows a rounded-md average, so saving it untouched would alter the true total.
   const unchanged =
     source === "pack"
       ? entry.paid_copies === 0

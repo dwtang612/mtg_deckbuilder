@@ -36,7 +36,7 @@ export function CardFilters({
   return (
     <section
       aria-label="Filters"
-      className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 lg:sticky lg:top-24 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:-mx-1 lg:max-h-[calc(100dvh-7rem)] lg:grid-cols-1 lg:self-start lg:overflow-y-auto lg:px-1 lg:pb-1"
+      className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 lg:sticky lg:top-20 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:max-h-[calc(100dvh-6.25rem)] lg:grid-cols-1 lg:self-start lg:overflow-y-auto lg:rounded-xl lg:border lg:border-line lg:bg-panel lg:p-4"
     >
       <fieldset className="col-span-full">
         <legend className="text-sm">Only these colors</legend>
@@ -48,7 +48,7 @@ export function CardFilters({
               title={name}
               aria-pressed={filters.colors.includes(letter)}
               onClick={() => choose({ colors: toggleColor(filters.colors, letter) })}
-              className="flex h-10 items-center justify-center rounded-md border border-line text-lg transition-colors duration-350 hover:border-muted aria-pressed:border-brass aria-pressed:bg-raised aria-pressed:ring-1 aria-pressed:ring-brass"
+              className="press flex h-9 items-center justify-center rounded-md border border-line bg-bench text-lg hover:border-muted aria-pressed:border-accent aria-pressed:bg-raised aria-pressed:ring-1 aria-pressed:ring-accent"
             >
               <Symbols text={`{${letter}}`} />
             </button>
@@ -58,7 +58,7 @@ export function CardFilters({
           <label className="mt-3 flex items-start gap-2.5 text-sm">
             <input
               type="checkbox"
-              className="mt-1 accent-brass"
+              className="mt-1 accent-accent"
               checked={filters.some === "1"}
               onChange={(e) => choose({ some: e.target.checked ? "1" : "" })}
             />

@@ -73,7 +73,7 @@ export function CollectionTable<E extends SharedEntry>({
   const own = items.some(isOwn);
   const cell = "px-2 py-1.5 whitespace-nowrap tabular-nums";
   return (
-    <div className="mt-6 overflow-x-auto border-y border-line">
+    <div className="mt-6 surface overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="border-b border-line text-left text-muted">
           <tr>
@@ -94,16 +94,16 @@ export function CollectionTable<E extends SharedEntry>({
               key={entryId(e)}
               // While choosing, anywhere on the row counts; a click on the name arrives here too.
               onClick={selected ? () => onOpen(e) : undefined}
-              className={`border-b border-line last:border-0 ${selected?.has(entryId(e)) ? "bg-raised" : "hover:bg-panel"} ${selected ? "cursor-pointer select-none" : ""}`}
+              className={`border-b border-line last:border-0 ${selected?.has(entryId(e)) ? "bg-raised" : "transition-colors duration-200 hover:bg-raised"} ${selected ? "cursor-pointer select-none" : ""}`}
             >
               <td className="min-w-36 px-2 py-1.5">
                 <button
-                  className="min-h-8 text-left hover:text-brass"
+                  className="min-h-8 text-left hover:text-accent"
                   aria-pressed={selected?.has(entryId(e))}
                   onClick={selected ? undefined : () => onOpen(e)}
                 >
                   {selected && (
-                    <span aria-hidden className="mr-2.5 inline-block w-3 text-brass">
+                    <span aria-hidden className="mr-2.5 inline-block w-3 text-accent">
                       {selected.has(entryId(e)) ? "✓" : "○"}
                     </span>
                   )}

@@ -1,16 +1,16 @@
 const STORED = "deckwright_theme";
 
-/** Runs in <head> before anything is drawn, so a dark page never flashes light first. */
-export const THEME_SCRIPT = `try{if(localStorage.getItem("${STORED}")==="dark")document.documentElement.dataset.theme="dark"}catch{}`;
+/** Runs in <head> before anything is drawn, so a light page never flashes dark first. */
+export const THEME_SCRIPT = `try{if(localStorage.getItem("${STORED}")==="light")document.documentElement.dataset.theme="light"}catch{}`;
 
-/** Light unless the player chose dark; the choice is kept in this browser. */
+/** Dark unless the player chose light; the choice is kept in this browser. */
 export function switchTheme() {
   const root = document.documentElement;
-  const dark = root.dataset.theme !== "dark";
-  if (dark) root.dataset.theme = "dark";
+  const light = root.dataset.theme !== "light";
+  if (light) root.dataset.theme = "light";
   else delete root.dataset.theme;
   try {
-    if (dark) localStorage.setItem(STORED, "dark");
+    if (light) localStorage.setItem(STORED, "light");
     else localStorage.removeItem(STORED);
   } catch {
     // Storage is blocked: the choice lasts until the page is reloaded.

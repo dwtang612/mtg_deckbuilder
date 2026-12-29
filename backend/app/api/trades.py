@@ -1,7 +1,7 @@
 """Trade offers between friends. Signed in only; the user comes from `CurrentUser` alone.
 
 "Give" and "get" are always as the caller sees them. An offer can be seen and answered by its two
-players only, and only while they are friends. Accepting changes no collection yet (version 1.4).
+players only, and only while they are friends. Accepting changes no collection yet (version 1.5).
 """
 
 from __future__ import annotations

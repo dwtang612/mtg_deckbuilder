@@ -111,8 +111,8 @@ function Collection({ player, trades }: { player: string; trades: boolean }) {
             {page.totals.unpriced_entries > 0 &&
               `; ${plural(page.totals.unpriced_entries, "entry has", "entries have")} no price today`}
           </p>
-          <div className="mt-10 grid gap-x-10 border-t border-line pt-8 lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-            <CollectionFilters whose="this" search={search} type={type} choose={choose} />
+          <div className="mt-10 grid gap-x-6 border-t border-line pt-8 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+            <CollectionFilters friend={player} search={search} type={type} choose={choose} />
             <div className="min-w-0 lg:col-start-2">
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Found search={search} searched={query.search} found={page.found} choose={choose} />

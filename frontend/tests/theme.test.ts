@@ -5,8 +5,8 @@ const css = readFileSync("src/app/globals.css", "utf8");
 const colors = (block: string) =>
   Object.fromEntries([...block.matchAll(/--color-([a-z-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]!]));
 const themes = {
-  light: colors(css.split("@theme {")[1]!.split("}")[0]!),
-  dark: colors(css.split('[data-theme="dark"] {')[1]!.split("}")[0]!),
+  dark: colors(css.split("@theme {")[1]!.split("}")[0]!),
+  light: colors(css.split('[data-theme="light"] {')[1]!.split("}")[0]!),
 };
 
 const light = (hex: string) => {
@@ -22,12 +22,15 @@ const contrast = (a: string, b: string) => {
 };
 
 describe.each(Object.entries(themes))("the %s theme", (_, theme) => {
-  it("sets every color", () => expect(Object.keys(theme)).toEqual(Object.keys(themes.light)));
-  it.each(["ink", "muted", "brass", "brass-bright", "gain", "loss"])(
+  it("sets every color", () => expect(Object.keys(theme)).toEqual(Object.keys(themes.dark)));
+  it.each(["ink", "muted", "accent", "accent-bright", "brass", "gain", "loss"])(
     "keeps %s readable on every surface (WCAG AA)",
     (text) => {
-      for (const surface of ["bench", "panel", "raised"])
+      for (const surface of ["top", "bench", "panel", "raised"])
         expect(contrast(theme[text]!, theme[surface]!), surface).toBeGreaterThanOrEqual(4.5);
     },
+  );
+  it.each(["primary", "primary-bright"])("keeps a button's words readable on %s", (fill) =>
+    expect(contrast(theme["on-primary"]!, theme[fill]!)).toBeGreaterThanOrEqual(4.5),
   );
 });
