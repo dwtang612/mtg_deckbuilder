@@ -190,7 +190,7 @@ def test_the_app_role_changes_usernames_but_not_whose_they_are(auth_users):
         conn.execute(
             "INSERT INTO trades (starter, other, expires_at) VALUES (%s, %s, now())", (ME, YOU)
         )
-        conn.execute("UPDATE trades SET status = 'canceled'")
+        conn.execute("UPDATE trades SET status = 'done', starter_confirmed = true")
         for sql in ("UPDATE trades SET starter = other", "UPDATE trade_items SET quantity = 2"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(sql)

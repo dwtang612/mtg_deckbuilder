@@ -20,7 +20,7 @@ const FEATURES = [
   },
   {
     title: "Friends",
-    text: "Look through each other's cards, and offer trades with both sides' prices next to each other. What you paid stays private.",
+    text: "Look through each other's cards, and offer trades with both sides' prices next to each other. Once you have met and swapped, both collections update. What you paid stays private.",
   },
   {
     title: "Deck checking",
@@ -30,7 +30,7 @@ const FEATURES = [
 
 // Said to be coming until each one is live: docs/architecture.md, "Versions ahead".
 const COMING = [
-  { title: "Swapping", text: "once you have met and traded, both collections are updated by themselves." },
+  { title: "Deck upgrades", text: "suggestions that start from the cards you already own." },
 ];
 
 /** The same page for everyone, but for its top: what Deckwright is, or a player's way on. */

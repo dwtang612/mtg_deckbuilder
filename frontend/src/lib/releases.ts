@@ -24,6 +24,21 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.5.0",
+    day: "2026-12-29",
+    title: "Trades that update both collections",
+    added: [
+      "Once you have met a friend and swapped the cards of an agreed trade, each of you presses We traded. When both have, the cards leave one collection and appear in the other by themselves.",
+      "Agreed cards are set aside, so the same copy cannot be promised to two people. Calling the trade off frees them again.",
+      "Cards you get in a trade count as having cost what you paid for the ones you gave, plus the cash you paid or less the cash you received.",
+    ],
+    improved: [
+      "Did you already move the cards of an agreed trade by hand? Call that trade off instead of pressing We traded, or they would move twice.",
+      "The number beside Friends also counts trades your friend says took place and you have not confirmed yet.",
+      "Trades that took place stay under Past, marked Traded, and are kept longer than offers that came to nothing.",
+    ],
+  },
+  {
     version: "1.4.1",
     day: "2026-12-29",
     title: "Dashboard periods that show something",

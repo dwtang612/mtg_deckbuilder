@@ -1,7 +1,7 @@
-"""Trade offers between friends. Signed in only; the user comes from `CurrentUser` alone.
+"""Trades between friends. Signed in only; the user comes from `CurrentUser` alone.
 
 "Give" and "get" are always as the caller sees them. An offer can be seen and answered by its two
-players only, and only while they are friends. Accepting changes no collection yet (version 1.5).
+players only, and only while they are friends. Collections change once both confirm the swap.
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ class ChangedOffer(OfferRequest):
     revision: int  # the one you are looking at
 
 
-class AcceptRequest(BaseModel):
+class SeenOffer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     revision: int
@@ -112,10 +112,17 @@ def change_offer(trade_id: UUID, body: ChangedOffer, user: CurrentUser) -> dict[
 
 
 @router.post("/{trade_id}/accept")
-def accept_offer(trade_id: UUID, body: AcceptRequest, user: CurrentUser) -> dict[str, Any]:
-    """Accept an offer that awaits your answer. 409 if it changed, or if a card is gone. Neither
-    collection changes."""
+def accept_offer(trade_id: UUID, body: SeenOffer, user: CurrentUser) -> dict[str, Any]:
+    """Accept an offer that awaits your answer. 409 if it changed, or if a card is gone. Its cards
+    are set aside for it; neither collection changes yet."""
     return _run(trades.accept, user.id, trade_id, body.revision)
+
+
+@router.post("/{trade_id}/confirm")
+def confirm_swap(trade_id: UUID, body: SeenOffer, user: CurrentUser) -> dict[str, Any]:
+    """Say that you have met and traded. When both of you have, the cards change collections, all
+    together or not at all (409 if one is gone)."""
+    return _run(trades.confirm, user.id, trade_id, body.revision)
 
 
 @router.post("/{trade_id}/end")

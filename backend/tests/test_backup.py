@@ -68,8 +68,9 @@ def full(auth_users):  # noqa: F811
     conn.execute("INSERT INTO friendships VALUES (%s, %s, '2026-12-23', '2026-12-24')", (YOU, ME))
     conn.execute("INSERT INTO blocks VALUES (%s, %s, '2026-12-24')", (ME, YOU))
     conn.execute(
-        "WITH t AS (INSERT INTO trades (starter, other, status, cash_usd, expires_at)"
-        " VALUES (%s, %s, 'accepted', 2.5, '2027-01-07') RETURNING id)"
+        "WITH t AS (INSERT INTO trades (starter, other, status, cash_usd, expires_at,"
+        " other_confirmed)"
+        " VALUES (%s, %s, 'accepted', 2.5, '2027-01-07', true) RETURNING id)"
         " INSERT INTO trade_items SELECT t.id, true, p.scryfall_id, 'foil', 'LP', 'fr', 2, 1.25"
         " FROM t, printings p WHERE set_code = 'c21'",
         (ME, YOU),

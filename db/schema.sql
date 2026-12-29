@@ -336,6 +336,14 @@ CREATE TABLE IF NOT EXISTS trades (
     expires_at        TIMESTAMPTZ   NOT NULL,
     CHECK (starter <> other)
 );
+-- Swapping (version 1.5): once both players say they have met and traded, both collections change in
+-- one transaction and the trade is 'done'.
+ALTER TABLE trades
+    ADD COLUMN IF NOT EXISTS starter_confirmed BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS other_confirmed   BOOLEAN NOT NULL DEFAULT false,
+    DROP CONSTRAINT IF EXISTS trades_status_check,
+    ADD CONSTRAINT trades_status_check
+        CHECK (status IN ('open', 'accepted', 'done', 'declined', 'canceled'));
 CREATE INDEX IF NOT EXISTS trades_starter_idx ON trades (starter);
 CREATE INDEX IF NOT EXISTS trades_other_idx ON trades (other);
 
@@ -378,7 +386,7 @@ GRANT SELECT, INSERT, UPDATE (username, previous_username, changed_on, collectio
 GRANT SELECT, INSERT, DELETE, UPDATE (accepted_at) ON friendships TO mtg_app;
 GRANT SELECT, INSERT, DELETE ON blocks TO mtg_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (status, starter_turn, revision, cash_usd, cash_from_starter,
-    updated_at, expires_at) ON trades TO mtg_app;
+    updated_at, expires_at, starter_confirmed, other_confirmed) ON trades TO mtg_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (scryfall_id) ON trade_items TO mtg_app;
 GRANT USAGE, SELECT ON SEQUENCE sync_runs_id_seq TO mtg_app;
 
