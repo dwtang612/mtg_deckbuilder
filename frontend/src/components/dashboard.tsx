@@ -11,7 +11,18 @@ import {
   type Movers,
   type Share,
 } from "@/lib/api";
-import { dayNumber, everyYear, longest, PERIODS, shorten, within, type Period } from "@/lib/chart";
+import {
+  dayNumber,
+  everyYear,
+  longest,
+  offered,
+  PERIODS,
+  savedPeriod,
+  savePeriod,
+  shorten,
+  within,
+  type Period,
+} from "@/lib/chart";
 import { conditionName, count, finishName, gain, gainColor, longDay, percent, plural, shortDay, usd } from "@/lib/format";
 import { PACK_CARD } from "@/lib/pack";
 import { Choice } from "./choice";
@@ -25,7 +36,7 @@ export function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
-  const [chosen, setChosen] = useState<Period | null>(null);
+  const [chosen, setChosen] = useState(savedPeriod);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -42,12 +53,29 @@ export function Dashboard() {
   }, [version]);
 
   const full = !error && data !== null && data.totals.entries > 0;
-  const period = chosen ?? longest(data?.history ?? []);
+  const history = data?.history ?? [];
+  const periods = offered(history);
+  // One chosen when there was more history, or by another player here, may not be on offer.
+  const period = chosen && periods.includes(chosen) ? chosen : longest(history);
+  const choose = (next: Period) => {
+    savePeriod(next);
+    setChosen(next);
+  };
   return (
     <div className="dashboard">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-        {full && <Choice label="Period" options={PERIODS} value={period} onChange={setChosen} />}
+        {full &&
+          (periods.length > 1 ? (
+            <Choice
+              label="Period"
+              options={Object.fromEntries(periods.map((p) => [p, PERIODS[p]]))}
+              value={period}
+              onChange={choose}
+            />
+          ) : (
+            <p className="ml-auto text-xs text-muted">Longer periods appear as your history grows</p>
+          ))}
       </div>
       {error ? (
         <div className="mt-6 flex flex-wrap items-center gap-3">

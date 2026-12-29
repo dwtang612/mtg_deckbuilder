@@ -11,7 +11,7 @@ export function Choice<T extends string>({
   label: string;
   /** At the start of its row, rather than pushed to the end. */
   start?: boolean;
-  options: Record<T, string>;
+  options: Partial<Record<T, string>>;
   value: T;
   onChange: (value: T) => void;
 }) {

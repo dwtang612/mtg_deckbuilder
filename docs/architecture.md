@@ -33,16 +33,17 @@ below and in code comments, as history only.
 - [x] Version 1.3.1, the friends window no longer reopens at every refresh, 2026-12-24. Live
 - [x] Version 1.3.2, cards without a price count as from a pack, 2026-12-24 (see "Purchase prices"). Live
 - [x] Version 1.3.3, imports count as from packs, and one button resets every price, 2026-12-24. Live
-- [ ] Version 1.4, the first weekly release, on branch `version_1.4`
-  - [x] Names suggested while searching, 2026-12-28 (see "Website"). Reviewed
+- [x] Version 1.4, the first weekly release, 2026-12-29. Live
+  - [x] Names suggested while searching, 2026-12-28 (see "Website").
   - [x] Better filters on the Cards and Collection pages, 2026-12-29 (see "Filters" under "Website").
-    Awaiting review
-  - [x] A shorter wait when the API has been asleep, 2026-12-29 (see "Deployment"). Awaiting review
+  - [x] A shorter wait when the API has been asleep, 2026-12-29 (see "Deployment").
   - [x] A look inspired by Steam on every page, from a mock-up Dennis approved, 2026-12-28: charcoal and
-    violet, a new home page, a search bar on every page (see "Website"). Reviewed
+    violet, a new home page, a search bar on every page (see "Website").
   - [x] A timeline of set releases on the home page, from a mock-up Dennis approved, 2026-12-29 (see
-    "Website"). Awaiting review. Needs `db/schema.sql` applied before the merge (the `sets` table)
-  - [x] The dashboard on a page of its own, reached from the menu, 2026-12-29. Awaiting review
+    "Website").
+  - [x] The dashboard on a page of its own, reached from the menu, 2026-12-29.
+- [x] Version 1.4.1, dashboard periods offered only when they show something, and remembered, 2026-12-29
+  (see "Dashboard"), on branch `version_1.4.1`. Awaiting review
 - [ ] **Next: version 1.5**, swapping the cards of an agreed trade
 - [ ] Version 2.0, paid AI deck upgrades
 - [ ] No version yet: the phone layout in detail, the hosted MCP server
@@ -805,8 +806,10 @@ Data quirks seen in the live file (relevant to Phase 2):
   colors, types, rarity, finish, condition, the ten most valuable cards, best and worst buys. Panels
   are divided by hairlines, not boxed. Every page has the same
   width since 2026-12-29 (Dennis), so the header stays where it is.
-- One period (1W, 1M, 3M, 1Y) sets the chart, the change and the price changes together. It opens on
-  the longest one the history fills.
+- One period (1W, 1M, 3M, 1Y) sets the chart, the change and the price changes together. A longer one
+  is offered only once there are recorded days the shorter one leaves out (2026-12-29); before that both
+  would show the same. The choice is kept in `localStorage` (`deckwright_period`); without one, or when it is
+  not on offer, the page opens on the longest one the history fills.
 - Value against paid by day, from `collection_values`. The line breaks at a day that was not
   recorded. Buying cards raises the value without a gain, so a change with purchases in it names
   them and is not colored as a gain. Charts read by pointer or arrow keys (`use_reader.ts`).
