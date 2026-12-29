@@ -44,7 +44,7 @@ export default function Home() {
   return (
     <>
       {(unknown || !player) && (
-        <div className={unknown ? "visitors_only" : undefined}>
+        <div className={`in_parts ${unknown ? "visitors_only" : ""}`}>
           <Hero popular={popular} />
         </div>
       )}
@@ -115,7 +115,7 @@ function Hero({ popular }: { popular: Popular }) {
       aria-labelledby="promise"
       className="grid items-center gap-8 py-6 sm:py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-12"
     >
-      <div>
+      <div className="parts">
         <h1 id="promise" className="max-w-[13ch] text-4xl leading-[1.12] font-semibold tracking-tight sm:text-5xl">
           Know what is in your boxes, and what it is worth.
         </h1>
@@ -147,7 +147,7 @@ function Hero({ popular }: { popular: Popular }) {
         </div>
       </div>
       {fan ? (
-        <ul aria-label="Five of the most played spells" className="fan">
+        <ul aria-label="Five of the most played spells" className="fan parts">
           {fan.map((card) => (
             <li key={card.oracle_id}>
               <CardPicture src={card.images[0]} card={card} alt={card.name} className="block h-auto w-full" />

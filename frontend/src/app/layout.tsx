@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Hanken_Grotesk } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ClickFocus } from "@/components/click_focus";
 import { FriendsProvider } from "@/components/friends_window";
 import { Header } from "@/components/header";
 import { QuickBar } from "@/components/quick_bar";
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: SAVED_SIGN_IN_SCRIPT }} />
       </head>
       <body className="flex min-h-dvh flex-col antialiased">
+        <ClickFocus />
         <SessionProvider>
           <FriendsProvider>
             <Header />

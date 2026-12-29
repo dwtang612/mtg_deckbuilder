@@ -52,11 +52,11 @@ test("a returning player never sees the visitors' page first", async ({ page, si
   await page.route("**/*.js", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   const promise = page.getByRole("heading", { level: 1, name: /^Know what is in your boxes/ });
   const welcome = page.getByRole("heading", { level: 1, name: "Welcome back" });
-  await page.goto("/");
+  await page.goto("/", { waitUntil: "load" });
   await expect(welcome).toBeVisible();
   await expect(promise).toBeHidden();
   await page.evaluate(() => localStorage.clear());
-  await page.goto("/");
+  await page.goto("/", { waitUntil: "load" });
   await expect(promise).toBeVisible();
   await expect(welcome).toBeHidden();
 });

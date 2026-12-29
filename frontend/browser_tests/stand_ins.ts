@@ -829,21 +829,40 @@ export async function expectFits(page: Page, what?: string): Promise<void> {
 
 /** Every test gets fresh stand-ins, and fails on any browser error, security policy
  *  violation, or request nobody planned for, whatever else it checks. */
+/** Waits until our script runs the page: React has marked every button, link and field as its own. One
+ *  pressed before that does nothing, which a slow machine turned into failures at random. */
+async function started(page: Page): Promise<void> {
+  const running = () =>
+    page
+      .evaluate(() => {
+        const parts = [...document.querySelectorAll("button, a[href], input, select, textarea")];
+        return parts.length > 0 && parts.every((e) => Object.keys(e).some((key) => key.startsWith("__react")));
+      })
+      .catch(() => false); // the page is just moving on to another
+  await expect.poll(running, { message: "the page has started", intervals: [10, 20, 50], timeout: 10_000 }).toBe(true);
+}
+
 export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
   allowErrors: [false, { option: true }],
   site: [
     async ({ page, allowErrors }, run) => {
       const site = new StandIns();
       const errors: string[] = [];
-      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("pageerror", (e) => {
+        // Safari, about once in 400 tests, on leaving a page while it loads: a cancelled request, whose
+        // sender could not be found (ours all catch it). One lost on a page that stays is reported below,
+        // and by the same test in Chrome, which words it differently.
+        if (!e.message.endsWith("Load failed")) errors.push(e.message);
+      });
       page.on("console", (m) => {
         // A refused request logs this line too; the page's own message is what we check.
         if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text());
       });
       page.on("requestfailed", (r) => {
-        // Leaving a page cancels what it was still loading (ERR_ABORTED), which is fine.
+        // Leaving a page cancels what it was still loading, which is fine. Safari's engine words it its
+        // own way on each system: "cancelled" on a Mac, "Load request cancelled" on Linux, as on GitHub.
         const why = r.failure()?.errorText;
-        if (r.url().startsWith(SITE) && why !== "net::ERR_ABORTED") errors.push(`${r.url()} ${why}`);
+        if (r.url().startsWith(SITE) && !/ERR_ABORTED$|cancelled$/.test(why ?? "")) errors.push(`${r.url()} ${why}`);
       });
       page.on("response", (r) => {
         if (r.url().startsWith(SITE) && r.status() >= 400) errors.push(`${r.url()} ${r.status()}`);
@@ -861,6 +880,18 @@ export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
         }
         await site.answer(route);
       });
+      // A test about the time before that says when it wants to go on, with `waitUntil`.
+      const [goto, reload] = [page.goto.bind(page), page.reload.bind(page)];
+      page.goto = async (url, options) => {
+        const response = await goto(url, options);
+        if (!options?.waitUntil) await started(page);
+        return response;
+      };
+      page.reload = async (options) => {
+        const response = await reload(options);
+        if (!options?.waitUntil) await started(page);
+        return response;
+      };
       await run(site);
       if (allowErrors) return;
       expect(errors, "errors in the browser").toEqual([]);

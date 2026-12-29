@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckFailed, useHumanCheck } from "@/components/human_check";
 import { Notice } from "@/components/notice";
 import { useSession } from "@/components/session";
@@ -27,6 +27,17 @@ export default function SignInPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  // The form is on the page before our script runs. Sent then, the browser itself would send it, with
+  // the password in the address: so its button waits, which holds back the Enter key too. What was
+  // typed or filled in meanwhile is taken over.
+  const [ready, setReady] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const typed = new FormData(form.current ?? undefined);
+    setEmail(String(typed.get("email") ?? ""));
+    setPassword(String(typed.get("password") ?? ""));
+    setReady(true);
+  }, []);
   const [notice, setNotice] = useState<{ tone: "error" | "info"; text: string } | null>(null);
 
   useEffect(() => {
@@ -99,7 +110,7 @@ export default function SignInPage() {
   return (
     <div className="mx-auto max-w-sm">
       <h1 className="title">{COPY[mode].title}</h1>
-      <form onSubmit={submit} className="mt-8 space-y-5">
+      <form ref={form} onSubmit={submit} className="mt-8 space-y-5">
         <label className="block space-y-1.5 text-sm">
           <span>Email</span>
           <input
@@ -150,7 +161,7 @@ export default function SignInPage() {
           </p>
         )}
         {box}
-        <button className="button button_primary w-full" disabled={busy}>
+        <button className="button button_primary w-full" disabled={busy || !ready}>
           {busy ? "One moment..." : COPY[mode].submit}
         </button>
       </form>
