@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { everyYear, longest, scale, shorten, stretches, within } from "../src/lib/chart";
+import { everyYear, longest, offered, scale, shorten, stretches, within } from "../src/lib/chart";
 
 const day = (date: string) => ({ day: date, value_usd: 1, paid_usd: 1, copies: 1 });
 const days = (...dates: string[]) => dates.map(day);
@@ -34,6 +34,16 @@ test("the page opens on the longest period the history fills", () => {
   expect(longest(days("2026-11-24", "2026-12-23"))).toBe("7");
   expect(longest(days("2026-11-23", "2026-12-23"))).toBe("30");
   expect(longest(days("2025-01-01", "2026-12-23"))).toBe("365");
+});
+
+test("a longer period is offered once it shows more than the one before it", () => {
+  const last = "2026-12-23";
+  expect(offered([])).toEqual(["7"]);
+  expect(offered(days("2026-12-16", last))).toEqual(["7"]); // seven days: a week holds them all
+  expect(offered(days("2026-12-15", last))).toEqual(["7", "30"]);
+  expect(offered(days("2026-11-22", last))).toEqual(["7", "30", "90"]);
+  expect(offered(days("2026-09-24", last))).toEqual(["7", "30", "90"]); // exactly 90 days
+  expect(offered(days("2026-06-06", last))).toEqual(["7", "30", "90", "365"]);
 });
 
 const share = (name: string, copies = 1) => ({ name, code: null, copies, value_usd: copies });

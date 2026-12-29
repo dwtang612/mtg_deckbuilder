@@ -6,11 +6,41 @@ export type Period = keyof typeof PERIODS;
 const DAY = 86_400_000;
 export const dayNumber = (day: string) => Date.parse(`${day}T00:00:00Z`) / DAY;
 
-/** The longest period the recorded days already fill; a week while there are fewer. */
-export function longest(history: DayValue[]): Period {
+const LENGTHS = ["7", "30", "90", "365"] as const;
+
+/** How many days lie between the first recorded one and the last. */
+function span(history: DayValue[]): number {
   const [first, last] = [history[0], history.at(-1)];
-  const span = first && last ? dayNumber(last.day) - dayNumber(first.day) : 0;
-  return (["365", "90", "30"] as const).find((p) => span >= Number(p)) ?? "7";
+  return first && last ? dayNumber(last.day) - dayNumber(first.day) : 0;
+}
+
+/** The longest period the recorded days already fill; a week while there are fewer. */
+export const longest = (history: DayValue[]): Period =>
+  LENGTHS.findLast((p) => span(history) >= Number(p)) ?? "7";
+
+/** The periods worth choosing between: a longer one only once there are days the one before it leaves
+ *  out, since until then both show the same. */
+export const offered = (history: DayValue[]): Period[] =>
+  LENGTHS.filter((_, i) => i === 0 || span(history) > Number(LENGTHS[i - 1]));
+
+const STORED = "deckwright_period";
+
+/** The period last chosen in this browser, if any. */
+export function savedPeriod(): Period | null {
+  try {
+    const saved = localStorage.getItem(STORED);
+    return LENGTHS.find((p) => p === saved) ?? null;
+  } catch {
+    return null; // storage is blocked
+  }
+}
+
+export function savePeriod(period: Period) {
+  try {
+    localStorage.setItem(STORED, period);
+  } catch {
+    // Storage is blocked: the choice lasts until the page is left.
+  }
 }
 
 /** The recorded days within a period, counted back from the last one. */

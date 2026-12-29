@@ -24,6 +24,15 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.4.1",
+    day: "2026-12-29",
+    title: "Dashboard periods that show something",
+    improved: ["The dashboard remembers the period you chose, also after a refresh."],
+    fixed: [
+      "Choosing 1M, 3M or 1Y on the dashboard seemed to do nothing, because your history was still shorter than that. Each now appears once it has more days to show than the one before it.",
+    ],
+  },
+  {
     version: "1.4.0",
     day: "2026-12-29",
     title: "A new look, and set releases on a timeline",

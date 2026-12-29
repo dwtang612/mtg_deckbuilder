@@ -113,6 +113,8 @@ const holding = (name: string, change: Partial<Holding>): Holding => ({
 
 test("everything is on one page: movers, buys, top cards and every division", async ({ page, site }) => {
   site.own(0, 0, { quantity: 2 });
+  site.history = [day(95, 2), day(94, 2), day(6, 3), day(0, 3)];
+  site.movers["90"] = { days: 90, first_day: "2026-09-01", gainers: [], losers: [] };
   site.movers["7"] = {
     days: 7, first_day: "2026-12-01",
     gainers: [mover("Test Ring", 1, 1.5, { copies: 2, change_usd: 1 })],
@@ -126,6 +128,7 @@ test("everything is on one page: movers, buys, top cards and every division", as
   };
   await signIn(page);
   await page.goto("/dashboard/");
+  await page.getByRole("button", { name: "1W" }).click();
   const row = (text: string) => page.getByRole("row").filter({ hasText: text });
   await expect(row("Test Ring")).toHaveText("Test Ring NEW 12 x2$1.00$1.50+$1.00");
   await expect(row("Test Bolt")).toHaveText("Test Bolt NEW 12 foil$0.70$0.50-$0.20");
@@ -144,6 +147,28 @@ test("everything is on one page: movers, buys, top cards and every division", as
   await page.getByRole("link", { name: "Test Tower" }).click();
   await expect(page).toHaveURL(/\/cards\/\?q=Test/);
   await expect(page.getByLabel("Card name or set code")).toHaveValue("Test Tower");
+});
+
+test("a period is offered once there is history for it, and the one chosen is remembered", async ({ page, site }) => {
+  site.own(0, 0);
+  site.history = [day(6, 900), day(0, 1000)];
+  await signIn(page);
+  await page.goto("/dashboard/");
+  const periods = page.getByRole("group", { name: "Period" });
+  await expect(page.getByText("Longer periods appear as your history grows")).toBeVisible();
+  await expect(periods).toHaveCount(0); // a month would show the same days as the week
+  site.history = [day(20, 500), ...site.history];
+  await page.reload();
+  await expect(periods.getByRole("button")).toHaveText(["1W", "1M"]);
+  await expect(page.getByText("+11.1% since Dec 17")).toBeVisible();
+  await periods.getByRole("button", { name: "1M" }).click();
+  await expect(page.getByText("+100.0% since Dec 3")).toBeVisible();
+  await page.reload();
+  await expect(periods.getByRole("button", { name: "1M" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("+100.0% since Dec 3")).toBeVisible();
+  site.history = [day(6, 900), day(0, 1000)]; // the one chosen no longer shows anything more
+  await page.reload();
+  await expect(page.getByText("+11.1% since Dec 17")).toBeVisible();
 });
 
 test.describe("on a phone", () => {
