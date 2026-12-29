@@ -16,8 +16,10 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING
 
-import anthropic
+if TYPE_CHECKING:
+    import anthropic  # loaded for real only when used: see make_client
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +54,7 @@ def read_provider_key(headers: Mapping[str, str]) -> str:
     return key
 
 
-ClientFactory = Callable[[str], anthropic.Anthropic]
+ClientFactory = Callable[[str], "anthropic.Anthropic"]
 
 
 def make_client(
@@ -61,7 +63,11 @@ def make_client(
     """A client for one request on the caller's key.
 
     Tests pass `http_client` (a fake transport) through `client_factory`; production never does.
+    The SDK is loaded here, not with the app: it took over half of the API's start, which visitors
+    wait for when the service has been asleep, and most of them never use it.
     """
+    import anthropic
+
     return anthropic.Anthropic(
         api_key=key,
         base_url=ANTHROPIC_BASE_URL,
@@ -78,6 +84,8 @@ def client_factory() -> ClientFactory:
 
 def to_failure(exc: anthropic.AnthropicError, model: str) -> ClaudeFailure:
     """Map an SDK error to a user-facing failure. Logs only the class and status code."""
+    import anthropic
+
     status = getattr(exc, "status_code", None)
     log.warning("Claude call failed: %s (status %s)", type(exc).__name__, status)
     if isinstance(exc, anthropic.AuthenticationError):

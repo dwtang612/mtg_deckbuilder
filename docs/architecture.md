@@ -34,9 +34,10 @@ below and in code comments, as history only.
 - [x] Version 1.3.2, cards without a price count as from a pack, 2026-12-24 (see "Purchase prices"). Live
 - [x] Version 1.3.3, imports count as from packs, and one button resets every price, 2026-12-24. Live
 - [ ] Version 1.4, the first weekly release, on branch `version_1.4`
-  - [x] Names suggested while searching, 2026-12-28 (see "Website"). Awaiting review
+  - [x] Names suggested while searching, 2026-12-28 (see "Website"). Reviewed
+  - [x] A shorter wait when the API has been asleep, 2026-12-29 (see "Deployment"). Awaiting review
   - [x] A look inspired by Steam on every page, from a mock-up Dennis approved, 2026-12-28: charcoal and
-    violet, a new home page, a search bar on every page (see "Website"). Awaiting review
+    violet, a new home page, a search bar on every page (see "Website"). Reviewed
 - [ ] **Next: version 1.5**, swapping the cards of an agreed trade
 - [ ] Version 2.0, paid AI deck upgrades
 - [ ] No version yet: the phone layout in detail, the hosted MCP server
@@ -1298,6 +1299,14 @@ The API runs as one container on Cloud Run in `us-east4` (Virginia, next to Supa
   `uv.lock` only, no uv or build tools in the final image, runs as a non-root user. Base
   images are pinned by digest. uvicorn runs with `--proxy-headers`, so the HTTPS rule sees
   the original scheme; Cloud Run takes traffic only from Google's front end, which ends TLS.
+- **Waking up** (measured in the live logs, 2026-12-29): after 15 minutes without a visitor Google stops the
+  API, and the next visitor usually waited 19 to 23 seconds for it. Awake, a typical answer takes under 0.3 s. Two causes
+  fixed in version 1.4: the Claude library loads only when an AI route is used (`test_startup.py`), and the
+  image holds Python's own library compiled. In a container on Dennis's Mac the start went from 1.0 s
+  to 0.27 s, and from 4,299 modules to 677; the gain on Google's servers is to be read from the logs.
+- **Staying awake** (Dennis, 2026-12-29): a free Cloud Scheduler timer asks for `/health` every 10 minutes
+  (`keep_awake` in `infra/main.tf`), about 4,500 requests a month of the 2 million free. Google may still
+  restart the API at any time, so a short start keeps mattering.
 - **Settings**: `REQUIRE_HTTPS=true`; `TRUSTED_CLIENT_IP_HEADER=x-forwarded-for` (Google
   appends the client's address last; `limits.client_ip` reads the last entry, so whatever a
   client puts earlier in the header is ignored); `SUPABASE_URL`; `DATABASE_URL` from Secret
@@ -1498,6 +1507,7 @@ Test suites (`backend/tests/`):
 | File | Covers | Needs |
 |---|---|---|
 | `test_scryfall_mapping.py` | field mapping, hashing, skip rules | nothing |
+| `test_startup.py` | the Claude library is not loaded when the API starts | nothing |
 | `test_cors.py` | only the configured website origins may call the API from a browser | nothing |
 | `test_config.py` | Claude model tiers: defaults and per-tier env overrides | nothing |
 | `test_audit.py` | audit stats, deck hash, card-name cleaning, cache LRU and expiry | nothing |

@@ -16,13 +16,15 @@ import time
 from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
-import anthropic
 from pydantic import BaseModel, ValidationError
 
 from app.core.validator import ResolvedEntry, name_key
 from app.services.llm.client import ClaudeFailure, to_failure
+
+if TYPE_CHECKING:
+    import anthropic  # loaded for real only when used: see make_client
 
 # Bump when the prompt or schema changes, so cached audits from the old prompt are not reused.
 PROMPT_VERSION = "audit-v1"
@@ -196,6 +198,8 @@ def run_audit(
     entries: Sequence[ResolvedEntry],
     fmt: str,
 ) -> AuditResult:
+    import anthropic
+
     stats = deck_stats(entries)
     try:
         response = client.messages.create(

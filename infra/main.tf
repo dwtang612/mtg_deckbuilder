@@ -14,6 +14,7 @@ locals {
     "billingbudgets.googleapis.com",
     "cloudresourcemanager.googleapis.com",
     "storage.googleapis.com",
+    "cloudscheduler.googleapis.com",
   ]
 }
 
@@ -92,7 +93,7 @@ resource "google_cloud_run_v2_service" "api" {
     timeout = "1200s"
 
     scaling {
-      min_instance_count = 0 # sleeps when idle: free, at the cost of a few seconds' wake-up
+      min_instance_count = 0 # sleeps when idle: free, at the cost of a slow wake-up (see keep_awake below)
       # One copy only: the rate limiter and audit cache live in memory (app/api/limits.py).
       # More copies would each count separately. Raise only after moving them to a shared store.
       max_instance_count = 1
@@ -161,6 +162,31 @@ resource "google_cloud_run_v2_service_iam_member" "public" {
   location = google_cloud_run_v2_service.api.location
   role     = "roles/run.invoker"
   member   = "allUsers"
+}
+
+# ---------------------------------------------------------------------------------------
+# Keeps the API awake. Google stops it after about 15 minutes without a request, and the next
+# visitor waits for it to start. Free: 3 timers per billing account, and an awake API is billed
+# only while it answers. A minimum of one instance would do the same for about $10 a month.
+# ---------------------------------------------------------------------------------------
+resource "google_cloud_scheduler_job" "keep_awake" {
+  name             = "mtg-api-keep-awake"
+  description      = "Asks the API for its health, so that it does not fall asleep"
+  region           = var.region
+  schedule         = "*/10 * * * *"
+  time_zone        = "Etc/UTC"
+  attempt_deadline = "60s" # a start can take over 20 seconds
+
+  http_target {
+    http_method = "GET"
+    uri         = "${google_cloud_run_v2_service.api.uri}/health" # public: no sign-in to hold
+  }
+
+  retry_config {
+    retry_count = 0 # the next one is 10 minutes away
+  }
+
+  depends_on = [google_project_service.enabled]
 }
 
 # ---------------------------------------------------------------------------------------

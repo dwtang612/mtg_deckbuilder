@@ -36,6 +36,9 @@ export const RELEASES: [Release, ...Release[]] = [
       "Search boxes offer card names as you type. Move through them with the arrow keys, and press Tab to take one.",
       "In a collection, yours or a friend's, only cards that are in it are offered.",
     ],
+    improved: [
+      "A shorter wait for the first visitor after a quiet spell, when our server has been asleep.",
+    ],
   },
   {
     version: "1.3.3",
