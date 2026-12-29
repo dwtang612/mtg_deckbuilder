@@ -128,7 +128,7 @@ function Panels({ data, period }: { data: DashboardData; period: Period }) {
   return (
     <>
       <Figures data={data} period={period} />
-      <div className="mt-px grid gap-px text-xs tabular-nums md:grid-cols-2 xl:grid-cols-12">
+      <div className="cascade mt-px grid gap-px text-xs tabular-nums md:grid-cols-2 xl:grid-cols-12">
         <Panel title="Value against what you paid" className="md:col-span-2 xl:col-span-8">
           <History data={data} days={days} />
         </Panel>

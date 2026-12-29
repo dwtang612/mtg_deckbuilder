@@ -88,7 +88,7 @@ export function CollectionTable<E extends SharedEntry>({
             {own && heading("gain", "Gain", "text-right")}
           </tr>
         </thead>
-        <tbody>
+        <tbody className="cascade">
           {items.map((e) => (
             <tr
               key={entryId(e)}

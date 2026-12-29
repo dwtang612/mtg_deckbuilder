@@ -255,7 +255,7 @@ function Printings({
             {heading("code", "Set code", "pr-2")}
           </tr>
         </thead>
-        <tbody>
+        <tbody className="cascade">
           {rows.map((row) => (
             <tr key={row.scryfall_id} className="border-b border-line transition-colors duration-200 last:border-0 hover:bg-raised">
               <td className="min-w-36 px-2 py-1.5">

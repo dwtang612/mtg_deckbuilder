@@ -4,7 +4,7 @@ import { CardPicture } from "./card_picture";
 
 /** The grid a wall of cards sits in: one to a row on a phone, where two are too small to read. */
 export const WALL =
-  "mt-6 grid gap-x-6 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]";
+  "cascade mt-6 grid gap-x-6 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]";
 
 /** One card on a wall: the art, with its name, one detail and a price under it. */
 export function CardTile({

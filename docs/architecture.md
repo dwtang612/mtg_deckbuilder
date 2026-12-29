@@ -44,8 +44,9 @@ below and in code comments, as history only.
   - [x] The dashboard on a page of its own, reached from the menu, 2026-12-29.
 - [x] Version 1.4.1, dashboard periods offered only when they show something, and remembered, 2026-12-29
   (see "Dashboard"). Live
-- [x] Version 1.5, swapping the cards of an agreed trade, 2026-12-29 (see "Trades"), on branch `version_1.5`.
-  Awaiting review
+- [x] Version 1.5, swapping the cards of an agreed trade, 2026-12-29 (see "Trades"). Live
+- [x] Version 1.5.1, pages that load in downwards (see "Cascade") and tests of a whole trade and its speed,
+  2026-12-29, on branch `version_1.5.1`. Awaiting review
 - [ ] **Next: version 2.0**, paid AI deck upgrades
 - [ ] No version yet: the phone layout in detail, the hosted MCP server
 - [ ] By about 2027-03-19, whatever the version: the end of Google's free trial (see "Deployment" below)
@@ -1157,6 +1158,10 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   themes against WCAG AA (4.5 to 1), and the words on violet buttons too.
 - **Fades** (`src/lib/fade.ts`): the browser's own view transitions, 320 ms, for the theme, view
   switches and closing a window. None for visitors who prefer reduced motion.
+- **Cascade** (2026-12-29, Dennis; `.cascade` in `globals.css`, `app/template.tsx`). On moving to a page its parts
+  drop into place from top to bottom, 35 ms apart, 0.8 s in all at most; cards, table rows and dashboard
+  panels do the same when they load. Only position and opacity move, which phones draw cheaply. The first page
+  shows its parts at once. Going back only fades, since it may land in the middle of a long page.
 - **Mana symbols** (`src/components/symbols.tsx`) are Scryfall's icons. Dennis chose them over our
   own lettered badges (2026-12-23), knowing Wizards' fan content FAQ lists them as off-limits.
 - **Missing pictures** (2026-12-23, `components/card_picture.tsx`, `components/picture.tsx`). If a card's
@@ -1189,7 +1194,7 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   `MAIN_TYPES` without a parent set. Left out when the API gives none.
 - **Menu**: a player's links take a second line on a phone (`.menu_player`), since six do not fit beside the logo.
 - **Quick bar** (`components/quick_bar.tsx`): a card search under the header, on every page but Cards,
-  which has its own, and sign-in. Pages fade in on moving to them, never on the first load (`app/template.tsx`).
+  which has its own, and sign-in. Pages arrive as described under "Cascade".
 - **Price changes this week** (`components/price_shelf.tsx`): two up and two down above the collection, from
   the dashboard's route. Left out when there are none.
 - **Suggestions** (2026-12-28, `components/search_box.tsx`, `services/suggestions.py`): every search box
@@ -1253,6 +1258,11 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   Supabase inside the browser, typed with the site's own types; an unplanned request or browser
   error fails the test. What they cannot show is that the real services still answer that way:
   that takes the live tests in 5d.
+- **Two players for real** (2026-12-29, `trade_tests/`, `npm run test:trades`; needs Postgres and uv). Ann and
+  Ben, in a browser each, become friends, trade and see both collections change. Sign-in tokens, the API and
+  the database are the real code: `backend/tests/trade_server.py` serves it as `mtg_app` from
+  `mtg_two_players_test`, a database it makes anew each time and only on this machine. It runs with the real
+  date, since the API's clock cannot be fixed from a browser, so it checks no dates.
 - **Steady tests** (Dennis, 2026-12-23: "as deterministic as possible"). The same code must give the
   same answer on any machine and any day:
   - The clock is fixed: browser tests take place on `NOW` (`stand_ins.ts`), dashboard API tests on
@@ -1367,7 +1377,7 @@ The API runs as one container on Cloud Run in `us-east4` (Virginia, next to Supa
   side by side: `lint` (ruff), `unit_tests` (every test that needs no database,
   `pytest -m "not db and not live"`), `db_tests` (the rest, against a throwaway Postgres 17,
   `pytest -m db`, with `TEST_DB_REQUIRED=1` so a missing database fails instead of skipping),
-  `frontend` (lint, unit tests, build), `browser_tests` (the built site in Chrome) and
+  `frontend` (lint, unit tests, build), `browser_tests` (the built site in Chrome, then two players trading against the real API) and
   `terraform` (`fmt` and `validate`). `conftest.py` marks a test `db` automatically when it
   uses the test database, so no list needs keeping up to date. No secrets, so fork pull requests
   run it safely. A branch ruleset on `main` makes the checks required: changes reach `main` only
@@ -1526,6 +1536,7 @@ cd frontend && npm install && npm run dev   # the website on :3000 (cp .env.exam
 cd frontend && npm run browser              # the test browser, once per Playwright version
 cd frontend && npm run test:browser         # the site's main journeys in Chrome (builds it first)
 cd frontend && npm run test:browser:slow    # the same on a simulated slow machine
+cd frontend && npm run test:trades          # two players trade, against the real API and a throwaway database
 
 scripts/dev_server.sh          # database up if needed, then the API on :8010 with --reload
                                # (MTG_API_PORT=8020 for another port; Ctrl+C stops the API)
@@ -1565,6 +1576,7 @@ Test suites (`backend/tests/`):
 | `test_account_api.py` | `/api/me`: user from the token only, usernames (changed once a year, old ones held, unique even when asked at once, refused without echo), no route sends another player's email, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
 | `test_friends_api.py` | asking, accepting, declining, cancelling, removing; a blocked player cannot tell; third players change nothing; the limit on requests; both asking at once; a friend's collection open to friends of that moment only, closed when private, and without what was paid; no IDs or addresses in any answer; deleted accounts | test DB |
 | `test_trades_api.py` | each player's view of an offer, prices kept beside today's, back and forth by revision, cards that must be owned, private collections, strangers and former friends, expiry, limits, an acceptance and a change at once; agreed cards set aside; swaps all or nothing, with what the cards cost, full collections, and two trades finishing at once | test DB |
+| `test_trade_speed.py` | the largest trade (50 cards a side, two collections of 20,000 entries): each step under half a second; `-s` prints the times | test DB |
 | `test_backup.py` | a backup comes back exactly and holds no passwords; a restore refuses a database with data and damaged files; what `mtg_backup` may do; accounts matched by confirmed email only; both scripts | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
 | `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, every filter, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |

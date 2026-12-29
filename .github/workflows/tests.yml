@@ -1,6 +1,6 @@
 # Every pull request's checks, as six jobs that run side by side and show as six checks: lint,
-# unit_tests (no database), db_tests (throwaway Postgres 17), frontend, browser_tests,
-# terraform. A branch ruleset makes them required, and deploy_api.yml reuses this file as the gate before
+# unit_tests (no database), db_tests (throwaway Postgres 17), frontend, browser_tests (with a
+# trade between two players against the real API), terraform. A branch ruleset makes them required, and deploy_api.yml reuses this file as the gate before
 # every deploy. Needs no secrets, so pull requests from forks run it safely.
 #
 # Every tool is named by its exact version, so the same code gives the same answer on any day; raise
@@ -120,9 +120,22 @@ jobs:
 
   browser_tests:
     # The finished website in a real browser: search, sign-in, collection, import, phone size.
-    # The API and Supabase are stand-ins.
+    # The API and Supabase are stand-ins, except in the last step: two players trade there against
+    # the real API on a throwaway database.
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+        env:
+          POSTGRES_USER: mtg
+          POSTGRES_PASSWORD: mtg
+          POSTGRES_DB: mtg_deckbuilder
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mtg -d mtg_deckbuilder"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     defaults:
       run:
         working-directory: frontend
@@ -141,6 +154,17 @@ jobs:
         run: npm run browser -- --no-progress
       - name: Browser tests (builds the site first)
         run: npm run test:browser
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - name: Install the API
+        run: uv sync --project ../backend --frozen
+      - name: Two players trade against the real API
+        env:
+          # A throwaway database in this job only; the test builds its own next to it.
+          DATABASE_URL: postgresql://mtg:mtg@localhost:5432/mtg_deckbuilder
+        run: npm run test:trades
 
   terraform:
     runs-on: ubuntu-26.04

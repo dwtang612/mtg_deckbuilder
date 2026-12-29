@@ -24,6 +24,14 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.5.1",
+    day: "2026-12-29",
+    title: "Pages that load in from top to bottom",
+    improved: [
+      "Moving to another page brings it in from top to bottom, each part dropping into place just after the one above it. Cards, table rows and dashboard panels do the same as they load. If your device is set to reduce motion, everything still appears at once.",
+    ],
+  },
+  {
     version: "1.5.0",
     day: "2026-12-29",
     title: "Trades that update both collections",
