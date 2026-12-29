@@ -43,9 +43,10 @@ below and in code comments, as history only.
     "Website").
   - [x] The dashboard on a page of its own, reached from the menu, 2026-12-29.
 - [x] Version 1.4.1, dashboard periods offered only when they show something, and remembered, 2026-12-29
-  (see "Dashboard"), on branch `version_1.4.1`. Awaiting review
-- [ ] **Next: version 1.5**, swapping the cards of an agreed trade
-- [ ] Version 2.0, paid AI deck upgrades
+  (see "Dashboard"). Live
+- [x] Version 1.5, swapping the cards of an agreed trade, 2026-12-29 (see "Trades"), on branch `version_1.5`.
+  Awaiting review
+- [ ] **Next: version 2.0**, paid AI deck upgrades
 - [ ] No version yet: the phone layout in detail, the hosted MCP server
 - [ ] By about 2027-03-19, whatever the version: the end of Google's free trial (see "Deployment" below)
 
@@ -238,18 +239,7 @@ and use no AI. **Proposed** marks a choice Dennis has not confirmed yet.
 - Done when: tests prove that strangers, former friends and blocked players get nothing, and that no
   answer holds what a friend paid.
 
-Version 1.3 is built; see "Trades".
-
-**Version 1.5: agreeing and swapping.**
-- Offers can already be accepted (1.3), which changes nothing else. From now on it
-  sets the cards aside, so they cannot be promised twice (**proposed**).
-- After meeting, both press "We traded" (**proposed**, over changing collections when the offer is
-  accepted, which would be wrong until they meet). Both collections change in one transaction, or
-  neither does, after checking again that both still own the cards.
-- Past trades, kept for both players. Decide then: what a traded-in card counts as having cost, and
-  what a deleted account leaves in the other player's history.
-- Done when: tests show no copy is ever lost, doubled or traded twice, even with two trades
-  finishing at once.
+Versions 1.3 and 1.5 are built; see "Trades".
 
 Every version keeps the rules of this document: the user ID from the token only, and the privacy note
 updated in the same change as anything new we keep or show to others.
@@ -473,6 +463,7 @@ Request flow for `/deck/suggest`:
 | `POST /api/friends/request`, `/accept`, `/remove`, `/block`, `/unblock` | sign-in | free | `{"username": "..."}`; each answers with your new lists. `request` accepts if they asked first; `remove` also declines, and takes back your own; 404 for a name nobody has |
 | `GET /api/trades` | sign-in | free | your trades with today's friends, those that await your answer first (at most 200); `give` and `get` as you see them, with the prices when offered and today's |
 | `POST /api/trades` | sign-in | free | offer a friend a trade: `{username, give, get, cash_usd, cash_from_you}`, each side up to 50 entries as `{scryfall_id, finish, condition, language, quantity}`; 404 for anyone who is not a friend, 409 if either does not own the cards, 403 for asking from a private collection |
+| `POST /api/trades/{id}/confirm` | sign-in | free | say that an agreed trade took place (`revision` as below); when both have, the cards change collections, all or none; 409 if one is gone or a collection is full |
 | `POST /api/trades/{id}/change`, `/accept`, `/end` | sign-in | free | rewrite an open offer (then the other answers), accept one that awaits you, or decline, take back or call off. `change` and `accept` name the `revision` you saw; 409 if it changed since |
 | `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `min_cmc`, `max_cmc`, and the copy's own `rarity`, `min_price` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
@@ -787,12 +778,31 @@ Data quirks seen in the live file (relevant to Phase 2):
   comes before looking at what is owned, so it tells nothing about the collection.
 - **Nothing is accepted unseen.** Every change counts `revision` up, and accepting names the one that was on
   screen. Changes between two players happen one at a time, under the same lock as friendships.
-- Accepting checks that both still own the cards, and changes no collection until version 1.5. It does not
-  set the cards aside either, so one copy can be in several offers.
+- Accepting checks that both still own the cards, and changes no collection yet. One copy can be in several
+  open offers, but in one agreed trade only: see below.
+- **Agreed cards are set aside** (version 1.5; Dennis, 2026-12-29). Offering and accepting count only copies
+  that no other agreed trade holds (`_set_aside`). Nothing is stored for it: it is read from the agreed
+  trades, so calling one off frees its cards. Accepting takes a lock on both collections, so two friends
+  cannot be promised the same copy at one moment. The owner can still remove such a card; the trade then
+  says that it is missing, and cannot be finished until it is back.
+- **The swap** (version 1.5, `services/swap.py`). Each player presses "We traded" once they have met
+  (`starter_confirmed`, `other_confirmed`). The second press checks again that both own everything, and
+  moves the cards both ways in one transaction, or changes nothing and says why. Collections are locked in
+  one fixed order, shared with imports, so two trades finishing at once wait for each other. Until the
+  second press either can call it off; afterwards nothing can be undone on the site. Trades agreed before
+  version 1.5 may have been swapped by hand already: the release notes say to call those off.
+- **What the cards cost carries over** (Dennis, 2026-12-29, over their price that day or a pack's). The ones
+  received count as having cost what the ones given did, plus the cash paid or less the cash received, and
+  never below zero. It is divided among them by their prices in the offer, to the cent. So a trade changes
+  what a player paid in all by the cash alone, unless they got no cards (then the cost leaves with the
+  cards, as when removing them) or more cash than their cards cost. Copies from a pack leave first, at $0.40, as when removing.
 - Cash is a note. The site never moves money.
 - The sync keeps a printing that is part of a trade, and moves the item when Scryfall reissues it, as for owned ones.
-- At most 50 unanswered offers per player; the 100 newest finished trades are kept per pair.
-- The offers that wait count into the mark beside Friends in the header; the Trades page opens from the
+- At most 50 unanswered offers per player. 100 closed trades are kept per pair: those that took place first,
+  then the newest. Agreed ones are never thinned out.
+- Past trades are seen by both while they are friends. A deleted account takes its trades along, out of the
+  other player's history too, since we promise to delete everything; the cards that were swapped stay.
+- The offers that wait, and trades the friend has confirmed and you have not, count into the mark beside Friends in the header; the Trades page opens from the
   friends window. The site hides both while the
   API does not know trades (it is published a few minutes before the API).
 - In every backup.
@@ -1554,7 +1564,7 @@ Test suites (`backend/tests/`):
 | `test_auth.py` | every token rule, forged and tampered tokens, `alg: none`, HS256 key confusion, key caching, rotation, refetch cap, Supabase down (keys made in the test, `fake_supabase.py`) | nothing |
 | `test_account_api.py` | `/api/me`: user from the token only, usernames (changed once a year, old ones held, unique even when asked at once, refused without echo), no route sends another player's email, 401/503, HTTPS, rate limit, tokens never logged, docs Authorize box | test DB |
 | `test_friends_api.py` | asking, accepting, declining, cancelling, removing; a blocked player cannot tell; third players change nothing; the limit on requests; both asking at once; a friend's collection open to friends of that moment only, closed when private, and without what was paid; no IDs or addresses in any answer; deleted accounts | test DB |
-| `test_trades_api.py` | each player's view of an offer, prices kept beside today's, back and forth by revision, cards that must be owned, private collections, strangers and former friends, expiry, limits, an acceptance and a change at once, collections untouched | test DB |
+| `test_trades_api.py` | each player's view of an offer, prices kept beside today's, back and forth by revision, cards that must be owned, private collections, strangers and former friends, expiry, limits, an acceptance and a change at once; agreed cards set aside; swaps all or nothing, with what the cards cost, full collections, and two trades finishing at once | test DB |
 | `test_backup.py` | a backup comes back exactly and holds no passwords; a restore refuses a database with data and damaged files; what `mtg_backup` may do; accounts matched by confirmed email only; both scripts | test DB |
 | `test_privileges.py` | as `mtg_app`: cannot read or delete Supabase users, can do its own work (sync included), can call `delete_account` and `refresh_browse`, read the browsing views, and record but never edit legality changes; other roles cannot; both functions' `search_path` is pinned; deleting removes only that user and their sessions | test DB |
 | `test_inventory_api.py` | collection routes with two signed-in players: add, remove, limits, values, search, paging, every column's sort both ways, every filter, per-card holdings, deleting chosen entries, delete-all, isolation between players; CSV import: preview writes nothing, replace is idempotent, add, merging, every identifier fallback and skip reason, limits leave the collection untouched, other players untouched, bad files refused without echo; CSV export: imports back unchanged, restores an emptied collection, own cards only; purchase prices: averages, gains, partly priced entries, removal, correction, import and export | test DB |

@@ -19,7 +19,8 @@ Free to use. Card search and deck checking need no account.
   unless you keep your collection private. Email addresses and what a player paid are never shown to
   anyone else.
 - **Trades.** Offer a friend cards from both collections and compare the two sides at today's prices;
-  accept, change or decline. Collections are still updated by hand once you have met.
+  accept, change or decline. Agreed cards are set aside, and once you have met
+  and both confirm, both collections update together.
 - **Set releases.** The home page shows the newest and the announced sets on a timeline drawn to
   scale, each with its date, a countdown and its cards.
 - **Deck checking.** Paste a decklist to see it checked against its format's rules, priced, and laid
@@ -29,7 +30,6 @@ Free to use. Card search and deck checking need no account.
 
 | Version | What it adds |
 |---|---|
-| 1.5 | Swapping: meet, confirm the trade, and both collections update |
 | 2.0 | AI deck upgrades that start from the cards you own (the advice itself is built, currently switched off on the site) |
 
 The full plan and its reasoning are in [docs/architecture.md](docs/architecture.md).

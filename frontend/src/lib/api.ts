@@ -565,7 +565,7 @@ export async function setCollectionPrivate(closed: boolean): Promise<FriendLists
 export interface TradeItem extends Omit<SharedEntry, "value_usd"> {
   /** `price_usd` is the price when the offer was made. */
   price_today_usd: number | null;
-  /** Whether its owner still has that many. */
+  /** Whether its owner still has that many, not set aside for another trade. */
   available: boolean;
 }
 
@@ -574,8 +574,11 @@ export interface Trade {
   id: string;
   username: string;
   private: boolean;
-  status: "open" | "accepted" | "declined" | "canceled" | "expired";
+  status: "open" | "accepted" | "done" | "declined" | "canceled" | "expired";
   your_turn: boolean;
+  /** Who has said that an agreed trade took place. Missing from an API older than version 1.5. */
+  you_confirmed?: boolean;
+  they_confirmed?: boolean;
   revision: number;
   updated_on: string;
   expires_on: string;
@@ -615,6 +618,11 @@ export async function sendOffer(to: string | Trade, offer: Offer): Promise<Trade
 
 export async function acceptTrade(trade: Trade): Promise<Trade> {
   return (await post(`/api/trades/${trade.id}/accept`, { revision: trade.revision })).json();
+}
+
+/** Says that the two have met and traded. Once both have, the cards change collections. */
+export async function confirmTrade(trade: Trade): Promise<Trade> {
+  return (await post(`/api/trades/${trade.id}/confirm`, { revision: trade.revision })).json();
 }
 
 /** Declines their offer, takes back the player's own, or calls off an agreed trade. */

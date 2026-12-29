@@ -78,9 +78,53 @@ test("an offer is announced, and accepted", async ({ page, site }) => {
   await expect(trade.getByRole("region", { name: "You get" })).toContainText("$9.00 at today's prices");
   await expect(trade).toContainText("Ann gets $0.90 more");
   await trade.getByRole("button", { name: "Accept" }).click();
-  await expect(page.getByRole("region", { name: "Agreed" })).toContainText("Neither collection has changed");
+  await expect(page.getByRole("region", { name: "Agreed" })).toContainText("These cards are set aside");
   await expect(button).toHaveAccessibleName("Friends");
   expect(site.owned[0]!.quantity).toBe(2);
+});
+
+test("an agreed trade is finished once both have said they traded", async ({ page, site }) => {
+  collections(site);
+  const trade = site.trade([site.owned[0]!], [site.friendCards[0]!], {
+    status: "accepted", your_turn: false, cash_usd: 2,
+  });
+  await signIn(page);
+  await page.goto("/trades/");
+  const card = page.getByRole("article", { name: "Trade with Ann" });
+  await card.getByRole("button", { name: "We traded" }).click();
+  await expect(card).toContainText("what you paid for the ones you give, plus the $2.00 in cash");
+  await card.getByRole("button", { name: "Not yet" }).click();
+  await card.getByRole("button", { name: "We traded" }).click();
+  await card.getByRole("button", { name: "Yes, we traded" }).click();
+  await expect(card).toContainText("Both collections change once Ann says so too");
+  await expect(card.getByRole("button", { name: "We traded" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Call off" })).toBeVisible();
+
+  // The other way round: Ann said so first, and it waits for the player.
+  Object.assign(trade, { you_confirmed: false, they_confirmed: true });
+  await page.reload();
+  await expect(page.getByRole("navigation").getByRole("button", { name: /^Friends/ })).toHaveAccessibleName(
+    "Friends, 1 waiting for your answer",
+  );
+  const waiting = page.getByRole("region", { name: "For you to answer" });
+  await expect(waiting).toContainText("Ann says the two of you have traded");
+  await waiting.getByRole("button", { name: "We traded" }).click();
+  await waiting.getByRole("button", { name: "Yes, we traded" }).click();
+  await expect(page.getByText("You and Ann have traded, and both collections are up to date.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Past" })).toContainText("Ann · Traded Dec 22, 2026");
+  await expect(page.getByRole("region", { name: "Agreed" })).toHaveCount(0);
+});
+
+test("a swap that cannot be made says why, and stays agreed", async ({ page, site }) => {
+  collections(site);
+  site.trade([site.owned[0]!], [], { status: "accepted", your_turn: false, they_confirmed: true });
+  site.swapRefused = "Ann no longer has enough copies of Test Bolt, so nothing was changed.";
+  await signIn(page);
+  await page.goto("/trades/");
+  await page.getByRole("button", { name: "We traded" }).click();
+  await page.getByRole("button", { name: "Yes, we traded" }).click();
+  await expect(page.getByText(site.swapRefused)).toBeVisible();
+  await expect(page.getByRole("button", { name: "We traded" })).toBeVisible();
 });
 
 test("an offer is answered with a change", async ({ page, site }) => {
@@ -134,7 +178,7 @@ test("an offer that changed meanwhile is shown again, not accepted", async ({ pa
   await page.getByRole("button", { name: "Accept" }).click();
   await expect(page.getByText("This offer has changed since you opened it.")).toBeVisible();
   await expect(page.getByText("2 ×")).toBeVisible();
-  await expect(page.getByText("Not enough copies there any more")).toBeVisible();
+  await expect(page.getByText("Not enough copies to spare any more")).toBeVisible();
   expect(trade.status).toBe("open");
 });
 

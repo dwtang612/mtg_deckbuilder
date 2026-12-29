@@ -8,9 +8,9 @@ import { Notice } from "@/components/notice";
 import type { SignedIn } from "@/components/session";
 import { SignedInOnly } from "@/components/signed_in_only";
 import { Balance, copiesAndValue, TradeRow, unpricedNote } from "@/components/trade_parts";
-import { acceptTrade, ApiError, endTrade, getTrades, type Trade, type TradeItem } from "@/lib/api";
+import { acceptTrade, ApiError, confirmTrade, endTrade, getTrades, type Trade, type TradeItem } from "@/lib/api";
 import { longDay, usd } from "@/lib/format";
-import { worth } from "@/lib/trades";
+import { awaitsYou, worth } from "@/lib/trades";
 
 export default function TradesRoute() {
   // Keyed by player, so nothing of one account is ever left on screen for the next.
@@ -22,6 +22,7 @@ const said = (e: unknown) => (e instanceof ApiError ? e.message : "That did not 
 function Trades({ session }: { session: SignedIn }) {
   const [trades, setTrades] = useState<Trade[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null); // the friend of the trade just finished
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const { setOpen } = useFriendsWindow();
@@ -39,7 +40,7 @@ function Trades({ session }: { session: SignedIn }) {
     return () => leaving.abort();
   }, [version]);
 
-  const forYou = trades?.filter((t) => t.your_turn).length;
+  const forYou = trades?.filter(awaitsYou).length;
   useEffect(() => {
     if (forYou !== undefined) onTradeOffers(forYou);
   }, [forYou, onTradeOffers]);
@@ -48,9 +49,14 @@ function Trades({ session }: { session: SignedIn }) {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setDone(null);
     try {
       const now = await change();
       setTrades((old) => old && old.map((t) => (t.id === now.id ? now : t)));
+      if (now.status === "done") {
+        setDone(now.username);
+        await getTrades().then(setTrades, () => {}); // other offers may hold cards that are gone now
+      }
     } catch (e) {
       setError(said(e));
       // Most likely it changed or ended meanwhile: show it as it is now.
@@ -97,14 +103,24 @@ function Trades({ session }: { session: SignedIn }) {
           )}
         </div>
       )}
+      {done && (
+        <div className="mt-6">
+          <Notice tone="info">
+            You and {done} have traded, and both collections are up to date.{" "}
+            <Link className="link" href="/collection/">
+              See your collection
+            </Link>
+          </Notice>
+        </div>
+      )}
       {!trades && !error && <p className="mt-6 text-muted">Loading your trades...</p>}
       {trades?.length === 0 && <p className="mt-10 text-muted">No offers yet.</p>}
-      {group("For you to answer", (t) => t.your_turn)}
+      {group("For you to answer", awaitsYou)}
       {group("Waiting for their answer", (t) => t.status === "open" && !t.your_turn)}
       {group(
         "Agreed",
-        (t) => t.status === "accepted",
-        "Meet and swap the cards. Neither collection has changed: for now, each of you removes and adds the cards by hand.",
+        (t) => t.status === "accepted" && !awaitsYou(t),
+        "These cards are set aside, so neither of you can promise them to anyone else. Meet and swap them, then each press We traded: once both of you have, your collections change by themselves.",
       )}
       {group("Past", (t) => !["open", "accepted"].includes(t.status))}
     </>
@@ -114,6 +130,7 @@ function Trades({ session }: { session: SignedIn }) {
 const STATUS = {
   open: "",
   accepted: "Agreed",
+  done: "Traded",
   declined: "Declined",
   canceled: "Called off",
   expired: "Expired",
@@ -128,10 +145,11 @@ function Offer({
   busy: boolean;
   act: (change: () => Promise<Trade>) => Promise<void>;
 }) {
-  const [ending, setEnding] = useState(false); // "are you sure?"
+  const [asking, setAsking] = useState<"end" | "traded" | null>(null); // "are you sure?"
   const { username, status } = trade;
   const live = status === "open" || status === "accepted";
   const end = trade.your_turn ? "Decline" : status === "open" ? "Take back" : "Call off";
+  const cash = trade.cash_usd > 0 ? `, ${trade.cash_from_you ? "plus" : "less"} the ${usd(trade.cash_usd)} in cash` : "";
   const sides = (
     <>
       <div className="mt-4 grid gap-x-12 gap-y-6 md:grid-cols-2">
@@ -176,18 +194,46 @@ function Offer({
           </p>
         </div>
         {sides}
+        {trade.they_confirmed && !trade.you_confirmed && (
+          <p className="mt-5 text-sm font-medium wrap-anywhere">{username} says the two of you have traded. Have you?</p>
+        )}
+        {trade.you_confirmed && (
+          <p className="mt-5 text-sm text-muted wrap-anywhere">
+            You said you have traded. Both collections change once {username} says so too.
+          </p>
+        )}
+        {asking === "traded" && (
+          <p className="mt-5 max-w-[65ch] text-sm text-muted">
+            Do this once you have the cards in hand. The cards you get will count as having cost what you paid for the
+            ones you give{cash}.
+          </p>
+        )}
         <div className="mt-5 flex flex-wrap items-center gap-2">
-          {ending ? (
+          {asking === "traded" ? (
+            <>
+              <button
+                className="button button_primary"
+                autoFocus
+                disabled={busy}
+                onClick={() => act(() => confirmTrade(trade)).then(() => setAsking(null))}
+              >
+                Yes, we traded
+              </button>
+              <button className="button" onClick={() => setAsking(null)}>
+                Not yet
+              </button>
+            </>
+          ) : asking === "end" ? (
             <>
               <button
                 className="button button_danger"
                 autoFocus
                 disabled={busy}
-                onClick={() => act(() => endTrade(trade)).then(() => setEnding(false))}
+                onClick={() => act(() => endTrade(trade)).then(() => setAsking(null))}
               >
                 {end} for good
               </button>
-              <button className="button" onClick={() => setEnding(false)}>
+              <button className="button" onClick={() => setAsking(null)}>
                 Keep
               </button>
             </>
@@ -202,12 +248,17 @@ function Offer({
                   Accept
                 </button>
               )}
+              {status === "accepted" && trade.you_confirmed === false && (
+                <button className="button button_primary" disabled={busy} onClick={() => setAsking("traded")}>
+                  We traded
+                </button>
+              )}
               {status === "open" && (
                 <Link className="button" href={`/trades/offer/?trade=${trade.id}`}>
                   {trade.your_turn ? "Suggest a change" : "Change"}
                 </Link>
               )}
-              <button className="button" disabled={busy} onClick={() => setEnding(true)}>
+              <button className="button" disabled={busy} onClick={() => setAsking("end")}>
                 {end}
               </button>
             </>
@@ -230,7 +281,7 @@ function Side({
   /** null: over, so today's prices no longer matter. */
   today: number | null;
 }) {
-  const gone: ReactNode = <p className="text-xs text-loss">Not enough copies there any more</p>;
+  const gone: ReactNode = <p className="text-xs text-loss">Not enough copies to spare any more</p>;
   return (
     <section aria-label={title}>
       <h4 className="flex justify-between gap-4 border-b border-line pb-2 text-sm font-semibold">

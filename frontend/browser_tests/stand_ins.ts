@@ -27,6 +27,7 @@ import type {
   TradeItem,
   Username,
 } from "@/lib/api";
+import { awaitsYou } from "@/lib/trades";
 import { API, AUTH, SITE } from "./addresses";
 
 export const ANTHROPIC_KEY = "sk-ant-made-up-key-for-browser-tests";
@@ -250,6 +251,8 @@ export class StandIns {
   collectionPrivate: boolean | undefined = false;
   /** As the player sees them. undefined: an API from before trades existed. */
   trades: Trade[] | undefined = [];
+  /** Why the API would not make a swap, if it does not. */
+  swapRefused = "";
   /** Every offer sent, and what it was in answer to. */
   offers: { path: string; body: Record<string, unknown> }[] = [];
   emailCode: string | null = null; // the one unused code in an email link
@@ -465,6 +468,7 @@ export class StandIns {
     const trade: Trade = {
       id: `30000000-0000-4000-8000-00000000000${this.trades!.length + 1}`,
       username: "Ann", private: false, status: "open", your_turn: true, revision: 1,
+      you_confirmed: false, they_confirmed: false,
       updated_on: "2026-12-22", expires_on: "2027-01-05", cash_usd: 0, cash_from_you: true,
       give: items(give), get: items(get), give_usd: usd(give), get_usd: usd(get),
       give_today_usd: usd(give), get_today_usd: usd(get), ...change,
@@ -474,7 +478,7 @@ export class StandIns {
   }
 
   private answerTrade(path: string, body: Partial<Trade> & { username: string }, reply: Reply): Promise<void> | null {
-    const [, id, what] = /^\/api\/trades(?:\/([0-9a-f-]{36})\/(change|accept|end))?$/.exec(path) ?? [];
+    const [, id, what] = /^\/api\/trades(?:\/([0-9a-f-]{36})\/(change|accept|confirm|end))?$/.exec(path) ?? [];
     if (!what && path !== "/api/trades") return null;
     this.offers.push({ path: what ?? "new", body });
     const sides = () =>
@@ -494,6 +498,11 @@ export class StandIns {
     if (what !== "end" && body.revision !== trade.revision)
       return reply(409, { detail: "This offer has changed since you opened it. Look at it again." });
     if (what === "accept") Object.assign(trade, { status: "accepted", your_turn: false });
+    if (what === "confirm") {
+      if (this.swapRefused) return reply(409, { detail: this.swapRefused });
+      trade.you_confirmed = true;
+      if (trade.they_confirmed) trade.status = "done";
+    }
     if (what === "end")
       Object.assign(trade, { status: trade.your_turn ? "declined" : "canceled", your_turn: false });
     if (what === "change") {
@@ -730,7 +739,7 @@ export class StandIns {
       case "GET /api/me":
         return reply(200, { user_id: PLAYER_ID, email: PLAYER.email, ...this.ownName(),
           friend_requests: this.friends.received.length,
-          trade_offers: this.trades?.filter((t) => t.your_turn).length });
+          trade_offers: this.trades?.filter(awaitsYou).length });
       case "POST /api/me/username": {
         const { username } = request.postDataJSON();
         if (username.toLowerCase() === "taken_name")
