@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CardPicture } from "@/components/card_picture";
-import { Choice } from "@/components/choice";
-import { CollectionFilters, Found, useCollectionSearch } from "@/components/collection_filters";
+import { Arrange, CollectionFilters, Found, useCollectionSearch } from "@/components/collection_filters";
 import { CollectionTable, CollectionWall } from "@/components/collection_lists";
 import { Dialog } from "@/components/dialog";
 import { Notice } from "@/components/notice";
@@ -73,7 +72,7 @@ function Collection({ player, trades }: { player: string; trades: boolean }) {
   const above = <p className="text-sm text-muted">Friend&apos;s collection</p>;
   const offer = (name: string) =>
     trades && (
-      <Link href={`/trades/offer/?player=${encodeURIComponent(name)}`} className="button button_primary mt-6">
+      <Link href={`/trades/offer/?player=${encodeURIComponent(name)}`} className="button button_primary mt-3 sm:mt-6">
         Offer a trade
       </Link>
     );
@@ -93,7 +92,7 @@ function Collection({ player, trades }: { player: string; trades: boolean }) {
   return (
     <>
       {above}
-      <h1 className="title mt-3 break-all">{page?.username ?? "Collection"}</h1>
+      <h1 className="title break-all sm:mt-3">{page?.username ?? "Collection"}</h1>
       {error && (
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Notice tone="error">{error.message}</Notice>
@@ -115,16 +114,17 @@ function Collection({ player, trades }: { player: string; trades: boolean }) {
             {page.totals.unpriced_entries > 0 &&
               `; ${plural(page.totals.unpriced_entries, "entry has", "entries have")} no price today`}
           </p>
-          <div className="mt-10 grid gap-x-6 border-t border-line pt-8 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+          <div className="mt-4 grid gap-x-6 border-line sm:mt-10 sm:border-t sm:pt-8 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
             <CollectionFilters friend={player} search={search} type={type} choose={choose} />
             <div className="min-w-0 lg:col-start-2">
-              <div className="mt-6 flex flex-wrap items-center gap-3">
+              <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-6 sm:gap-3">
                 <Found search={search} searched={query.search} found={page.found} choose={choose} />
-                <Choice
-                  label="View"
-                  options={{ wall: "Wall", table: "Table" }}
-                  value={view}
-                  onChange={setView}
+                <Arrange
+                  friend
+                  sort={query.sort}
+                  onSort={(sort) => setQuery((old) => ({ ...old, sort, offset: 0 }))}
+                  view={view}
+                  onView={setView}
                 />
               </div>
               {items.length === 0 ? (

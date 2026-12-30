@@ -8,9 +8,10 @@ from typing import Any
 import psycopg
 from fastapi import APIRouter, Depends
 
-from app.api.cards import listing_cache, printings_by_id
+from app.api.cards import PART, listing_cache, name_cache, printings_by_id
 from app.api.limits import free_rate_limit
 from app.db import get_pool
+from app.services.sets import suggest_sets
 
 router = APIRouter(prefix="/api/sets", tags=["sets"], dependencies=[Depends(free_rate_limit)])
 
@@ -51,6 +52,18 @@ def timeline() -> dict[str, Any]:
         ).fetchall()
         result = {"sets": [_shape(conn, r) for r in rows]}
     listing_cache.put(key, result)
+    return result
+
+
+@router.get("/names")
+def names(q: PART) -> dict[str, Any]:
+    """Up to 8 names of sets to offer while typing a name or a code, the likeliest first."""
+    key = ("sets", q.strip().lower())
+    if (hit := name_cache.get(key)) is not None:
+        return hit
+    with get_pool().connection() as conn:
+        result = {"names": suggest_sets(conn, q)}
+    name_cache.put(key, result)
     return result
 
 

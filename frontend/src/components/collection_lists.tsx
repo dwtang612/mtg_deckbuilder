@@ -1,10 +1,10 @@
 import type { Entry, EntryKey, SharedEntry } from "@/lib/api";
 import { conditionName, count, finishName, gain, gainColor, plural, usd } from "@/lib/format";
 import { COLLECTION_SORTS } from "@/lib/sorting";
+import { CardRow, ROWS } from "./card_row";
 import { CardTile, WALL } from "./card_tile";
 import { SortableHeading } from "./sortable_heading";
-
-export type View = "wall" | "table";
+import { usePhone } from "./use_phone";
 
 export const entryId = (e: EntryKey) =>
   `${e.scryfall_id} ${e.finish} ${e.condition} ${e.language}`;
@@ -46,9 +46,51 @@ export function CollectionWall<E extends SharedEntry>({
   );
 }
 
+function CollectionRows<E extends SharedEntry>({
+  items,
+  selected = null,
+  onOpen,
+}: {
+  items: E[];
+  selected?: Selected;
+  onOpen: (entry: E) => void;
+}) {
+  return (
+    <ul className={ROWS}>
+      {items.map((e) => (
+        <CardRow
+          key={entryId(e)}
+          name={e.name}
+          image={e.image}
+          label={describe(e)}
+          lines={[`${e.code}, ${finishName(e.finish).toLowerCase()}`, conditionName(e.condition)]}
+          selected={selected?.has(entryId(e))}
+          onOpen={() => onOpen(e)}
+          end={
+            <>
+              {e.quantity > 1 && (
+                <span className="block text-[0.8125rem] text-muted">×{count(e.quantity)}</span>
+              )}
+              <span className="block font-semibold">{usd(e.price_usd)}</span>
+              {isOwn(e) && e.gain_usd !== null && (
+                <span className={`block text-[0.8125rem] ${gainColor(e.gain_usd)}`}>{gain(e.gain_usd)}</span>
+              )}
+            </>
+          }
+        />
+      ))}
+    </ul>
+  );
+}
+
+/** On a phone, where a table hides its prices off to the side, rows instead. */
+export function CollectionTable<E extends SharedEntry>(props: Parameters<typeof WideTable<E>>[0]) {
+  return usePhone() ? <CollectionRows {...props} /> : <WideTable {...props} />;
+}
+
 /** What was paid and gained has columns only in the player's own collection: a friend's entries do not
  *  hold it. */
-export function CollectionTable<E extends SharedEntry>({
+function WideTable<E extends SharedEntry>({
   items,
   selected = null,
   sort,

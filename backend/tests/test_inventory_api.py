@@ -269,6 +269,56 @@ def test_without_filters_everything_is_found(client):
     assert collection(client)["found"] == {"entries": 1, "copies": 2, "value_usd": 3.0}
 
 
+def test_extras_are_cards_with_two_copies_over_all_printings(client, other):
+    add(client, set="c21", number="263")
+    add(client, set="isd", number="51", finish="foil")
+    add(client, other, set="isd", number="51", finish="foil")  # someone else's is no second copy
+    assert collection(client, extras=True)["items"] == []
+    add(client, set="cmm", number="400")
+    found = collection(client, extras=True)
+    assert [i["code"] for i in found["items"]] == ["C21 263", "CMM 400"]
+    assert (found["found"]["copies"], found["totals"]["copies"]) == (2, 3)
+    assert [i["code"] for i in collection(client, extras=True, q="cmm")["items"]] == ["CMM 400"]
+
+
+def test_card_search_knows_what_i_own_and_tells_nobody_else(client, other, conn):
+    refresh_browse(conn)
+    add(client, set="c21", number="263")
+    add(client, other, set="isd", number="51", finish="foil")
+
+    def names(headers=None, **params):
+        body = client.get("/api/cards", params=params, headers=headers).json()
+        assert body["total"] == len(body["cards"])
+        return {c["name"].split()[0] for c in body["cards"]}
+
+    def codes(headers=None, **params):
+        found = client.get("/api/cards/printings", params=params, headers=headers).json()
+        return {p["set_code"] for p in found["printings"]}
+
+    assert (names(owned="true"), names(owned="false")) == ({"Sol"}, {"Delver", "Fire"})
+    assert (names(other, owned="true"), names(other, owned="false")) == (
+        {"Delver"},
+        {"Sol", "Fire"},
+    )
+    # in the list of printings it is about that very printing
+    assert (codes(owned="true"), codes(owned="false")) == ({"C21"}, {"CMM", "ISD"})
+    assert codes(other, owned="true") == {"ISD"}
+    assert names(owned="true", type="creature") == set()
+    remove(client, set="c21", number="263")  # at once, not after the hour other answers are kept
+    assert names(owned="true") == set()
+
+
+@pytest.mark.parametrize("path", ["/api/cards", "/api/cards/printings"])
+def test_what_i_own_needs_sign_in_and_plain_search_does_not(client, path, monkeypatch):
+    for bad in ("", "Bearer not.a.token"):
+        headers = {"Authorization": bad}
+        assert client.get(path, headers=headers).status_code == 200
+        assert client.get(path, params={"owned": "true"}, headers=headers).status_code == 401
+    monkeypatch.setenv("REQUIRE_HTTPS", "true")
+    assert client.get(path, params={"owned": "true"}).status_code == 400
+    assert client.get(path).status_code == 200
+
+
 def test_filters_never_show_another_players_cards(client, other):
     add(client, other, set="c21", number="263")
     refused = collection(client, type="artifact", finish="nonfoil")

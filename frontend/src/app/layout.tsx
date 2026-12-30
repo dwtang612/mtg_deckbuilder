@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Hanken_Grotesk } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -38,6 +38,10 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
+// To the edges of a phone's screen, so the bar at the bottom reaches it; globals.css keeps what is on
+// it clear of the rounded corners.
+export const viewport: Viewport = { viewportFit: "cover" };
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // The scripts below may have changed this element before React starts.
@@ -52,7 +56,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <FriendsProvider>
             <Header />
             <QuickBar />
-            <main className="page_width flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+            <main className="page_width flex-1 px-4 pt-4 pb-6 sm:px-6 sm:py-8">{children}</main>
           </FriendsProvider>
         </SessionProvider>
         <footer className="border-t border-line">

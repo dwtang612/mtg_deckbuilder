@@ -4,6 +4,7 @@ import { fade } from "@/lib/fade";
 export function Choice<T extends string>({
   label,
   start = false,
+  wide = false,
   options,
   value,
   onChange,
@@ -11,12 +12,14 @@ export function Choice<T extends string>({
   label: string;
   /** At the start of its row, rather than pushed to the end. */
   start?: boolean;
+  /** As wide as a phone's page. */
+  wide?: boolean;
   options: Partial<Record<T, string>>;
   value: T;
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className={`flex max-w-full rounded-xl bg-ink/7 p-[0.1875rem] ${start ? "" : "ml-auto"}`}>
+    <div role="group" aria-label={label} className={`flex max-w-full rounded-xl bg-ink/7 p-[0.1875rem] ${start ? "" : "ml-auto"} ${wide ? "max-sm:*:flex-1" : ""}`}>
       {(Object.entries(options) as [T, string][]).map(([key, text]) => (
         <button
           key={key}

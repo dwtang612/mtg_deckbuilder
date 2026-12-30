@@ -4,19 +4,24 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CardDialog } from "@/components/card_dialog";
 import { CardFilters, Field, options } from "@/components/card_filters";
+import { CardRow, ROWS } from "@/components/card_row";
 import { CardTile, WALL } from "@/components/card_tile";
 import { Choice } from "@/components/choice";
 import { Notice } from "@/components/notice";
 import { Pager } from "@/components/pager";
 import { SearchBox } from "@/components/search_box";
+import { useSession } from "@/components/session";
 import { SortableHeading } from "@/components/sortable_heading";
 import { Symbols } from "@/components/symbols";
+import { usePhone } from "@/components/use_phone";
 import { ApiError, searchCards, searchPrintings, type Card, type PrintingRow } from "@/lib/api";
 import {
   activeFilters,
   apiQuery,
+  clearLabel,
   COLUMN_SORTS,
   EMPTY,
+  OWNED,
   PAGE_SIZE,
   readSearch,
   sortsFor,
@@ -24,11 +29,12 @@ import {
   type Search,
 } from "@/lib/card_search";
 import { plural, usd } from "@/lib/format";
+import { savedView, saveView } from "@/lib/saved_view";
 
 export default function CardsRoute() {
   // The address is only known in the browser, so the built page starts with the title alone.
   return (
-    <Suspense fallback={<h1 className="title">Cards</h1>}>
+    <Suspense fallback={<h1 className="title max-sm:sr-only">Cards</h1>}>
       <Cards />
     </Suspense>
   );
@@ -42,14 +48,24 @@ type Open = { card: Card; printingId?: string };
 
 function Cards() {
   const params = useSearchParams();
-  const [search, setSearch] = useState<Search>(() => readSearch(params)); // as typed
+  const session = useSession();
+  const signedIn = session.status === "signed_in";
+  const phone = usePhone();
+  const [search, setSearch] = useState<Search>(() => readSearch(params, savedView("cards"))); // as typed
   const [applied, setApplied] = useState(search); // as searched for
   const [retry, setRetry] = useState(0);
   const [found, setFound] = useState<Found | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settled, setSettled] = useState<string | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
-  const request = `${applied.view} ${apiQuery(applied)} ${retry}`;
+  // The rows of a phone are the wall elsewhere: the same cards either way.
+  const shape = search.view === "rows" && !phone ? "cards" : search.view;
+  const what = applied.view === "printings" ? "printings" : "cards";
+  // "Cards I own" waits until it is known who asks, and means nothing for a visitor.
+  const waiting = applied.owned !== "" && session.status === "loading";
+  const query = apiQuery(signedIn ? applied : { ...applied, owned: "" });
+  const request = `${what} ${query} ${retry}`;
+  const filtersOn = activeFilters(search, search.set, signedIn ? search.owned : "");
   const loading = settled !== request;
 
   /** Typing waits for a pause; a choice applies at once. Either goes back to page 1. */
@@ -73,10 +89,10 @@ function Cards() {
   }, [applied]);
 
   useEffect(() => {
+    if (waiting) return;
     const controller = new AbortController();
-    const query = apiQuery(applied);
     const answer: Promise<Found> =
-      applied.view === "cards"
+      what === "cards"
         ? searchCards(query, controller.signal).then((r) => ({ view: "cards", ...r }))
         : searchPrintings(query, controller.signal).then((r) => ({ view: "printings", ...r }));
     answer
@@ -92,68 +108,96 @@ function Cards() {
         setSettled(request);
       });
     return () => controller.abort();
-  }, [applied, request]);
+  }, [what, query, request, waiting]);
 
   const shown = found ? (found.view === "cards" ? found.cards : found.printings).length : 0;
 
   return (
     <>
-      <h1 className="title">Cards</h1>
+      <h1 className="title max-sm:sr-only">Cards</h1>
       {/* The filters stand beside the results where there is room, else above them. */}
-      <div className="mt-6 grid gap-x-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+      <div className="grid gap-x-6 sm:mt-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
         <SearchBox
           label="Card name or set code"
+          labelHidden="phone"
           className="lg:col-start-2"
           source="cards"
           value={search.q}
           onType={(q) => type({ q })}
           onChoose={(q) => choose({ q })}
         />
-        <CardFilters filters={search} type={type} choose={choose}>
-          <Field label="Set code">
-            <input
-              className="field"
-              maxLength={10}
-              placeholder="MUL"
+        <CardFilters
+          filters={search}
+          type={type}
+          choose={choose}
+          first={
+            signedIn && (
+              <Field label="In your collection" className="max-sm:col-span-4">
+                <select
+                  className="field"
+                  data-on={search.owned !== ""}
+                  value={search.owned}
+                  onChange={(e) => choose({ owned: e.target.value })}
+                >
+                  <option value="">All cards</option>
+                  {options(OWNED)}
+                </select>
+              </Field>
+            )
+          }
+          second={
+            <SearchBox
+              label="Set"
+              labelHidden="phone"
+              placeholder={phone && signedIn ? "Set" : "Set name or code"}
+              className={`min-w-0 ${signedIn ? "max-sm:col-span-4" : "max-sm:col-span-6"}`}
+              source="sets"
               value={search.set}
-              onChange={(e) => type({ set: e.target.value })}
+              onType={(set) => type({ set })}
+              onChoose={(set) => choose({ set })}
             />
-          </Field>
-        </CardFilters>
+          }
+        />
         <div className="min-w-0 lg:col-start-2">
-          <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 sm:mt-6 sm:gap-y-3">
             <p role="status" className="text-sm text-muted tabular-nums">
               {loading
                 ? "Searching..."
                 : found && plural(found.total, found.view === "cards" ? "card" : "printing")}
             </p>
-            {(activeFilters(search) > 0 || search.q || search.set) && (
+            {(filtersOn > 0 || search.q) && (
               <button
                 className="link min-h-10 text-sm"
                 onClick={() => choose({ ...EMPTY, view: search.view, sort: search.sort })}
               >
-                Clear all
+                {clearLabel(filtersOn)}
               </button>
             )}
-            <label className="ml-auto flex items-center gap-2 text-sm text-muted">
-              Order
+            <label className="ml-auto flex items-center gap-2 text-sm text-muted max-sm:min-w-32 max-sm:flex-1">
+              <span className="max-sm:sr-only">Order</span>
               <select
-                className="field w-auto text-ink"
+                className="field w-auto text-ink max-sm:w-full"
                 value={search.sort}
                 onChange={(e) => choose({ sort: e.target.value })}
               >
                 {options(sortsFor(search.view))}
               </select>
             </label>
-            <div>
+            <div className="max-sm:w-full">
               <Choice
+                wide
                 label="Show"
-                options={{ cards: "Cards", printings: "Every printing" }}
-                value={search.view}
-                onChange={(view) =>
-                  // A wall of cards has no set or rarity to sort by.
-                  choose({ view, sort: search.sort in sortsFor(view) ? search.sort : EMPTY.sort })
+                options={
+                  phone
+                    ? { rows: "Rows", cards: "Wall", printings: "Every printing" }
+                    : { cards: "Cards", printings: "Every printing" }
                 }
+                value={shape}
+                onChange={(view) => {
+                  if (phone && view !== "printings") saveView("cards", view);
+                  // A wall of cards has no set or rarity to sort by.
+                  choose({ view, sort: search.sort in sortsFor(view) ? search.sort : EMPTY.sort });
+                }}
               />
             </div>
           </div>
@@ -175,7 +219,21 @@ function Cards() {
                   No card matches all of that. Try fewer filters, part of the name, or a set code such as MUL.
                 </p>
               )}
-              {found.view === "cards" ? (
+              {found.view === "cards" && shape === "rows" ? (
+                <ul className={ROWS}>
+                  {found.cards.map((card) => (
+                    <CardRow
+                      key={card.oracle_id}
+                      name={card.name}
+                      image={card.images[0]}
+                      label={`${card.name}, ${card.type_line}, ${usd(card.price_usd)}`}
+                      lines={[card.type_line, <Symbols key="cost" text={card.mana_cost ?? ""} />]}
+                      end={<span className="font-semibold">{usd(card.price_usd)}</span>}
+                      onOpen={() => setOpen({ card })}
+                    />
+                  ))}
+                </ul>
+              ) : found.view === "cards" ? (
                 <ul className={WALL}>
                   {found.cards.map((card) => (
                     <li key={card.oracle_id}>

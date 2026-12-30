@@ -12,6 +12,31 @@ import { Wheel } from "./wheel";
 const ITEM =
   "press rounded-md px-1.5 py-1.5 text-[0.8125rem] font-medium text-muted hover:text-ink sm:px-2.5 sm:text-sm sm:hover:bg-ink/6 aria-[current=page]:text-ink sm:aria-[current=page]:bg-ink/10 aria-expanded:text-ink sm:aria-expanded:bg-ink/10";
 
+/** One drawing for each place in a phone's bar, seen only there. */
+const PLACE = {
+  Dashboard: "M4 20V11M10 20V4M16 20v-6M21 20H3",
+  Collection: "M5.5 7h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM6 4h12M3.500 12h17",
+  Cards: "M10 3.500h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-12a2 2 0 0 1 2-2ZM5 7v11.500a2 2 0 0 0 2 2h8",
+  Decks: "m12 3 9 5-9 5-9-5ZM3 12.500l9 5 9-5M3 17l9 5 9-5",
+  Friends: "M9 4.500a3.500 3.500 0 1 0 0 7a3.500 3.500 0 0 0 0-7ZM2.500 20c0-3.600 2.900-6 6.500-6s6.500 2.400 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2.200.8 3.500 2.700 3.500 5.500",
+  Account: "M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8ZM4.500 20.500c0-4 3.300-6.500 7.500-6.500s7.500 2.500 7.500 6.500",
+};
+const Drawing = ({ of, className }: { of: string; className: string }) =>
+  of in PLACE && (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      className={`size-5.5 ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={PLACE[of as keyof typeof PLACE]} />
+    </svg>
+  );
+
 export function Header() {
   const session = useSession();
   const path = usePathname();
@@ -30,11 +55,12 @@ export function Header() {
         e.preventDefault();
         window.location.assign(e.currentTarget.href);
       }}
-      className={ITEM}
+      className={`${ITEM} ${label === "Account" ? "max-sm:flex max-sm:size-11 max-sm:items-center max-sm:justify-center" : ""}`}
     >
+      <Drawing of={label} className={label === "Account" ? "sm:hidden" : "place_drawing"} />
       {/* A phone has no room for a name, and a small window none for the longest. */}
       {username && <span className="block max-w-44 truncate max-sm:hidden md:max-w-20 lg:max-w-none">{username}</span>}
-      <span className={username ? "sm:hidden" : undefined}>{label}</span>
+      <span className={username ? "sr-only" : label === "Account" ? "max-sm:sr-only" : undefined}>{label}</span>
     </Link>
   );
   return (
@@ -49,14 +75,9 @@ export function Header() {
           </span>
         </Link>
         <div className="flex flex-1 items-center justify-end sm:gap-1">
-          {/* A player has more places to go than fit beside the logo on a phone: a line of their own. */}
-          <div
-            className={
-              signedIn
-                ? "flex items-center sm:gap-1 max-md:absolute max-md:inset-x-1.5 max-md:bottom-1 max-md:justify-between sm:max-md:inset-x-3.5"
-                : "contents"
-            }
-          >
+          {/* A player has more places to go than fit beside the logo on a phone: there they are a bar
+              at the bottom of the screen, by the thumb. */}
+          <div className="places">
             {/* On a narrow screen the logo is the way home. */}
             <span className="contents max-md:hidden">{item("/", "Home")}</span>
             {signedIn && item("/dashboard/", "Dashboard")}
@@ -71,9 +92,10 @@ export function Header() {
                 onClick={() => fade(() => friends.setOpen(!friends.open))}
                 className={`relative ${ITEM}`}
               >
-                Friends
+                <Drawing of="Friends" className="place_drawing" />
+                <span>Friends</span>
                 {requests > 0 && (
-                  <span aria-hidden className="absolute top-1.5 right-0 size-1.5 rounded-full bg-accent sm:top-2" />
+                  <span aria-hidden className="absolute top-1.5 right-0 size-1.5 rounded-full bg-accent max-md:left-[calc(50%+0.7rem)] max-md:size-2 sm:top-2 max-md:top-1.5" />
                 )}
               </button>
             )}
@@ -85,7 +107,7 @@ export function Header() {
             aria-label="Switch between light and dark"
             title="Switch between light and dark"
             onClick={() => fade(switchTheme)}
-            className="-mr-1.5 flex h-10 w-7 items-center justify-center rounded-md text-muted transition-colors duration-200 hover:text-ink sm:-mr-3 sm:w-10"
+            className="-mr-2.5 flex h-11 w-10 items-center justify-center rounded-md text-muted transition-colors duration-200 hover:text-ink sm:-mr-3 sm:h-10"
           >
             <svg aria-hidden viewBox="0 0 16 16" className="size-4">
               <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.5" />

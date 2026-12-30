@@ -236,6 +236,19 @@ def test_a_friends_collection_is_searched_filtered_and_sorted(see):
     assert (found["found"]["copies"], found["totals"]["copies"]) == (2, 3)
 
 
+def test_a_friends_cards_that_i_do_not_own(see, client, supa):  # noqa: F811
+    def names(who, **params):
+        return [i["name"][:6] for i in see(who, "Ann", missing=True, **params).json()["items"]]
+
+    assert names("Ben") == ["Delver", "Sol Ri"]
+    headers = {"Authorization": f"Bearer {supa.token(sub=IDS['Ben'], email='Ben@example.com')}"}
+    owned = {"scryfall_id": FLIP["id"], "finish": "foil"}
+    assert client.post("/api/inventory/add", json=owned, headers=headers).status_code == 200
+    assert names("Ben") == ["Sol Ri"]  # another copy of the same card counts as owning it
+    assert names("Ben", q="delver") == []
+    assert see("Cat", "Ann", missing=True).status_code == 404
+
+
 def test_what_a_friend_paid_cannot_be_sorted_out(see):
     """The order would tell who paid more for what."""
     assert len(inv.SHARED_SORTS) == 14

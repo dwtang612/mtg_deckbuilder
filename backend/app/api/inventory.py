@@ -114,6 +114,7 @@ def _listing(
     rarity: cards.RARITY = None,
     finish: inv.Finish | None = None,
     condition: inv.Condition | None = None,
+    extras: Annotated[bool, Query(description="only cards with two copies or more")] = False,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
     sort: Annotated[str, Query(description=", ".join(inv.SORTS))] = "name_asc",
@@ -136,7 +137,7 @@ def _listing(
         identity_all=identity_all,
         min_cmc=min_cmc,
     )
-    filters = inv.Filters(where, values, rarity, finish, condition, min_price, max_price)
+    filters = inv.Filters(where, values, rarity, finish, condition, min_price, max_price, extras)
     return {"q": q, "filters": filters, "limit": limit, "offset": offset, "sort": sort}
 
 

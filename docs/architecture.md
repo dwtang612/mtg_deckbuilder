@@ -48,9 +48,11 @@ below and in code comments, as history only.
 - [x] Version 1.5.1, pages that load in downwards (see "Cascade") and tests of a whole trade and its speed,
   2026-12-29. Live
 - [x] Version 1.5.2, the browser tests in Safari's engine and the faults they found, 2026-12-29, on branch
-  `version_1.5.2`. Awaiting review
+  `version_1.5.2`. Live
+- [x] Version 1.6, the phone layout and new filters, from mock-ups Dennis approved, 2026-12-29 (see "Phones" and
+  "Filters" under "Website"), on branch `version_1.6`. Awaiting review
 - [ ] **Next: version 2.0**, paid AI deck upgrades
-- [ ] No version yet: the phone layout in detail, the hosted MCP server
+- [ ] No version yet: the hosted MCP server
 - [ ] By about 2027-03-19, whatever the version: the end of Google's free trial (see "Deployment" below)
 
 Finished, with what is left to check:
@@ -149,7 +151,7 @@ Finished, with what is left to check:
       sign-in that returns to the page before, and a home page for the new direction, 2026-12-23.
       104 website unit tests and 36 browser tests. Awaiting review
     - [x] A more flavorful home page, in version 1.4, 2026-12-28
-    - [ ] The phone layout in detail (Dennis: later)
+    - [x] The phone layout in detail, in version 1.6, 2026-12-29
 - [x] Phase 6: `.github/workflows/sync_scryfall.yml` daily sync; see "Daily sync" below
   - [x] Workflow, strict live checks after each sync, `/health` checks the database. Its
     steps ran locally as the restricted `mtg_app` role, 2026-12-15: sync, 26 live checks,
@@ -449,8 +451,9 @@ Request flow for `/deck/suggest`:
 | `POST /deck/validate` | none | free | parse, resolve, validate; returns cards (each with its `card`, the same fields as `/api/cards`), issues, parse errors, stats |
 | `POST /deck/analyze` | `X-Provider-Key` | ai | the above, then a Claude audit (simple tier), cached |
 | `POST /deck/suggest` | `X-Provider-Key` | ai | audit (cached or fresh), then the upgrade agent (deckbuilding tier), then validator re-checks; each add carries its `card` |
-| `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `type=` and `text=` hold words to find in any order, with "quotes" for words kept together; `min_cmc`, `max_cmc`, `min_price` and `max_price` are the ends of a range (a card without a price is in none); `rarity=` keeps cards with any printing of that rarity; `set=` keeps one set's cards, by its code (`q=` also finds names holding it); `format=` takes any of the 23 formats; `identity=UR` keeps cards of only those colors, and colorless ones only if `C` is among the letters (Dennis, 2026-12-23); `identity_all=true` wants all of the colors in one card, which the site asks for when several are chosen, unless told that some will do (2026-12-24); each card carries `legalities` (every format's status) |
+| `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `type=` and `text=` hold words to find in any order, with "quotes" for words kept together; `min_cmc`, `max_cmc`, `min_price` and `max_price` are the ends of a range (a card without a price is in none); `rarity=` keeps cards with any printing of that rarity; `set=` keeps one set's cards, by its code or name, or those of every set whose name holds the words (`q=` also finds card names holding a code); `owned=true` or `false` keeps cards the caller owns or does not (needs sign-in, never cached; in the printings listing, that very printing); `format=` takes any of the 23 formats; `identity=UR` keeps cards of only those colors, and colorless ones only if `C` is among the letters (Dennis, 2026-12-23); `identity_all=true` wants all of the colors in one card, which the site asks for when several are chosen, unless told that some will do (2026-12-24); each card carries `legalities` (every format's status) |
 | `GET /api/cards/names?q=` | none | free | up to 8 card names to offer while typing (`q` 2 to 100 characters): names starting with it, then names with a word that does, then the rest, most played first |
+| `GET /api/sets/names?q=` | none | free | the same for names of sets, by name or code |
 | `GET /api/inventory/names?q=`, `GET /api/friends/collection/names?username=&q=` | sign-in | free | the same, only of cards you own or a friend owns; the friend's is refused exactly as their collection is |
 | `GET /api/cards/{oracle_id}/legality` | none | free | the card's status in every format, and its recorded changes newest first (at most 200) |
 | `GET /api/sets/timeline` | none | free | the last three main sets and up to five to come, oldest first: name, day, symbol, how many different cards are known and the nine dearest |
@@ -461,14 +464,14 @@ Request flow for `/deck/suggest`:
 | `GET /api/me` | Supabase sign-in (`Authorization: Bearer`) | free | the signed-in user's ID, own email, username (null until chosen), the day it may next be changed (null: now) and how many friend requests and trade offers await an answer; 401 without a valid token, 503 if sign-in is not configured |
 | `POST /api/me/username` | sign-in | free | choose your username, or change it, once a year: `{"username": "..."}`, 3 to 20 letters, digits or underscores; 409 if it is not available or too soon |
 | `GET /api/friends` | sign-in | free | your friends, requests received and sent, and players you blocked: usernames and dates only, plus which friends' collections are private, and whether yours is |
-| `GET /api/friends/collection?username=` | sign-in | free | a friend's cards, copies and today's prices, searched, filtered and paged like your own collection; no order by paid or gain (422); one same 404 for anyone who is not your friend; 403 for a friend who keeps theirs private |
+| `GET /api/friends/collection?username=` | sign-in | free | a friend's cards, copies and today's prices, searched, filtered and paged like your own collection; `missing=true` keeps cards you do not own yourself; no order by paid or gain (422); one same 404 for anyone who is not your friend; 403 for a friend who keeps theirs private |
 | `POST /api/friends/privacy` | sign-in | free | `{"private": true}` closes your collection to friends, `false` opens it; answers with your lists |
 | `POST /api/friends/request`, `/accept`, `/remove`, `/block`, `/unblock` | sign-in | free | `{"username": "..."}`; each answers with your new lists. `request` accepts if they asked first; `remove` also declines, and takes back your own; 404 for a name nobody has |
 | `GET /api/trades` | sign-in | free | your trades with today's friends, those that await your answer first (at most 200); `give` and `get` as you see them, with the prices when offered and today's |
 | `POST /api/trades` | sign-in | free | offer a friend a trade: `{username, give, get, cash_usd, cash_from_you}`, each side up to 50 entries as `{scryfall_id, finish, condition, language, quantity}`; 404 for anyone who is not a friend, 409 if either does not own the cards, 403 for asking from a private collection |
 | `POST /api/trades/{id}/confirm` | sign-in | free | say that an agreed trade took place (`revision` as below); when both have, the cards change collections, all or none; 409 if one is gone or a collection is full |
 | `POST /api/trades/{id}/change`, `/accept`, `/end` | sign-in | free | rewrite an open offer (then the other answers), accept one that awaits you, or decline, take back or call off. `change` and `accept` name the `revision` you saw; 409 if it changed since |
-| `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `min_cmc`, `max_cmc`, and the copy's own `rarity`, `min_price` and `max_price`) and by `finish` and `condition`, sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
+| `GET /api/inventory?q=&sort=&limit=&offset=` | sign-in | free | your collection, a page at a time (max 500), searched by name or set code, filtered like `/api/cards` (`text`, `type`, `identity`, `format`, `min_cmc`, `max_cmc`, and the copy's own `rarity`, `min_price` and `max_price`) and by `finish`, `condition` and `extras=true` (cards you own two or more of, in any printing), sorted by any column (`name_`, `code_`, `finish_`, `condition_`, `copies_`, `price_`, `value_`, `paid_` or `gain_` with `asc` or `desc`; empty cells last), with `found` (entries, copies and value of what matches) and totals over all of it: entries, copies, distinct cards, value, unpriced entries, total paid, and gain with the number of copies it covers |
 | `GET /api/inventory/dashboard` | sign-in | free | your collection's value on every recorded day, today's totals and averages, the value by set, color identity, rarity, type, finish, condition, price band and release year, how concentrated it is, the ten most valuable entries, and the best and worst buys |
 | `GET /api/inventory/movers?days=7` | sign-in | free | your five cards up the most and five down the most over about a week, month, three months or a year (`days` 7, 30, 90 or 365), each with its picture, and the first day we have prices for |
 | `POST /api/inventory/add` | sign-in | free | add copies: `{scryfall_id}` or `{set, number}`, plus `finish`, `condition`, `language`, `quantity` (1 to 1,000) and `paid_each` (USD per copy; without it, from a pack at $0.40); returns the entry's new count |
@@ -1194,7 +1197,17 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   turned down a first version of boxes in a row as looking generated: no boxes here. Names never overlap:
   one that would run into a later set's line stands lower (`drawRuler`). Only releases of their own count:
   `MAIN_TYPES` without a parent set. Left out when the API gives none.
-- **Menu**: a player's links take a second line on a phone (`.menu_player`), since six do not fit beside the logo.
+- **Phones** (version 1.6, `components/use_phone.ts` for what CSS alone cannot do). Below 640 px:
+  - A player's places are a bar at the bottom (`.places`; up to 768 px, there from the first paint). `--bar` is
+    its height: whatever is fixed or sticky at the bottom stands on it. Visitors keep one line at the top.
+  - **Rows** (`components/card_row.tsx`) take the table's place in a collection, which opens in them. The Cards page
+    has rows, a wall and every printing. The last choice is kept in `localStorage` (`deckwright_view_...`,
+    `lib/saved_view.ts`); an address that names a view wins.
+  - All filters stay in view, in four short lines, each with its name inside it (Dennis turned down a line that
+    slides and lists that open from below).
+  - Dialogs slide up from the bottom. What must stay in reach goes into the dialog's foot (`onFoot`).
+  - A trade is built one side at a time; balance, cash and Send are a sticky bar.
+  - Collection, a friend's and the offer page show no quick bar there, having a search of their own.
 - **Quick bar** (`components/quick_bar.tsx`): a card search under the header, on every page but Cards,
   which has its own, and sign-in. Pages arrive as described under "Cascade".
 - **Price changes this week** (`components/price_shelf.tsx`): two up and two down above the collection, from
@@ -1205,8 +1218,9 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   picked a name; Escape puts it away. A name that starts differently follows an arrow (bolt → Lightning Bolt). If they cannot be loaded, the box works without them.
 - **Filters** are always in view (Dennis, 2026-12-23): beside the results on a wide screen, above
   them on a narrow one. The Cards and Collection pages share them (`components/card_filters.tsx`);
-  the collection adds finish and condition, and says how many copies match and their value. Card walls show one card to a row on a phone; the rest of the phone layout
-  is for later.
+  the Cards page adds the set, by name or code, and "In your collection" for players; the collection adds finish and
+  Extras, a friend's finish and "I don't own" (2026-12-29; the condition filter gave way, the API still has it). It says how many copies match and
+  their value. Types are a list with room to type any other. A filter in use turns violet. Card walls show one card to a row on a phone.
   Collection pages keep search, filters, order, page and view in the address, as the Cards page does (`readShown`,
   2026-12-29). For a friend's, an order by paid or gain in the address is dropped. Mana value and price are ranges;
   the address keeps `mana` and `price` for the upper end, so older bookmarks still work.

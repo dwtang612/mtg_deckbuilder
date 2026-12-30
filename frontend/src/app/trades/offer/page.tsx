@@ -11,6 +11,7 @@ import { Pager } from "@/components/pager";
 import { SearchBox } from "@/components/search_box";
 import { SignedInOnly } from "@/components/signed_in_only";
 import { Balance, TradeRow, unpricedNote } from "@/components/trade_parts";
+import { usePhone } from "@/components/use_phone";
 import {
   ApiError,
   getCollection,
@@ -103,6 +104,7 @@ function Editor({ start }: { start: Start }) {
   const [whose, setWhose] = useState<Whose>("give");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const phone = usePhone();
 
   const amount = cash.trim() === "" ? "0" : parsePrice(cash);
   const [give, get] = [worth(sides.give), worth(sides.get)];
@@ -136,9 +138,10 @@ function Editor({ start }: { start: Start }) {
     }
   }
 
+  // On a phone one side is shown at a time, and the switch above it says what each is worth.
   const side = (which: Whose, title: string, total: ReturnType<typeof worth>) => (
-    <section aria-label={title}>
-      <h2 className="flex justify-between gap-4 border-b border-line pb-2 font-sans text-sm font-semibold">
+    <section aria-label={title} className={which === whose ? undefined : "max-sm:hidden"}>
+      <h2 className="max-sm:sr-only flex justify-between gap-4 border-b border-line pb-2 font-sans text-sm font-semibold">
         {title}
         <span className="tabular-nums">{usd(total.usd)}</span>
       </h2>
@@ -158,61 +161,97 @@ function Editor({ start }: { start: Start }) {
     </section>
   );
 
+  const sendButton = (
+    <button
+      form="offer"
+      className="button button_primary max-sm:min-h-11"
+      disabled={busy || sides.give.length + sides.get.length === 0}
+    >
+      {trade ? "Send the change" : "Send offer"}
+    </button>
+  );
+  const balance = (
+    <Balance
+      username={username}
+      give={give.usd}
+      get={get.usd}
+      cash={Number(amount ?? 0)}
+      cashFromYou={payer === "you"}
+    />
+  );
+  const money = (
+    <>
+      <input
+        form="offer"
+        className="field max-w-28 max-sm:max-w-22"
+        aria-label="Cash in dollars"
+        inputMode="decimal"
+        placeholder={phone ? "Cash" : "0.00"}
+        value={cash}
+        onChange={(e) => setCash(e.target.value)}
+      />
+      <select
+        className="field min-w-0"
+        aria-label="Who pays the cash"
+        value={payer}
+        onChange={(e) => setPayer(e.target.value as typeof payer)}
+      >
+        <option value="you">from you</option>
+        <option value="them">from {username}</option>
+      </select>
+    </>
+  );
+  const settle = (
+    <>
+      <fieldset className="flex items-end gap-3">
+        <legend className="mb-1.5 text-sm">Cash to even it out</legend>
+        {money}
+      </fieldset>
+      <p className="text-xs text-muted">Only noted here. You settle it when you meet.</p>
+      {balance}
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="flex flex-wrap gap-2">
+        {sendButton}
+        <Link href="/trades/" className="button">
+          Cancel
+        </Link>
+      </div>
+    </>
+  );
+
   return (
     <>
       <p className="text-sm text-muted">{trade ? "Change an offer" : "Offer a trade"}</p>
-      <h1 className="title mt-3 break-all">{username}</h1>
-      <div className="mt-8 grid gap-x-12 gap-y-10 border-t border-line pt-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <h1 className="title break-all sm:mt-3">{username}</h1>
+      <div role="group" aria-label="Side of the trade" className="mt-4 grid grid-cols-2 rounded-xl bg-ink/7 p-1 sm:hidden">
+        {([["give", "You give", give.usd], ["get", "You get", get.usd]] as const).map(([which, title, total]) => (
+          <button
+            key={which}
+            aria-pressed={whose === which}
+            onClick={() => setWhose(which)}
+            className="press rounded-lg px-3 py-1.5 text-left text-muted aria-pressed:bg-ink/12 aria-pressed:text-ink"
+          >
+            <span className="block text-sm">{title}</span>
+            <span className="block text-lg leading-tight font-semibold tabular-nums">{usd(total)}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 grid gap-x-12 gap-y-2 border-line sm:mt-8 sm:gap-y-10 sm:border-t sm:pt-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <form
+          id="offer"
           onSubmit={submit}
           aria-label="The offer"
           className="space-y-6 self-start lg:sticky lg:top-20 lg:order-2 lg:max-h-[calc(100dvh-6.25rem)] lg:overflow-y-auto lg:pr-1"
         >
           {side("give", "You give", give)}
           {side("get", "You get", get)}
-          <fieldset className="flex items-end gap-3">
-            <legend className="mb-1.5 text-sm">Cash to even it out</legend>
-            <input
-              className="field max-w-28"
-              aria-label="Cash in dollars"
-              inputMode="decimal"
-              placeholder="0.00"
-              value={cash}
-              onChange={(e) => setCash(e.target.value)}
-            />
-            <select
-              className="field"
-              aria-label="Who pays the cash"
-              value={payer}
-              onChange={(e) => setPayer(e.target.value as typeof payer)}
-            >
-              <option value="you">from you</option>
-              <option value="them">from {username}</option>
-            </select>
-          </fieldset>
-          <p className="text-xs text-muted">Only noted here. You settle it when you meet.</p>
-          <Balance
-            username={username}
-            give={give.usd}
-            get={get.usd}
-            cash={Number(amount ?? 0)}
-            cashFromYou={payer === "you"}
-          />
-          {error && <Notice tone="error">{error}</Notice>}
-          <div className="flex flex-wrap gap-2">
-            <button
-              className="button button_primary"
-              disabled={busy || sides.give.length + sides.get.length === 0}
-            >
-              {trade ? "Send the change" : "Send offer"}
-            </button>
-            <Link href="/trades/" className="button">
-              Cancel
-            </Link>
-          </div>
+          {!phone && settle}
         </form>
         <section aria-label="Choose cards" className="min-w-0">
-          <div className="flex">
+          <h2 className="text-sm font-semibold sm:hidden">
+            Add from {whose === "give" ? "your" : "their"} cards
+          </h2>
+          <div className="flex max-sm:hidden">
             <Choice
               label="Whose cards"
               options={{ give: "Your cards", get: "Their cards" }}
@@ -235,14 +274,36 @@ function Editor({ start }: { start: Start }) {
           )}
         </section>
       </div>
+      {phone && (
+        <>
+          <p className="mt-6 text-xs text-muted">
+            Cash is only noted here. You settle it when you meet.{" "}
+            <Link href="/trades/" className="link">
+              Leave without sending
+            </Link>
+          </p>
+          <div
+            role="group"
+            aria-label="Balance and cash"
+            className="sticky bottom-(--bar) z-10 -mx-4 mt-4 space-y-2 border-t border-line bg-raised px-4 py-3"
+          >
+            {error && <Notice tone="error">{error}</Notice>}
+            {balance}
+            <div className="flex gap-2">
+              {money}
+              <span className="flex shrink-0 *:whitespace-nowrap">{sendButton}</span>
+            </div>
+          </div>
+        </>
+      )}
     </>
   );
 }
 
 function Copies({ item, onChange }: { item: Chosen; onChange: (quantity: number) => void }) {
-  const step = "size-9 rounded-md text-lg leading-none text-muted transition-colors duration-200 hover:text-ink disabled:opacity-40";
+  const step = "size-9 max-sm:size-11 rounded-md text-lg leading-none text-muted transition-colors duration-200 hover:text-ink disabled:opacity-40";
   return (
-    <div className="flex shrink-0 items-center" role="group" aria-label={`Copies of ${item.name}`}>
+    <div className="flex shrink-0 items-center rounded-md border-line max-sm:border" role="group" aria-label={`Copies of ${item.name}`}>
       <button
         type="button"
         className={step}
@@ -281,6 +342,7 @@ function Picker({
   const [page, setPage] = useState<{ items: SharedEntry[]; found: { entries: number } } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  const phone = usePhone();
 
   useEffect(() => {
     const leaving = new AbortController();
@@ -307,7 +369,9 @@ function Picker({
     <>
       <SearchBox
         label={`Search ${username ? "their" : "your"} cards by name or set code`}
-        className="mt-6"
+        labelHidden="phone"
+        placeholder={phone ? `Search ${username ? "their" : "your"} cards` : undefined}
+        className="mt-3 sm:mt-6"
         source={username ? "friend" : "mine"}
         friend={username}
         value={search.q}
@@ -343,7 +407,7 @@ function Picker({
                 }
               >
                 <button
-                  className="button min-h-9 shrink-0 px-3"
+                  className="button min-h-9 shrink-0 px-3 max-sm:min-h-11 max-sm:px-4"
                   aria-label={`Add ${item.name}, ${item.code}`}
                   disabled={full}
                   onClick={() => onAdd({ ...item, most: item.quantity }, already + 1)}

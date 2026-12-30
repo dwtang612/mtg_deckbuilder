@@ -46,6 +46,16 @@ SETS = [
 ]
 
 
+ROWS = [
+    printing(SOL_RING, "fra", "1", prices={"usd": "1.00"}),
+    printing(SOL_RING, "fra", "300", prices={"usd_foil": "50.00"}),
+    printing(DELVER, "fra", "2", prices={"usd": "9.00"}),
+    printing(FIRE_ICE, "fra", "3", prices={}),
+    printing(FRAME, "old", "4", prices={"usd": "2.00"}),
+    printing(DELVER, "nau", "5", prices={}),
+]
+
+
 def set_rows(entries: list[dict]) -> list:
     return [map_set(e) for e in entries]
 
@@ -53,15 +63,7 @@ def set_rows(entries: list[dict]) -> list:
 @pytest.fixture
 def client(conn, db_url, monkeypatch):
     upsert(conn, [map_card(c) for c in (SOL_RING, DELVER, FIRE_ICE, FRAME)], {})
-    rows = [
-        printing(SOL_RING, "fra", "1", prices={"usd": "1.00"}),
-        printing(SOL_RING, "fra", "300", prices={"usd_foil": "50.00"}),
-        printing(DELVER, "fra", "2", prices={"usd": "9.00"}),
-        printing(FIRE_ICE, "fra", "3", prices={}),
-        printing(FRAME, "old", "4", prices={"usd": "2.00"}),
-        printing(DELVER, "nau", "5", prices={}),
-    ]
-    sync_printings(conn, [map_printing(p) for p in rows])
+    sync_printings(conn, [map_printing(p) for p in ROWS])
     refresh_browse(conn)
     sync_sets(conn, set_rows(SETS))
     monkeypatch.setenv("DATABASE_URL", db_url)
@@ -117,7 +119,46 @@ def test_a_set_is_listed_without_cards_that_only_sound_like_it(client, code):
 
 def test_an_unknown_set_has_no_cards(client):
     assert client.get("/api/cards", params={"set": "zzz"}).json() == {"total": 0, "cards": []}
-    assert client.get("/api/cards", params={"set": "x" * 11}).status_code == 422
+    assert client.get("/api/cards", params={"set": "x" * 101}).status_code == 422
+    assert client.get("/api/cards", params={"set": "%"}).json()["total"] == 0  # only a % sign
+
+
+@pytest.mark.parametrize(
+    "typed,codes",
+    [
+        ("far shores", {"FRA"}),  # exactly this name, though "Far Shores Decks" holds it too
+        ("Shores", {"FRA", "FRC"}),
+        ("shores FAR", {"FRA", "FRC"}),
+        ("urza’s", {"OLD"}),  # a phone's apostrophe
+        ("nau", {"NAU"}),  # a code first, though another set's name holds it
+    ],
+)
+def test_a_set_is_found_by_its_name(client, conn, typed, codes):
+    for code, name in {
+        "fra": "Far Shores", "frc": "Far Shores Decks", "old": "Urza's Nautilus",
+    }.items():  # fmt: skip
+        conn.execute("UPDATE sets SET name = %s WHERE code = %s", (name, code))
+    decks = printing(SOL_RING, "frc", "1", prices={"usd": "1.00"})
+    sync_printings(conn, [map_printing(p) for p in [*ROWS, decks]])
+    refresh_browse(conn)
+    rows = client.get("/api/cards/printings", params={"set": typed}).json()["printings"]
+    assert {r["set_code"] for r in rows} == codes
+
+
+def test_set_names_are_offered_the_likeliest_first(client, conn):
+    for code, name in {
+        "fra": "Far Shores", "nau": "Shores of Nautilus", "old": "The Shoreline",
+        "now": "Shores Without Cards",
+    }.items():  # fmt: skip
+        conn.execute("UPDATE sets SET name = %s WHERE code = %s", (name, code))
+
+    def offered(q):
+        return client.get("/api/sets/names", params={"q": q}).json()["names"]
+
+    assert offered("shore") == ["Shores of Nautilus", "Far Shores", "The Shoreline"]
+    assert offered("old") == ["The Shoreline"]  # by its code
+    assert offered("%%") == offered("  ") == []
+    assert client.get("/api/sets/names", params={"q": "s"}).status_code == 422
 
 
 def test_the_list_is_matched_without_rewriting_and_a_short_one_refused(conn):

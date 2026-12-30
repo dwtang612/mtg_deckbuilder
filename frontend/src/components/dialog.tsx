@@ -3,12 +3,14 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { fade } from "@/lib/fade";
 
-/** The browser's own modal dialog: it traps focus, closes on Escape, and returns focus. */
+/** The browser's own modal dialog: it traps focus, closes on Escape, and returns focus. On a phone it
+ *  is a sheet that slides up from the bottom. */
 export function Dialog({
   title,
   beside,
   wide = false,
   onClose,
+  onFoot,
   children,
 }: {
   title: string;
@@ -16,6 +18,8 @@ export function Dialog({
   beside?: ReactNode;
   wide?: boolean;
   onClose: () => void;
+  /** Asks for a place at the bottom of the window that stays in view on a phone, and is given it. */
+  onFoot?: (foot: HTMLElement | null) => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -35,7 +39,7 @@ export function Dialog({
         close();
       }}
       onClick={(e) => e.target === ref.current && close()}
-      className={`m-auto max-h-[92dvh] overflow-y-auto rounded-2xl border border-line bg-panel p-0 shadow-2xl text-ink ${wide ? "w-[min(60rem,calc(100vw-2rem))]" : "w-[min(36rem,calc(100vw-2rem))]"}`}
+      className={`sheet m-auto max-h-[92dvh] overflow-y-auto overscroll-contain rounded-2xl border max-sm:mx-0 max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 border-line bg-panel p-0 shadow-2xl text-ink ${wide ? "sm:w-[min(60rem,calc(100vw-2rem))]" : "sm:w-[min(36rem,calc(100vw-2rem))]"}`}
     >
       <div className="p-5 sm:p-8">
         <div className="flex items-start justify-between gap-4">
@@ -45,7 +49,7 @@ export function Dialog({
           </div>
           <button
             aria-label="Close"
-            className="-mt-1 -mr-2 press size-9 shrink-0 rounded-md text-2xl leading-none text-muted hover:bg-ink/10 hover:text-ink"
+            className="-mt-1 -mr-2 press size-9 max-sm:size-11 shrink-0 rounded-md text-2xl leading-none text-muted hover:bg-ink/10 hover:text-ink"
             onClick={close}
           >
             ×
@@ -53,6 +57,12 @@ export function Dialog({
         </div>
         {children}
       </div>
+      {onFoot && (
+        <div
+          ref={onFoot}
+          className="sticky bottom-0 border-t border-line bg-panel px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] empty:hidden sm:hidden"
+        />
+      )}
     </dialog>
   );
 }

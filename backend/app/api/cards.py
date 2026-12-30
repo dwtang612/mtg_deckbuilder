@@ -18,16 +18,20 @@ import time
 from collections import OrderedDict
 from decimal import Decimal
 from typing import Annotated, Any
+from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Security
+from fastapi.security import HTTPAuthorizationCredentials
 
-from app.api.limits import free_rate_limit
+from app.api.account import current_user, sign_in_docs
+from app.api.limits import free_rate_limit, require_https
 from app.core.search_text import straight, words
 from app.core.set_code import read_set_code
 from app.db import get_pool
 from app.services.accents import accented_matches
 from app.services.search import escape_like
+from app.services.sets import find_sets
 from app.services.suggestions import suggest_names
 
 router = APIRouter(prefix="/api/cards", tags=["cards"], dependencies=[Depends(free_rate_limit)])
@@ -131,12 +135,36 @@ MIN_PRICE = Annotated[float | None, Query(ge=0)]
 MAX_PRICE = Annotated[float | None, Query(ge=0)]
 SET = Annotated[
     str | None,
-    Query(alias="set", max_length=10, description="only this set's cards, by its code: MUL"),
+    Query(
+        alias="set",
+        max_length=100,
+        description="only cards of this set: its code, its name, or part of its name",
+    ),
 ]
 RARITY = Annotated[str | None, Query(description=", ".join(RARITIES))]
+OWNED = Annotated[
+    bool | None,
+    Query(description="only cards you own (true) or do not own (false); needs sign-in"),
+]
 LIMIT = Annotated[int, Query(ge=1, le=120)]
 OFFSET = Annotated[int, Query(ge=0)]
 SORT = Annotated[str, Query(description=", ".join(SORTS))]
+
+
+def _owner(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Security(sign_in_docs)],
+    owned: OWNED = None,
+) -> UUID | None:
+    """Whose collection `owned` asks about: the caller's, from their token. Everything else here
+    is open to everyone, and then no token is looked at."""
+    if owned is None:
+        return None
+    require_https(request)
+    return current_user(credentials).id
+
+
+OWNER = Annotated[UUID | None, Depends(_owner)]
 
 
 class ListingCache:
@@ -195,11 +223,13 @@ def card_filters(
     min_cmc: float | None = None,
     min_price: float | None = None,
     set_code: str | None = None,
+    owned: bool | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """WHERE fragments (fixed text only) and their bound values, shared by both listings and, for
     what describes a card, the collection.
     Card filters apply to the card (c); price and rarity to the printing (p) in the
-    printings listing."""
+    printings listing, and so does whether you own it. `set_code` and `owned` need their
+    `sets` and `owner` added to the values."""
     where: list[str] = []
     params: dict[str, Any] = {}
     if q:
@@ -254,12 +284,19 @@ def card_filters(
         params["rarity"] = rarity
     if set_code:
         where.append(
-            "p.set_code = %(set_code)s"
+            "p.set_code = ANY(%(sets)s::text[])"
             if printings
             else "c.oracle_id IN"
-            " (SELECT s.oracle_id FROM browse_printings s WHERE s.set_code = %(set_code)s)"
+            " (SELECT s.oracle_id FROM browse_printings s WHERE s.set_code = ANY(%(sets)s::text[]))"
         )
-        params["set_code"] = set_code.strip().lower()
+        params["set_code"] = set_code.strip().lower()  # as typed; `find_sets` gives the sets
+    if owned is not None:
+        column = "p.scryfall_id" if printings else "c.oracle_id"
+        where.append(
+            f"{column} {'IN' if owned else 'NOT IN'} (SELECT {column.replace('c.', 'p.')}"
+            " FROM inventory_items i JOIN printings p USING (scryfall_id)"
+            " WHERE i.user_id = %(owner)s)"
+        )
     return where, params
 
 
@@ -328,6 +365,8 @@ def list_cards(
     max_price: MAX_PRICE = None,
     rarity: RARITY = None,
     set_code: SET = None,
+    owned: OWNED = None,
+    owner: OWNER = None,
     limit: LIMIT = 60,
     offset: OFFSET = 0,
     sort: SORT = "popular",
@@ -348,13 +387,17 @@ def list_cards(
         min_cmc=min_cmc,
         min_price=min_price,
         set_code=set_code,
+        owned=owned,
     )
     key = ("cards", _cache_key(params), sort, limit, offset)
-    if (hit := listing_cache.get(key)) is not None:
+    # What one player owns is neither kept for others nor for later, when it may have changed.
+    if owned is None and (hit := listing_cache.get(key)) is not None:
         return hit
 
-    params |= {"limit": limit, "offset": offset}
+    params |= {"limit": limit, "offset": offset, "owner": owner}
     with get_pool().connection() as conn:
+        if set_code:
+            params["sets"] = find_sets(conn, set_code)
         where = _named(conn, q, where, params, _CARD_IN_SET)
         frm = "FROM browse_cards c " + (("WHERE " + " AND ".join(where)) if where else "")
         # frm and the sort are built only from fixed fragments; values are bound parameters
@@ -364,7 +407,8 @@ def list_cards(
         by_id = cards_by_id(conn, ids)
         total = _total(conn, f"SELECT count(*) AS total {frm}", params, offset, len(ids), limit)
     result = {"total": total, "cards": [by_id[i] for i in map(str, ids) if i in by_id]}
-    listing_cache.put(key, result)
+    if owned is None:
+        listing_cache.put(key, result)
     return result
 
 
@@ -382,6 +426,8 @@ def list_printings(
     max_price: MAX_PRICE = None,
     rarity: RARITY = None,
     set_code: SET = None,
+    owned: OWNED = None,
+    owner: OWNER = None,
     limit: LIMIT = 60,
     offset: OFFSET = 0,
     sort: SORT = "popular",
@@ -405,15 +451,19 @@ def list_printings(
         min_cmc=min_cmc,
         min_price=min_price,
         set_code=set_code,
+        owned=owned,
     )
     key = ("printings", _cache_key(params), sort, limit, offset)
-    if (hit := listing_cache.get(key)) is not None:
+    # What one player owns is neither kept for others nor for later, when it may have changed.
+    if owned is None and (hit := listing_cache.get(key)) is not None:
         return hit
 
     frm = "FROM browse_printings p JOIN browse_cards c USING (oracle_id) "
     set_names = _SET_NAMES if sort in ("set_asc", "set_desc") else ""
-    params |= {"limit": limit, "offset": offset}
+    params |= {"limit": limit, "offset": offset, "owner": owner}
     with get_pool().connection() as conn:
+        if set_code:
+            params["sets"] = find_sets(conn, set_code)
         where = _named(conn, q, where, params, _PRINTING_IN_SET)
         matching = ("WHERE " + " AND ".join(where)) if where else ""
         order = _order(PRINTING_SORTS, sort, params, _PRINTING_IN_SET)
@@ -426,7 +476,8 @@ def list_printings(
         count_sql = f"SELECT count(*) AS total {frm} {matching}"
         total = _total(conn, count_sql, params, offset, len(ids), limit)
     result = {"total": total, "printings": printings}
-    listing_cache.put(key, result)
+    if owned is None:
+        listing_cache.put(key, result)
     return result
 
 

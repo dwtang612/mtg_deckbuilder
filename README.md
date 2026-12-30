@@ -11,7 +11,7 @@ Free to use. Card search and deck checking need no account.
   today's value and the gain. Import a CSV from ManaBox, Moxfield, Deckbox or Archidekt (a preview
   shows what would change before anything is saved), and export it all again.
 - **Card search** by name or set code (`MUL`, or `MUL 33` for one printing), with filters for rules
-  text, type, format, colors, rarity, mana value and price. Every search box finishes card names as
+  text, type, format, set, colors, rarity, mana value, price and whether you own the card. Every search box finishes card names as
   you type (Tab takes one), and accents are optional: `nazgul` finds Nazgûl. About 35,000 cards and 101,000 printings, refreshed every day.
 - **Dashboard.** What your collection is worth against what you paid, recorded every day, with price
   changes, breakdowns and your best and worst buys.
@@ -21,6 +21,7 @@ Free to use. Card search and deck checking need no account.
 - **Trades.** Offer a friend cards from both collections and compare the two sides at today's prices;
   accept, change or decline. Agreed cards are set aside, and once you have met
   and both confirm, both collections update together.
+- **Phones.** A bar of places at the bottom, cards in slim rows, and every filter in view in four short lines.
 - **Set releases.** The home page shows the newest and the announced sets on a timeline drawn to
   scale, each with its date, a countdown and its cards.
 - **Deck checking.** Paste a decklist to see it checked against its format's rules, priced, and laid

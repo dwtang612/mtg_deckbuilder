@@ -38,6 +38,12 @@
   }
 }
 
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
 @layer base {
   /* The glow behind the top of every page, and our own drawing of a fan of cards. */
   :root {
@@ -75,13 +81,18 @@
     background: var(--color-bench);
     scrollbar-gutter: stable; /* or a page too short to scroll would stand a little to the right */
     scroll-padding-top: 4.75rem; /* the header stays in view: never scroll something under it */
+    scroll-padding-bottom: calc(var(--bar) + 1rem); /* nor under a phone's bar */
+    --bar: 0px; /* how much of the bottom the bar takes */
   }
   @media (width < 48rem) {
-    html {
-      scroll-padding-top: 6.75rem; /* a player's menu has a line of its own there */
+    html:has(.menu_player),
+    html[data-player]:has(.menu_unknown) {
+      --bar: calc(3.75rem + env(safe-area-inset-bottom));
     }
   }
   body {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    padding-bottom: var(--bar);
     overflow-x: clip; /* on a phone the home page's cards run on to the edge of the screen */
     font-family: var(--font-sans);
     color: var(--color-ink);
@@ -103,6 +114,11 @@
   dialog::backdrop {
     animation: fade 320ms ease backwards;
   }
+  @media (width < 40rem) {
+    dialog.sheet[open] {
+      animation: rise 320ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+    }
+  }
   dialog::backdrop {
     background: rgb(8 9 10 / 0.6);
   }
@@ -114,12 +130,34 @@
     @apply mx-auto w-full max-w-6xl;
   }
   .menu {
-    @apply relative flex h-15 items-center px-3 sm:gap-6 sm:px-6;
+    @apply flex h-13 items-center px-4 sm:gap-6 sm:px-6 md:h-15;
   }
-  /* A second line on a phone, there from the first paint in a browser with a saved sign-in. */
-  .menu_player,
-  [data-player] .menu_unknown {
-    @apply max-md:h-23 max-md:items-start max-md:pt-2.5;
+  .places {
+    @apply flex items-center sm:gap-1 md:flex-1;
+  }
+  .place_drawing {
+    display: none;
+  }
+  /* On a phone a player's places are a bar at the bottom, there from the first paint in a browser with
+     a saved sign-in. */
+  @media (width < 48rem) {
+    :is(.menu_player, [data-player] .menu_unknown) .places {
+      @apply fixed inset-x-0 bottom-0 items-stretch gap-0 border-t border-line bg-top px-1;
+      height: var(--bar);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    [data-player] .menu_unknown .places > * {
+      visibility: hidden; /* a visitor's links, until it is known who this is */
+    }
+    .menu_player .places > :is(a, button) {
+      @apply flex flex-1 flex-col items-center justify-center gap-0.5 bg-transparent p-0 text-[0.6875rem] aria-expanded:text-accent! aria-[current=page]:text-accent!;
+    }
+    .menu_player .places:has([aria-expanded="true"]) > [aria-current] {
+      color: var(--color-muted) !important; /* the friends window stands in front of that page */
+    }
+    .menu_player .place_drawing {
+      display: block;
+    }
   }
   /* A row that slides sideways when it does not fit. */
   .slides {
@@ -157,6 +195,40 @@
   }
   .field {
     @apply min-h-9 w-full rounded-md border border-line bg-bench px-3 text-base transition-colors duration-200 placeholder:text-muted hover:border-muted sm:text-sm pointer-coarse:min-h-10;
+  }
+  .field[data-on="true"] {
+    @apply border-accent bg-accent/12 text-accent-bright;
+  }
+  .field:is(button) {
+    @apply cursor-pointer;
+  }
+  /* The two ends of a range: two fields side by side, or on a phone one field that holds its name and
+     both ends. */
+  .range {
+    @apply grid grid-cols-2 gap-2 max-sm:flex max-sm:min-h-10 max-sm:items-center max-sm:gap-0 max-sm:rounded-md max-sm:border max-sm:border-line max-sm:bg-bench max-sm:pl-3;
+  }
+  .range_end {
+    @apply min-w-0 max-sm:min-h-9.5 max-sm:flex-1 max-sm:border-0 max-sm:bg-transparent max-sm:px-1 max-sm:text-center;
+  }
+  @media (width < 40rem) {
+    /* The browser's own arrow takes room that the words need. */
+    select.field:not(.range_end) {
+      @apply pr-5.5 pl-2.5 text-ellipsis;
+      appearance: none;
+      background-image:
+        linear-gradient(45deg, transparent 50%, var(--color-muted) 50%),
+        linear-gradient(-45deg, transparent 50%, var(--color-muted) 50%);
+      background-position: right 0.75rem center, right 0.5rem center;
+      background-size: 0.25rem 0.25rem;
+      background-repeat: no-repeat;
+    }
+    .range_end {
+      appearance: none;
+      text-align-last: center;
+    }
+    .range[data-on="true"] {
+      @apply border-accent bg-accent/12 text-accent-bright;
+    }
   }
   /* A group of things that belong together, such as a table or the filters. */
   .surface {
