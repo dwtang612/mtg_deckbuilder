@@ -326,6 +326,31 @@ test("extras are cards you have two or more of, in any printing", async ({ page,
   await expect(cards).toHaveCount(3);
 });
 
+test("the cards of one set, its name completed from the sets you own", async ({ page, site }) => {
+  const [ring, bolt] = [site.own(0, 0), site.own(1, 0)];
+  bolt.code = "MUL 33";
+  bolt.set_name = "Multiverse Legends";
+  await signIn(page);
+  const main = page.getByRole("main");
+  const cards = main.getByRole("listitem");
+  await expect(cards).toHaveCount(2);
+  const set = main.getByLabel("Set", { exact: true });
+  await set.fill("mult");
+  await expect(main.getByTestId("rest")).toHaveText("multiverse Legends");
+  await page.keyboard.press("Tab");
+  await expect(set).toHaveValue("Multiverse Legends");
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText(bolt.name);
+  await expect(page).toHaveURL("/collection/?set=Multiverse+Legends");
+  await page.reload();
+  await expect(set).toHaveValue("Multiverse Legends");
+  await expect(cards).toHaveCount(1);
+  await set.fill(ring.code.split(" ")[0]!.toLowerCase());
+  await expect(cards).toContainText(ring.name);
+  await main.getByRole("button", { name: "Clear filter" }).click();
+  await expect(cards).toHaveCount(2);
+});
+
 test("a type that is not on the list can be typed", async ({ page, site }) => {
   site.own(0, 0);
   site.own(1, 0);

@@ -281,6 +281,37 @@ def test_extras_are_cards_with_two_copies_over_all_printings(client, other):
     assert [i["code"] for i in collection(client, extras=True, q="cmm")["items"]] == ["CMM 400"]
 
 
+def test_cards_of_one_set_by_its_code_or_name(client, other, conn):
+    for row in (("c21", "Commander 2021"), ("cmm", "Commander Masters"), ("isd", "Innistrad")):
+        insert = "INSERT INTO sets (code, name, set_type, digital) VALUES (%s, %s, 'core', false)"
+        conn.execute(insert, row)
+    conn.commit()
+    add(client, set="c21", number="263", quantity=2)
+    add(client, set="cmm", number="400")
+    add(client, other, set="isd", number="51", finish="foil")
+
+    def codes(headers=None, **params):
+        return [i["code"] for i in collection(client, headers, **params)["items"]]
+
+    assert codes(set="C21") == codes(set="commander 2021") == ["C21 263"]
+    assert codes(set="commander") == ["C21 263", "CMM 400"]
+    assert codes(set="isd") == codes(set="50%") == codes(set="commander", q="isd") == []
+    assert collection(client, set="c21")["found"]["copies"] == 2
+    # an extra is a card, whichever printing the second copy is
+    assert codes(set="cmm", extras=True) == ["CMM 400"]
+
+    def offered(q, of="sets", headers=None):
+        params = {"q": q, "of": of}
+        return client.get("/api/inventory/names", params=params, headers=headers)
+
+    assert set(offered("comm").json()["names"]) == {"Commander 2021", "Commander Masters"}
+    assert offered("cmm").json()["names"] == ["Commander Masters"]
+    assert offered("innis").json()["names"] == []  # only someone else has a card of it
+    assert offered("innis", headers=other).json()["names"] == ["Innistrad"]
+    assert offered("sol").json()["names"] == []
+    assert offered("comm", of="players").status_code == 422
+
+
 def test_card_search_knows_what_i_own_and_tells_nobody_else(client, other, conn):
     refresh_browse(conn)
     add(client, set="c21", number="263")

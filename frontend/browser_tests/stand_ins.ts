@@ -96,7 +96,7 @@ const PRINTINGS: Record<string, Printing[]> = {
   [CARDS[2]!.oracle_id]: [printing(4, "NEW 56", { images: CARDS[2]!.images })],
 };
 
-const inSet = (p: Printing, query: URLSearchParams) =>
+const inSet = (p: Pick<Printing, "code" | "set_name">, query: URLSearchParams) =>
   !query.get("set") ||
   p.code.split(" ")[0] === query.get("set")!.toUpperCase() ||
   p.set_name.toLowerCase().includes(query.get("set")!.toLowerCase());
@@ -182,6 +182,10 @@ const inPrice = (value: number | null, query: URLSearchParams) => {
 const named = (cards: { name: string }[], query: URLSearchParams) => [
   ...new Set(cards.map((c) => c.name).filter((name) => matches(name, "", query.get("q")))),
 ];
+
+/** The same for the sets of owned cards. */
+const offered = (owned: Entry[], query: URLSearchParams) =>
+  named(query.get("of") === "sets" ? owned.map((e) => ({ name: e.set_name })) : owned, query);
 
 /** Does what Vercel's script does with a visit: asks the site's filter, then sends the address. */
 const COUNTER = `
@@ -362,6 +366,7 @@ export class StandIns {
         holds(card.type_line, query.get("type")) &&
         inPrice(e.price_usd, query) &&
         ofColors(card, query) &&
+        inSet(e, query) &&
         (query.get("finish") ?? e.finish) === e.finish &&
         (!query.has("extras") || this.copiesOf(e) > 1) &&
         (!query.has("missing") || this.copiesOf(e) === 0)
@@ -645,9 +650,9 @@ export class StandIns {
         return page && reply(200, page);
       }
       case "GET /api/inventory/names":
-        return reply(200, { names: named(this.owned, query) });
+        return reply(200, { names: offered(this.owned, query) });
       case "GET /api/friends/collection/names":
-        return reply(200, { names: named(this.friendCards, query) });
+        return reply(200, { names: offered(this.friendCards, query) });
       case "GET /api/friends/collection": {
         const name = query.get("username")!.toLowerCase();
         const friend = this.friends.friends.find((p) => p.username.toLowerCase() === name);

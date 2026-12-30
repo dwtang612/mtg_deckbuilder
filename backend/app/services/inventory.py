@@ -20,6 +20,7 @@ from app.core.search_text import straight
 from app.core.set_code import read_set_code
 from app.services.accents import accented_matches
 from app.services.search import escape_like
+from app.services.sets import find_sets
 
 Finish = Literal["nonfoil", "foil", "etched"]
 Condition = Literal["NM", "LP", "MP", "HP", "DMG"]
@@ -271,6 +272,7 @@ class Filters:
     max_price: float | None = None
     extras: bool = False  # only cards with two copies or more, over all their printings
     missing_for: UUID | None = None  # only cards that this other player does not own
+    in_set: str | None = None  # a set's code or name, or words of its name
 
 
 def _matching(filters: Filters, params: dict[str, Any]) -> str:
@@ -309,6 +311,8 @@ def _matching(filters: Filters, params: dict[str, Any]) -> str:
             " JOIN printings x USING (scryfall_id) WHERE o.user_id = %(missing_for)s)"
         )
         params["missing_for"] = filters.missing_for
+    if filters.in_set:
+        where.append("p.set_code = ANY(%(sets)s::text[])")  # the caller looks them up: `find_sets`
     return "".join(f" AND {w}" for w in where)
 
 
@@ -326,6 +330,8 @@ def list_collection(
     over all of it. `q` is part of a name, or a set code ("MUL", "MUL 33")."""
     params: dict[str, Any] = {"user_id": user_id, "limit": limit, "offset": offset}
     matching = _matching(filters, params)
+    if filters.in_set:
+        params["sets"] = find_sets(conn, filters.in_set)
     if q:
         match = "c.name ILIKE %(pattern)s ESCAPE '\\'"
         params["pattern"] = f"%{escape_like(straight(q))}%"

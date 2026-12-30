@@ -249,6 +249,32 @@ def test_a_friends_cards_that_i_do_not_own(see, client, supa):  # noqa: F811
     assert see("Cat", "Ann", missing=True).status_code == 404
 
 
+def test_a_friends_cards_of_one_set(see, client, supa, conn):  # noqa: F811
+    insert = "INSERT INTO sets (code, name, set_type, digital) VALUES (%s, %s, 'core', false)"
+    codes = {i["code"].split()[0]: i["set_name"] for i in see("Ben", "Ann").json()["items"]}
+    assert len(codes) == 2
+    for code, name in [*codes.items(), ("ZZZ", "Never Owned Commander")]:
+        conn.execute(insert, (code.lower(), name))
+    conn.commit()
+    for code, name in codes.items():
+        for typed in (code, name):
+            found = see("Ben", "Ann", set=typed).json()["items"]
+            assert {i["code"].split()[0] for i in found} == {code}
+
+    def offered(who, q):
+        headers = {
+            "Authorization": f"Bearer {supa.token(sub=IDS[who], email=f'{who}@example.com')}"
+        }
+        params = {"username": "Ann", "q": q, "of": "sets"}
+        return client.get("/api/friends/collection/names", params=params, headers=headers)
+
+    for code, name in codes.items():
+        assert offered("Ben", code).json() == {"names": [name]}
+    assert offered("Ben", "zzz").json() == {"names": []}
+    assert offered("Cat", "is").status_code == 404
+    assert see("Cat", "Ann", set="isd").status_code == 404
+
+
 def test_what_a_friend_paid_cannot_be_sorted_out(see):
     """The order would tell who paid more for what."""
     assert len(inv.SHARED_SORTS) == 14

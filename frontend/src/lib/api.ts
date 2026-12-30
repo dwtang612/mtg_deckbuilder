@@ -386,7 +386,7 @@ export async function getTimeline(signal: AbortSignal): Promise<SetRelease[]> {
 }
 
 /** Where the names offered while typing come from. */
-export type NameSource = "cards" | "sets" | "mine" | "friend";
+export type NameSource = "cards" | "sets" | "mine" | "friend" | "my_sets" | "friend_sets";
 
 export async function getNames(
   source: NameSource,
@@ -395,8 +395,12 @@ export async function getNames(
   signal: AbortSignal,
 ): Promise<string[]> {
   const query = new URLSearchParams({ q: part });
-  if (source === "friend") query.set("username", friend ?? "");
-  const path = { cards: "cards", sets: "sets", mine: "inventory", friend: "friends/collection" }[source];
+  if (source === "friend" || source === "friend_sets") query.set("username", friend ?? "");
+  if (source === "my_sets" || source === "friend_sets") query.set("of", "sets"); // of the cards there
+  const path = {
+    cards: "cards", sets: "sets", mine: "inventory", my_sets: "inventory",
+    friend: "friends/collection", friend_sets: "friends/collection",
+  }[source];
   const ask = source === "cards" || source === "sets" ? sendPublic : send; // these need no sign-in
   return (await (await ask(`/api/${path}/names?${query}`, { signal })).json()).names;
 }
