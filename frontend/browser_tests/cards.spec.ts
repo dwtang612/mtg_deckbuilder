@@ -229,6 +229,31 @@ test("a player adds copies, and they reach the collection", async ({ page, site 
   await expect(page.getByRole("main")).toContainText("+$19.10 against what you paid");
 });
 
+test("a set code with a number names its card, and works as a set filter too", async ({ page, site }) => {
+  await page.goto("/cards/");
+  const search = page.getByLabel("Card name or set code");
+  const rest = page.getByTestId("rest");
+  await search.fill("new 34");
+  await expect(page.getByRole("status")).toHaveText("1 card");
+  await expect(rest).toHaveText("new 34  →  Test Bolt");
+  await page.keyboard.press("Enter"); // keeps the code, and so this one printing
+  await expect(search).toHaveValue("new 34");
+  await search.fill("new 3");
+  await expect(rest).toHaveCount(0);
+  await search.fill("new 34");
+  await expect(rest).toHaveText("new 34  →  Test Bolt");
+  await page.keyboard.press("Tab");
+  await expect(search).toHaveValue("Test Bolt");
+
+  await search.fill("");
+  const set = page.getByLabel("Set", { exact: true });
+  await set.fill("new 34");
+  await expect(page.getByRole("status")).toHaveText("1 card");
+  await expect.poll(() => site.searches.at(-1)?.get("set")).toBe("new 34");
+  await set.fill("new"); // a code that is not in the set's name
+  await expect(rest).toHaveText("new  →  Test Set");
+});
+
 test("a set is found by its name, and a player's own cards can be left out", async ({ page, site }) => {
   site.own(0, 0);
   await page.goto("/cards/?owned=yes");

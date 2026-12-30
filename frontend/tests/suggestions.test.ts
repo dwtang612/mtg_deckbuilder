@@ -15,6 +15,11 @@ it("offers nothing for a single letter, or once the name is complete", () => {
 });
 it("puts names that start with the text first", () =>
   expect(stillFitting(["Consol", "Sol Ring"], "sol")).toEqual(["Sol Ring", "Consol"]));
+it("keeps every name that answers exactly this text: a code is in no name", () => {
+  expect(stillFitting(["Lightning Bolt"], " MUL 33", "MUL 33")).toEqual(["Lightning Bolt"]);
+  expect(stillFitting(["Lightning Bolt"], "MUL 334", "MUL 33")).toEqual([]);
+  expect(stillFitting(["Sol Ring"], "sol ring", "sol ring")).toEqual([]);
+});
 it("writes the rest of the name, or the whole one when it starts differently", () => {
   expect(restOf("Sol Ring", "sol r")).toBe("ing");
   expect(restOf("Sol Ring", "sol ")).toBe("Ring");

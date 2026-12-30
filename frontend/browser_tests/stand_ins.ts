@@ -98,7 +98,7 @@ const PRINTINGS: Record<string, Printing[]> = {
 
 const inSet = (p: Pick<Printing, "code" | "set_name">, query: URLSearchParams) =>
   !query.get("set") ||
-  p.code.split(" ")[0] === query.get("set")!.toUpperCase() ||
+  [p.code, p.code.split(" ")[0]].includes(query.get("set")!.toUpperCase()) ||
   p.set_name.toLowerCase().includes(query.get("set")!.toLowerCase());
 
 /** A printing as the lists show it. */
@@ -179,9 +179,10 @@ const inPrice = (value: number | null, query: URLSearchParams) => {
 };
 
 /** The names offered while typing. */
-const named = (cards: { name: string }[], query: URLSearchParams) => [
-  ...new Set(cards.map((c) => c.name).filter((name) => matches(name, "", query.get("q")))),
+const named = (cards: { name: string; code?: string }[], query: URLSearchParams) => [
+  ...new Set(cards.filter((c) => matches(c.name, c.code ?? "", query.get("q"))).map((c) => c.name)),
 ];
+const EVERY_PRINTING = CARDS.flatMap((c) => PRINTINGS[c.oracle_id]!.map(({ code }) => ({ name: c.name, code })));
 
 /** The same for the sets of owned cards. */
 const offered = (owned: Entry[], query: URLSearchParams) =>
@@ -599,7 +600,7 @@ export class StandIns {
     }
     if (path === "GET /api/sets/timeline") return reply(200, { sets: this.sets });
     if (path === "GET /api/sets/names")
-      return token ? null : reply(200, { names: named([{ name: "Test Set" }], query) });
+      return token ? null : reply(200, { names: named([{ name: "Test Set", code: "NEW" }], query) });
     if (path === "GET /api/legality/changes") return reply(200, { changes: this.bans });
     if (url.pathname.startsWith("/api/cards")) {
       const owned = query.get("owned");
@@ -607,7 +608,7 @@ export class StandIns {
       if (owned === null ? token : !token || !this.signedIn) return null;
       const id = /^\/api\/cards\/([0-9a-f-]{36})\/printings$/.exec(url.pathname)?.[1];
       if (id) return reply(200, { printings: PRINTINGS[id] ?? [] });
-      if (path === "GET /api/cards/names") return reply(200, { names: named(CARDS, query) });
+      if (path === "GET /api/cards/names") return reply(200, { names: named(EVERY_PRINTING, query) });
       this.searches.push(query);
       const found = CARDS.filter(
         (c) =>

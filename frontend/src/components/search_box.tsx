@@ -34,7 +34,7 @@ export function SearchBox({
   onEnter?: () => void;
 }) {
   const id = useId();
-  const [names, setNames] = useState<string[]>([]);
+  const [names, setNames] = useState<{ asked: string; list: string[] }>({ asked: "", list: [] });
   const [open, setOpen] = useState(false); // only typing opens it
   const [picked, setPicked] = useState<string | null>(null); // with an arrow key
   const part = value.trim();
@@ -44,10 +44,10 @@ export function SearchBox({
     const leaving = new AbortController();
     const timer = setTimeout(() => {
       getNames(source, friend, part, leaving.signal).then(
-        setNames,
+        (list) => setNames({ asked: part, list }),
         () => {
           // Suggestions are a help, not the search: without them, the box works as before.
-          if (!leaving.signal.aborted) setNames([]);
+          if (!leaving.signal.aborted) setNames({ asked: "", list: [] });
         },
       );
     }, 150);
@@ -68,7 +68,7 @@ export function SearchBox({
   useEffect(() => takeOver(), []);
 
   // The last names are narrowed at once, before the server's answer for the new text.
-  const offered = open ? stillFitting(names, part) : [];
+  const offered = open ? stillFitting(names.list, part, names.asked) : [];
   // Kept by name, so names arriving late do not change what was picked.
   const at = picked === null ? 0 : Math.max(offered.indexOf(picked), 0);
   const name = offered[at];

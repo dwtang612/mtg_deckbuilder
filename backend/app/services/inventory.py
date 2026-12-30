@@ -17,10 +17,10 @@ import psycopg
 
 from app.core.collection_csv import total_paid
 from app.core.search_text import straight
-from app.core.set_code import read_set_code
+from app.core.set_code import readings
 from app.services.accents import accented_matches
 from app.services.search import escape_like
-from app.services.sets import find_sets
+from app.services.sets import IN_SETS, find_sets
 
 Finish = Literal["nonfoil", "foil", "etched"]
 Condition = Literal["NM", "LP", "MP", "HP", "DMG"]
@@ -312,7 +312,7 @@ def _matching(filters: Filters, params: dict[str, Any]) -> str:
         )
         params["missing_for"] = filters.missing_for
     if filters.in_set:
-        where.append("p.set_code = ANY(%(sets)s::text[])")  # the caller looks them up: `find_sets`
+        where.append(IN_SETS)  # the caller adds its values, from `find_sets`
     return "".join(f" AND {w}" for w in where)
 
 
@@ -331,18 +331,18 @@ def list_collection(
     params: dict[str, Any] = {"user_id": user_id, "limit": limit, "offset": offset}
     matching = _matching(filters, params)
     if filters.in_set:
-        params["sets"] = find_sets(conn, filters.in_set)
+        params |= find_sets(conn, filters.in_set)
     if q:
         match = "c.name ILIKE %(pattern)s ESCAPE '\\'"
         params["pattern"] = f"%{escape_like(straight(q))}%"
         if accented := accented_matches(conn, q):
             match += " OR p.oracle_id = ANY(%(accented)s::uuid[])"
             params["accented"] = list(accented)
-        if (read := read_set_code(q)) is not None:
-            params["set_code"], params["numbers"] = read
+        for n, (code, numbers) in enumerate(readings(q)):
+            params |= {f"code_{n}": code, f"numbers_{n}": numbers}
             match += (
-                " OR (p.set_code = %(set_code)s AND (%(numbers)s::text[] IS NULL"
-                " OR lower(p.collector_number) = ANY(%(numbers)s::text[])))"
+                f" OR (p.set_code = %(code_{n})s AND (%(numbers_{n})s::text[] IS NULL"
+                f" OR lower(p.collector_number) = ANY(%(numbers_{n})s::text[])))"
             )
         matching += f" AND ({match})"
     rows = conn.execute(

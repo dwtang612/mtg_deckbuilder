@@ -51,8 +51,10 @@ below and in code comments, as history only.
   `version_1.5.2`. Live
 - [x] Version 1.6, the phone layout and new filters, from mock-ups Dennis approved, 2026-12-29 (see "Phones" and
   "Filters" under "Website"). Live
-- [x] Version 1.7, a set filter in collections, 2026-12-29 (see "Filters" under "Website"), on branch
-  `version_1.7`. Awaiting review
+- [x] Version 1.7, a set filter in collections, 2026-12-29 (see "Filters" under "Website"). Live
+- [x] Version 1.7.1, set codes with a number named and accepted everywhere, 2026-12-30 (see "Suggestions" under
+  "Website"), on branch `version_1.7.1`. Held for the next weekly release:
+  the site stays on 1.7 until the week of 2027-01-04 (Dennis, 2026-12-30)
 - [ ] **Next: version 2.0**, paid AI deck upgrades
 - [ ] No version yet: the hosted MCP server
 - [ ] By about 2027-03-19, whatever the version: the end of Google's free trial (see "Deployment" below)
@@ -453,8 +455,8 @@ Request flow for `/deck/suggest`:
 | `POST /deck/validate` | none | free | parse, resolve, validate; returns cards (each with its `card`, the same fields as `/api/cards`), issues, parse errors, stats |
 | `POST /deck/analyze` | `X-Provider-Key` | ai | the above, then a Claude audit (simple tier), cached |
 | `POST /deck/suggest` | `X-Provider-Key` | ai | audit (cached or fresh), then the upgrade agent (deckbuilding tier), then validator re-checks; each add carries its `card` |
-| `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`), here and in the two listings below; `type=` and `text=` hold words to find in any order, with "quotes" for words kept together; `min_cmc`, `max_cmc`, `min_price` and `max_price` are the ends of a range (a card without a price is in none); `rarity=` keeps cards with any printing of that rarity; `set=` keeps one set's cards, by its code or name, or those of every set whose name holds the words (`q=` also finds card names holding a code); `owned=true` or `false` keeps cards the caller owns or does not (needs sign-in, never cached; in the printings listing, that very printing); `format=` takes any of the 23 formats; `identity=UR` keeps cards of only those colors, and colorless ones only if `C` is among the letters (Dennis, 2026-12-23); `identity_all=true` wants all of the colors in one card, which the site asks for when several are chosen, unless told that some will do (2026-12-24); each card carries `legalities` (every format's status) |
-| `GET /api/cards/names?q=` | none | free | up to 8 card names to offer while typing (`q` 2 to 100 characters): names starting with it, then names with a word that does, then the rest, most played first |
+| `GET /api/cards` | none | free | the card listing; `q=` is part of a name or a set code (`MUL`, `MUL 33`, `mul33`), here and in the two listings below; `type=` and `text=` hold words to find in any order, with "quotes" for words kept together; `min_cmc`, `max_cmc`, `min_price` and `max_price` are the ends of a range (a card without a price is in none); `rarity=` keeps cards with any printing of that rarity; `set=` keeps one set's cards, by its code or name, one card (`MUL 33`), or those of every set whose name holds the words (`q=` also finds card names holding a code); `owned=true` or `false` keeps cards the caller owns or does not (needs sign-in, never cached; in the printings listing, that very printing); `format=` takes any of the 23 formats; `identity=UR` keeps cards of only those colors, and colorless ones only if `C` is among the letters (Dennis, 2026-12-23); `identity_all=true` wants all of the colors in one card, which the site asks for when several are chosen, unless told that some will do (2026-12-24); each card carries `legalities` (every format's status) |
+| `GET /api/cards/names?q=` | none | free | up to 8 card names to offer while typing (`q` 2 to 100 characters): names starting with it, then names with a word that does, then the rest, most played first; for `MUL 33`, that card |
 | `GET /api/sets/names?q=` | none | free | the same for names of sets, by name or code |
 | `GET /api/inventory/names?q=`, `GET /api/friends/collection/names?username=&q=` | sign-in | free | the same, only of cards you own or a friend owns, or with `of=sets` the names of their sets; the friend's is refused exactly as their collection is |
 | `GET /api/cards/{oracle_id}/legality` | none | free | the card's status in every format, and its recorded changes newest first (at most 200) |
@@ -1218,6 +1220,8 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   writes the rest of a name in gray while typing, with no list (Dennis, 2026-12-29). Tab takes it, or a tap on
   the marker in the box; up and down go through the others; Enter keeps the text as typed unless an arrow
   picked a name; Escape puts it away. A name that starts differently follows an arrow (bolt → Lightning Bolt). If they cannot be loaded, the box works without them.
+  A code is in no name, so what the server answers for exactly the typed text is shown as it is, and only
+  older answers are narrowed (`stillFitting`, 1.7.1). A code is read by `readings` in `core/set_code.py`; "mul33" is split only when the letters stand alone (not "c21263").
 - **Filters** are always in view (Dennis, 2026-12-23): beside the results on a wide screen, above
   them on a narrow one. The Cards and Collection pages share them (`components/card_filters.tsx`);
   the Cards page adds the set, by name or code, and "In your collection" for players; the collection adds the set, finish and

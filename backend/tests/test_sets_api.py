@@ -161,6 +161,23 @@ def test_set_names_are_offered_the_likeliest_first(client, conn):
     assert client.get("/api/sets/names", params={"q": "s"}).status_code == 422
 
 
+def test_one_card_by_its_code_and_number(client, conn):
+    def names(path="/api/cards", **params):
+        body = client.get(path, params=params).json()
+        return [c["name"] for c in body.get("printings", body.get("cards"))]
+
+    def offered(q):
+        return client.get("/api/cards/names", params={"q": q}).json()["names"]
+
+    for typed in ("fra 2", "FRA #002", "fra002"):
+        assert names(q=typed) == names(set=typed) == offered(typed) == [DELVER["name"]], typed
+    printings = "/api/cards/printings"
+    assert names(printings, q="fra 300") == names(printings, set="fra300") == [SOL_RING["name"]]
+    # FRA2 is a set of its own (without cards), so as a set filter it means that set
+    assert names(set="fra2") == []
+    assert offered("fra 77") == offered("zzz 1") == []
+
+
 def test_the_list_is_matched_without_rewriting_and_a_short_one_refused(conn):
     rows = set_rows(SETS)
     assert sync_sets(conn, rows) == len(rows)

@@ -311,6 +311,13 @@ def test_cards_of_one_set_by_its_code_or_name(client, other, conn):
     assert offered("sol").json()["names"] == []
     assert offered("comm", of="players").status_code == 422
 
+    refresh_browse(conn)
+    for typed in ("cmm 400", "CMM400"):
+        assert codes(set=typed) == codes(q=typed) == ["CMM 400"]
+        assert offered(typed, of="cards").json()["names"] == ["Sol Ring"]
+    assert codes(set="cmm 263") == []
+    assert offered("isd 51", of="cards").json()["names"] == []  # that copy is someone else's
+
 
 def test_card_search_knows_what_i_own_and_tells_nobody_else(client, other, conn):
     refresh_browse(conn)

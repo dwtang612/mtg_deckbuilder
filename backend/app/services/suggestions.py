@@ -7,6 +7,7 @@ from uuid import UUID
 import psycopg
 
 from app.core.search_text import plain, straight
+from app.core.set_code import readings
 from app.services.accents import accented_matches
 from app.services.search import escape_like
 
@@ -20,11 +21,15 @@ _OWNED = """
 
 def suggest_names(conn: psycopg.Connection, q: str, owner: UUID | None = None) -> list[str]:
     """Names that hold `q`: those starting with it first, then those with a word starting with
-    it, then the rest, the most played first in each. With `owner`, only cards that player has;
-    for anyone but the caller, check first that they may see that collection."""
+    it, then the rest, the most played first in each. "MUL 33" names one card, so that one.
+    With `owner`, only cards that player has; for anyone but the caller, check first that they may
+    see that collection."""
     if len(q.strip()) < 2:  # spaces alone would match nearly everything
         return []
     q = straight(q).strip()
+    for code, numbers in readings(q):
+        if numbers and (named := _numbered(conn, code, numbers, owner)):
+            return named
     part, unaccented = escape_like(q), plain(q)
     accented = accented_matches(conn, q)
     rows = conn.execute(
@@ -50,5 +55,22 @@ def suggest_names(conn: psycopg.Connection, q: str, owner: UUID | None = None) -
             "owner": owner,
             "limit": MAX_NAMES,
         },
+    ).fetchall()
+    return [r["name"] for r in rows]
+
+
+def _numbered(
+    conn: psycopg.Connection, code: str, numbers: list[str], owner: UUID | None
+) -> list[str]:
+    """The card with this number in this set; with `owner`, only if they have that printing."""
+    held = "JOIN inventory_items i ON i.scryfall_id = p.scryfall_id AND i.user_id = %(owner)s"
+    rows = conn.execute(
+        f"""
+        SELECT DISTINCT c.name FROM printings p {held if owner else ""}
+        JOIN browse_cards c ON c.oracle_id = p.oracle_id
+        WHERE p.set_code = %(code)s AND lower(p.collector_number) = ANY(%(numbers)s::text[])
+        ORDER BY c.name LIMIT %(limit)s
+        """,
+        {"code": code, "numbers": numbers, "owner": owner, "limit": MAX_NAMES},
     ).fetchall()
     return [r["name"] for r in rows]
