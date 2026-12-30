@@ -7,16 +7,32 @@ from uuid import UUID
 import psycopg
 
 from app.core.search_text import straight, words
+from app.core.set_code import Reading, readings
 from app.services.search import escape_like
 from app.services.suggestions import MAX_NAMES
 
 _OWNED = "JOIN inventory_items i ON i.scryfall_id = p.scryfall_id AND i.user_id = %(owner)s"
 
 
-def find_sets(conn: psycopg.Connection, typed: str) -> list[str]:
-    """The codes of the sets meant, lower case: the set with this code, else the one with exactly
-    this name, else every set whose name holds all of the words. A code we do not know is given
-    back as it is, and matches no card."""
+# On printings `p`, with the values `find_sets` gives.
+IN_SETS = (
+    "p.set_code = ANY(%(sets)s::text[]) AND (%(set_numbers)s::text[] IS NULL"
+    " OR lower(p.collector_number) = ANY(%(set_numbers)s::text[]))"
+)
+
+
+def find_code(conn: psycopg.Connection, typed: str) -> Reading | None:
+    """What is typed as the code of a set that has cards, with or without a collector number."""
+    for code, numbers in readings(typed):
+        if conn.execute("SELECT 1 FROM printings WHERE set_code = %s LIMIT 1", (code,)).fetchone():
+            return code, numbers
+    return None
+
+
+def find_sets(conn: psycopg.Connection, typed: str) -> dict[str, list[str] | None]:
+    """The sets meant, as values for `IN_SETS`: the set with this code, else the one with exactly
+    this name, else one card of a set ("MUL 33"), else every set whose name holds all of the words.
+    A code we do not know is given back as it is, and matches no card."""
     typed = straight(typed).strip()
     exact = conn.execute(
         "SELECT code FROM sets WHERE code = lower(%(typed)s) OR lower(name) = lower(%(typed)s)"
@@ -24,13 +40,15 @@ def find_sets(conn: psycopg.Connection, typed: str) -> list[str]:
         {"typed": typed},
     ).fetchone()
     if exact:
-        return [exact["code"]]
+        return {"sets": [exact["code"]], "set_numbers": None}
+    if (read := find_code(conn, typed)) is not None:
+        return {"sets": [read[0]], "set_numbers": read[1]}
     parts = [f"%{escape_like(word)}%" for word in words(typed)]
     rows = conn.execute(
         r"SELECT code FROM sets WHERE %(any)s AND name ILIKE ALL(%(parts)s::text[])",
         {"any": bool(parts), "parts": parts},
     ).fetchall()
-    return [r["code"] for r in rows] or [typed.lower()]
+    return {"sets": [r["code"] for r in rows] or [typed.lower()], "set_numbers": None}
 
 
 def suggest_sets(conn: psycopg.Connection, typed: str, owner: UUID | None = None) -> list[str]:

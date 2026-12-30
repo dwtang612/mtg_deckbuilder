@@ -108,9 +108,15 @@ def test_movers_compare_each_finish_with_its_own_past_price(client, conn):  # no
     body = get(client, "movers", days=7)
     assert body["first_day"] == ago(10).isoformat()
     [up], [down] = body["gainers"], body["losers"]
-    assert (up["finish"], up["copies"], up["before_usd"], up["price_usd"]) == ("nonfoil", 3, 1.5, 2)
-    assert (up["change_usd"], up["code"], up["since"]) == (1.5, "C21 263", ago(10).isoformat())
-    assert (down["finish"], down["change_usd"]) == ("foil", -1.0)
+    assert up["finish"] == "nonfoil"
+    assert up["copies"] == 3
+    assert up["before_usd"] == 1.5
+    assert up["price_usd"] == 2
+    assert up["change_usd"] == 1.5
+    assert up["code"] == "C21 263"
+    assert up["since"] == ago(10).isoformat()
+    assert down["finish"] == "foil"
+    assert down["change_usd"] == -1.0
     assert up["image"].startswith("https://cards.scryfall.io/small/")
 
 
@@ -121,7 +127,8 @@ def test_movers_use_the_last_price_from_before_the_period(client, conn):  # noqa
         record_history(conn, ago(days))
     reprice(conn, CMM, "usd", "1.00")
     [week] = get(client, "movers", days=7)["gainers"]
-    assert (week["before_usd"], week["since"]) == (0.6, ago(13).isoformat())
+    assert week["before_usd"] == 0.6
+    assert week["since"] == ago(13).isoformat()
     [month] = get(client, "movers", days=30)["losers"]
     assert month["before_usd"] == 9.0
     assert get(client, "movers", days=90)["gainers"] == []
@@ -170,7 +177,9 @@ def test_averages_top_cards_and_buys(client):  # noqa: F811
     ]
     assert [(b["gain_usd"], b["paid_each_usd"]) for b in body["worst_buys"]] == [(-2.0, 6.0)]
     stats = body["stats"]
-    assert (stats["average_usd"], stats["median_usd"], stats["top_share"]) == (1.51, 0.89, 1.0)
+    assert stats["average_usd"] == 1.51
+    assert stats["median_usd"] == 0.89
+    assert stats["top_share"] == 1.0
     assert round(stats["gain_percent"], 2) == 10  # 0.96 gained on 9.60, the unpriced card left out
 
 

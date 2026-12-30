@@ -2,7 +2,14 @@
 // browser, so nothing leaves the machine and no account or secret is needed. Their answers use
 // the site's own types: if those change, this file stops compiling until it matches.
 import { createHash } from "node:crypto";
-import { test as base, expect, type Page, type Request, type Route } from "@playwright/test";
+import {
+  test as base,
+  expect as playwrightExpect,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+} from "@playwright/test";
 import type {
   Card,
   CollectionPage,
@@ -98,7 +105,7 @@ const PRINTINGS: Record<string, Printing[]> = {
 
 const inSet = (p: Pick<Printing, "code" | "set_name">, query: URLSearchParams) =>
   !query.get("set") ||
-  p.code.split(" ")[0] === query.get("set")!.toUpperCase() ||
+  [p.code, p.code.split(" ")[0]].includes(query.get("set")!.toUpperCase()) ||
   p.set_name.toLowerCase().includes(query.get("set")!.toLowerCase());
 
 /** A printing as the lists show it. */
@@ -179,9 +186,10 @@ const inPrice = (value: number | null, query: URLSearchParams) => {
 };
 
 /** The names offered while typing. */
-const named = (cards: { name: string }[], query: URLSearchParams) => [
-  ...new Set(cards.map((c) => c.name).filter((name) => matches(name, "", query.get("q")))),
+const named = (cards: { name: string; code?: string }[], query: URLSearchParams) => [
+  ...new Set(cards.filter((c) => matches(c.name, c.code ?? "", query.get("q"))).map((c) => c.name)),
 ];
+const EVERY_PRINTING = CARDS.flatMap((c) => PRINTINGS[c.oracle_id]!.map(({ code }) => ({ name: c.name, code })));
 
 /** The same for the sets of owned cards. */
 const offered = (owned: Entry[], query: URLSearchParams) =>
@@ -599,7 +607,7 @@ export class StandIns {
     }
     if (path === "GET /api/sets/timeline") return reply(200, { sets: this.sets });
     if (path === "GET /api/sets/names")
-      return token ? null : reply(200, { names: named([{ name: "Test Set" }], query) });
+      return token ? null : reply(200, { names: named([{ name: "Test Set", code: "NEW" }], query) });
     if (path === "GET /api/legality/changes") return reply(200, { changes: this.bans });
     if (url.pathname.startsWith("/api/cards")) {
       const owned = query.get("owned");
@@ -607,7 +615,7 @@ export class StandIns {
       if (owned === null ? token : !token || !this.signedIn) return null;
       const id = /^\/api\/cards\/([0-9a-f-]{36})\/printings$/.exec(url.pathname)?.[1];
       if (id) return reply(200, { printings: PRINTINGS[id] ?? [] });
-      if (path === "GET /api/cards/names") return reply(200, { names: named(CARDS, query) });
+      if (path === "GET /api/cards/names") return reply(200, { names: named(EVERY_PRINTING, query) });
       this.searches.push(query);
       const found = CARDS.filter(
         (c) =>
@@ -837,6 +845,24 @@ export async function signedOut(page: Page): Promise<void> {
   await expect(nav.getByRole("link", { name: "Sign in" })).toBeVisible();
 }
 
+/** Playwright's own checks, and `toBeAbsent`: waits until nothing on the page matches, however many
+ *  did. It says so in words, where a count of 0 would leave the reader to work out what that means. */
+export const expect = playwrightExpect.extend({
+  async toBeAbsent(locator: Locator) {
+    const found = await playwrightExpect(locator)
+      .toHaveCount(0)
+      .then(
+        () => 0,
+        () => locator.count(),
+      );
+    return {
+      name: "toBeAbsent",
+      pass: found === 0,
+      message: () => `Expected nothing on the page to match ${locator}, but ${found} did.`,
+    };
+  },
+});
+
 /** Nothing sticks out sideways, once the lettering that decides the widths has loaded. */
 export async function expectFits(page: Page, what?: string): Promise<void> {
   await page.evaluate(async () => void (await document.fonts.ready));
@@ -917,4 +943,3 @@ export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
     { auto: true },
   ],
 });
-export { expect };

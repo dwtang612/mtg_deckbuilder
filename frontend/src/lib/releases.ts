@@ -24,6 +24,19 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.7.1",
+    day: "2026-12-30",
+    title: "Set codes with a number",
+    improved: [
+      "Type a set code with a card's number, such as MUL 33, and the gray text tells you which card it is. Tab takes its name; leave it, and you keep that exact printing.",
+      "A set code and number can be typed together: mul33.",
+    ],
+    fixed: [
+      "The set filter found nothing for a set code with a number. It now shows that card.",
+      "The set filter did not complete some sets from their code, such as TRC for Star Trek Commander.",
+    ],
+  },
+  {
     version: "1.7.0",
     day: "2026-12-29",
     title: "See your cards of one set",

@@ -27,11 +27,10 @@ from fastapi.security import HTTPAuthorizationCredentials
 from app.api.account import current_user, sign_in_docs
 from app.api.limits import free_rate_limit, require_https
 from app.core.search_text import straight, words
-from app.core.set_code import read_set_code
 from app.db import get_pool
 from app.services.accents import accented_matches
 from app.services.search import escape_like
-from app.services.sets import find_sets
+from app.services.sets import IN_SETS, find_code, find_sets
 from app.services.suggestions import suggest_names
 
 router = APIRouter(prefix="/api/cards", tags=["cards"], dependencies=[Depends(free_rate_limit)])
@@ -284,10 +283,9 @@ def card_filters(
         params["rarity"] = rarity
     if set_code:
         where.append(
-            "p.set_code = ANY(%(sets)s::text[])"
+            IN_SETS
             if printings
-            else "c.oracle_id IN"
-            " (SELECT s.oracle_id FROM browse_printings s WHERE s.set_code = ANY(%(sets)s::text[]))"
+            else f"c.oracle_id IN (SELECT p.oracle_id FROM browse_printings p WHERE {IN_SETS})"
         )
         params["set_code"] = set_code.strip().lower()  # as typed; `find_sets` gives the sets
     if owned is not None:
@@ -320,12 +318,10 @@ def _named(
 
 def _find_set(conn: psycopg.Connection, q: str, params: dict[str, Any], own: str) -> bool:
     """Whether `q` is a real set code; if so, `params` gets the ids of what it names."""
-    read = read_set_code(q)
+    read = find_code(conn, q)
     if read is None:
         return False
     code, numbers = read
-    if not conn.execute("SELECT 1 FROM printings WHERE set_code = %s LIMIT 1", (code,)).fetchone():
-        return False
     found = conn.execute(
         """
         SELECT oracle_id, scryfall_id FROM browse_printings
@@ -397,7 +393,7 @@ def list_cards(
     params |= {"limit": limit, "offset": offset, "owner": owner}
     with get_pool().connection() as conn:
         if set_code:
-            params["sets"] = find_sets(conn, set_code)
+            params |= find_sets(conn, set_code)
         where = _named(conn, q, where, params, _CARD_IN_SET)
         frm = "FROM browse_cards c " + (("WHERE " + " AND ".join(where)) if where else "")
         # frm and the sort are built only from fixed fragments; values are bound parameters
@@ -463,7 +459,7 @@ def list_printings(
     params |= {"limit": limit, "offset": offset, "owner": owner}
     with get_pool().connection() as conn:
         if set_code:
-            params["sets"] = find_sets(conn, set_code)
+            params |= find_sets(conn, set_code)
         where = _named(conn, q, where, params, _PRINTING_IN_SET)
         matching = ("WHERE " + " AND ".join(where)) if where else ""
         order = _order(PRINTING_SORTS, sort, params, _PRINTING_IN_SET)

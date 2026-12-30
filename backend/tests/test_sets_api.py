@@ -13,6 +13,7 @@ from app.ingest.repository import PruneRefused, refresh_browse, sync_printings, 
 from app.ingest.repository import upsert_cards as upsert
 from app.ingest.scryfall_mapping import map_card, map_printing, map_set
 from app.main import app
+from tests.readable import count
 from tests.scryfall_samples import DELVER, FIRE_ICE, SOL_RING, printing, sample
 
 TODAY = date(2026, 12, 29)
@@ -79,7 +80,8 @@ def test_the_last_three_releases_then_what_is_to_come(client):
     # no decks, promos, digital sets, sets without a day, or parts of another set
     assert [s["code"] for s in found] == ["AAA", "FRA", "NOW", "NAU", "MDD"]
     fra = found[1]
-    assert (fra["name"], fra["released_at"]) == ("Set fra", "2026-10-02")
+    assert fra["name"] == "Set fra"
+    assert fra["released_at"] == "2026-10-02"
     assert fra["icon"] == "https://svgs.scryfall.io/sets/fra.svg"
     assert fra["known"] == 3  # Sol Ring is in it twice
     # each card once, by its dearest printing here; without a price last
@@ -89,7 +91,8 @@ def test_the_last_three_releases_then_what_is_to_come(client):
         ("Fire // Ice", "3"),
     ]
     assert fra["cards"][0]["images"] and fra["cards"][0]["legalities"]  # enough to open the card
-    assert (found[4]["known"], found[4]["cards"]) == (0, [])  # announced, nothing shown yet
+    assert found[4]["known"] == 0  # announced, nothing shown yet
+    assert found[4]["cards"] == []
 
 
 def test_the_next_day_is_worked_out_anew(client, monkeypatch):
@@ -108,9 +111,11 @@ def test_no_sets_yet_is_an_empty_list(client, conn):
 def test_a_set_is_listed_without_cards_that_only_sound_like_it(client, code):
     names = {"Sol Ring", "Delver of Secrets // Insectile Aberration", "Fire // Ice"}
     cards = client.get("/api/cards", params={"set": code}).json()
-    assert (cards["total"], {c["name"] for c in cards["cards"]}) == (3, names)
+    assert cards["total"] == 3
+    assert {c["name"] for c in cards["cards"]} == names
     rows = client.get("/api/cards/printings", params={"set": code}).json()
-    assert (rows["total"], {p["set_code"] for p in rows["printings"]}) == (4, {"FRA"})
+    assert rows["total"] == 4
+    assert {p["set_code"] for p in rows["printings"]} == {"FRA"}
     both = client.get("/api/cards/printings", params={"set": code, "q": "sol"}).json()
     assert both["total"] == 2
     searched = client.get("/api/cards", params={"q": "fra"}).json()["cards"]
@@ -161,6 +166,23 @@ def test_set_names_are_offered_the_likeliest_first(client, conn):
     assert client.get("/api/sets/names", params={"q": "s"}).status_code == 422
 
 
+def test_one_card_by_its_code_and_number(client, conn):
+    def names(path="/api/cards", **params):
+        body = client.get(path, params=params).json()
+        return [c["name"] for c in body.get("printings", body.get("cards"))]
+
+    def offered(q):
+        return client.get("/api/cards/names", params={"q": q}).json()["names"]
+
+    for typed in ("fra 2", "FRA #002", "fra002"):
+        assert names(q=typed) == names(set=typed) == offered(typed) == [DELVER["name"]], typed
+    printings = "/api/cards/printings"
+    assert names(printings, q="fra 300") == names(printings, set="fra300") == [SOL_RING["name"]]
+    # FRA2 is a set of its own (without cards), so as a set filter it means that set
+    assert names(set="fra2") == []
+    assert offered("fra 77") == offered("zzz 1") == []
+
+
 def test_the_list_is_matched_without_rewriting_and_a_short_one_refused(conn):
     rows = set_rows(SETS)
     assert sync_sets(conn, rows) == len(rows)
@@ -169,6 +191,6 @@ def test_the_list_is_matched_without_rewriting_and_a_short_one_refused(conn):
     for short in ([], rows[:3]):
         with pytest.raises(PruneRefused):
             sync_sets(conn, short)
-    assert conn.execute("SELECT count(*) FROM sets").fetchone()[0] == len(rows) - 1
+    assert count(conn, "sets") == len(rows) - 1
     parent = conn.execute("SELECT parent_code FROM sets WHERE code = 'frc'").fetchone()
     assert parent == ("fra",)

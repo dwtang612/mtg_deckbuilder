@@ -51,9 +51,9 @@ test("every card is set to the pack price only after a look at the total", async
   expect(site.owned[0]!.paid_copies).toBe(2); // closing changes nothing
   await open.click();
   await dialog.getByRole("button", { name: "Set all to $0.40" }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toBeAbsent();
   await expect(page.getByRole("main")).toContainText("+$2.50 against what you paid");
-  await expect(open).toHaveCount(0); // nothing left to set
+  await expect(open).toBeAbsent(); // nothing left to set
   expect(site.owned[0]!.paid_copies).toBe(0);
 });
 
@@ -72,8 +72,8 @@ test("copies and prices can be changed, down to the last copy", async ({ page, s
   await expect(dialog).toContainText("+$2.50");
   await dialog.getByRole("button", { name: "Remove one copy" }).click();
   await dialog.getByRole("button", { name: "Remove from collection" }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Test Ring" })).toHaveCount(0);
+  await expect(dialog).toBeAbsent();
+  await expect(page.getByRole("button", { name: "Test Ring" })).toBeAbsent();
   await expect(page.getByRole("button", { name: "Test Bolt" })).toBeVisible();
   expect(site.owned.map((e) => e.name)).toEqual(["Test Bolt"]);
 });
@@ -132,11 +132,11 @@ test("the collection can be searched and exported", async ({ page, site }) => {
   site.own(1, 0);
   await signIn(page);
   await page.getByLabel("Search your collection by card name").fill("bolt");
-  await expect(page.getByRole("button", { name: /^Test Ring/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeAbsent();
   await expect(page.getByRole("button", { name: /^Test Bolt/ })).toBeVisible();
   await page.getByLabel("card name or set code").fill("new 12");
   await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Test Bolt/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Test Bolt/ })).toBeAbsent();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export" }).click();
   expect((await download).suggestedFilename()).toBe("mtg_collection_2026_01_02.csv");
@@ -229,7 +229,7 @@ test("a whole collection is deleted only after a typed confirmation", async ({ p
   site.own(1, 0);
   await signIn(page);
   await page.getByLabel("card name or set code").fill("bolt");
-  await expect(page.getByRole("button", { name: /^Test Ring/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeAbsent();
   await page.getByRole("button", { name: "Delete all" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete your collection?" });
   await expect(dialog).toContainText("all 3 copies of 2 cards"); // all of it, not the search
@@ -242,7 +242,7 @@ test("a whole collection is deleted only after a typed confirmation", async ({ p
 
   await dialog.getByLabel(/^Type "delete"/).fill("delete");
   await button.click();
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toBeAbsent();
   await expect(page.getByText("Nothing here yet.")).toBeVisible();
   expect(site.owned).toEqual([]);
   await page.getByRole("button", { name: "Import a collection" }).click();
@@ -265,10 +265,10 @@ test("several cards are chosen across searches and deleted together", async ({ p
   const ring = page.getByRole("button", { name: /^Test Ring/ });
   await ring.click();
   await expect(ring).toHaveAttribute("aria-pressed", "true"); // chosen, not opened
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toBeAbsent();
   await page.getByLabel("card name or set code").fill("bolt");
   await page.getByLabel("card name or set code").press("Enter"); // puts the suggestions away
-  await expect(ring).toHaveCount(0);
+  await expect(ring).toBeAbsent();
   await page.getByRole("button", { name: "Table" }).click();
   const bolt = page.getByRole("button", { name: "Test Bolt" });
   await page.getByRole("row", { name: /Test Bolt/ }).getByRole("cell").last().click();
@@ -285,8 +285,8 @@ test("several cards are chosen across searches and deleted together", async ({ p
   expect(site.owned).toHaveLength(3);
   await remove.click();
   await dialog.getByRole("button", { name: "Delete 4 copies" }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(bar).toHaveCount(0);
+  await expect(dialog).toBeAbsent();
+  await expect(bar).toBeAbsent();
   await page.getByLabel("card name or set code").fill("");
   await expect(page.getByRole("row")).toHaveCount(2); // the heading, and the card not chosen
   expect(site.owned.map((e) => e.name)).toEqual(["Day Side // Night Side"]);
@@ -298,7 +298,7 @@ test("cards that changed most in price this week stand above the collection", as
   await page.goto("/collection/");
   await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeVisible();
   const week = page.getByRole("region", { name: "Price changes this week" });
-  await expect(week).toHaveCount(0); // nothing changed: nothing is said
+  await expect(week).toBeAbsent(); // nothing changed: nothing is said
   const moved = (name: string, change_usd: number) => ({
     scryfall_id: name, name, code: "NEW 1", finish: "nonfoil" as const, copies: 1,
     since: "2026-12-16", before_usd: 5, price_usd: 5 + change_usd, change_usd,

@@ -8,12 +8,16 @@ const GOOD = {
   NEXT_PUBLIC_SUPABASE_KEY: "sb_publishable_made_up",
   NEXT_PUBLIC_TURNSTILE_KEY: "0x4AAAAAAAmadeupmadeup01",
 };
-const run = (env: Record<string, string>) =>
-  spawnSync(process.execPath, ["scripts/check_settings.mjs"], { env: env as never, encoding: "utf8" });
+const run = (env: Record<string, string>) => {
+  const done = spawnSync(process.execPath, ["scripts/check_settings.mjs"], { env: env as never, encoding: "utf8" });
+  return { exitCode: done.status, stderr: done.stderr };
+};
+const PASSED = 0;
+const STOPPED = 1;
 
 it("lets a complete build through, and leaves builds elsewhere alone", () => {
-  expect(run(GOOD).status).toBe(0);
-  expect(run({}).status).toBe(0);
+  expect(run(GOOD).exitCode).toBe(PASSED);
+  expect(run({}).exitCode).toBe(PASSED);
 });
 it.each([
   ["NEXT_PUBLIC_API_URL", ""],
@@ -24,8 +28,8 @@ it.each([
   ["NEXT_PUBLIC_TURNSTILE_KEY", ""],
   ["NEXT_PUBLIC_TURNSTILE_KEY", `0x${"a".repeat(33)}`], // as long as a secret key
 ])("stops a Vercel build when %s is %j, without printing it", (name, value) => {
-  const { status, stderr } = run({ ...GOOD, [name]: value });
-  expect(status).toBe(1);
+  const { exitCode, stderr } = run({ ...GOOD, [name]: value });
+  expect(exitCode).toBe(STOPPED);
   expect(stderr).toContain(name);
   if (value) expect(stderr).not.toContain(value);
 });

@@ -21,6 +21,7 @@ from app.services.backup import (
     restore_backup,
     write_backup,
 )
+from tests.readable import Script, count
 from tests.scryfall_samples import SOL_RING, printing
 from tests.test_privileges import ME, YOU, as_role, auth_users  # noqa: F401
 
@@ -125,7 +126,7 @@ def test_everything_comes_back_exactly(full, tmp_path):
     # and the database is a working one: the next sync carries on from here
     upsert_cards(full, [map_card(SOL_RING)], {})
     sync_printings(full, [map_printing(printing(SOL_RING, "c21", "263"))], 0)
-    assert full.execute("SELECT count(*) FROM legality_changes").fetchone()[0] == 2
+    assert count(full, "legality_changes") == 2
 
 
 def test_a_backup_holds_no_passwords_and_nothing_else_of_supabases(full, tmp_path):
@@ -145,7 +146,7 @@ def test_a_backup_from_before_usernames_can_still_be_restored(full, tmp_path, mo
         write_backup(full, tmp_path / "old.tar.gz")
     empty(full)
     assert restore_backup(full, tmp_path / "old.tar.gz")["inventory_items"] == 3
-    assert full.execute("SELECT count(*) FROM players").fetchone()[0] == 0
+    assert count(full, "players") == 0
 
 
 def test_a_backup_from_before_private_collections_can_still_be_restored(
@@ -161,8 +162,7 @@ def test_a_backup_from_before_private_collections_can_still_be_restored(
         write_backup(full, tmp_path / "old.tar.gz")
     empty(full)
     assert restore_backup(full, tmp_path / "old.tar.gz")["players"] == 2
-    hidden = "SELECT count(*) FROM players WHERE collection_private"
-    assert full.execute(hidden).fetchone()[0] == 0
+    assert count(full, "players WHERE collection_private") == 0
 
 
 def test_a_restore_never_touches_a_database_that_holds_anything(full, tmp_path):
@@ -230,7 +230,7 @@ def test_players_who_sign_up_again_get_their_own_collection_back(full, tmp_path)
         (new_me, impostor),
     )
     full.execute("INSERT INTO players VALUES (%s, 'A_New_Name')", (new_me,))
-    assert match_accounts(full) == 1
+    assert match_accounts(full) == 1  # one player came back
     names = full.execute("SELECT user_id::text, username FROM players").fetchall()
     assert set(names) == {(new_me, "Card_Shark7"), (YOU, "Someone_Else")}
     pair = full.execute("SELECT requester::text, addressee::text FROM friendships").fetchall()
@@ -246,19 +246,20 @@ def test_players_who_sign_up_again_get_their_own_collection_back(full, tmp_path)
 def test_the_scripts_back_up_and_practise_a_restore(full, db_url, tmp_path, monkeypatch, caplog):
     monkeypatch.setenv("DATABASE_URL", db_url)
     file = tmp_path / "b.tar.gz"
-    assert script("backup_database").main([str(file)]) == 0
-    assert file.stat().st_mode & 0o077 == 0  # nobody else on the machine can read it
+    assert script("backup_database").main([str(file)]) == Script.SUCCEEDED
+    others_may_read_it = bool(file.stat().st_mode & 0o077)
+    assert others_may_read_it is False
     before = contents(full)
     with caplog.at_level("INFO"):
-        assert script("restore_backup").main([str(file), "--practice"]) == 0
+        assert script("restore_backup").main([str(file), "--practice"]) == Script.SUCCEEDED
     assert "3 inventory_items" in caplog.text and "example.com" not in caplog.text
     assert contents(full) == before
-    left = "SELECT count(*) FROM pg_database WHERE datname = 'deckwright_restore_practice'"
-    assert full.execute(left).fetchone()[0] == 0
+    practice_databases = "pg_database WHERE datname = 'deckwright_restore_practice'"
+    assert count(full, practice_databases) == 0
 
     file.write_bytes(b"damaged")
-    assert script("restore_backup").main([str(file), "--practice"]) == 1
-    assert full.execute(left).fetchone()[0] == 0
+    assert script("restore_backup").main([str(file), "--practice"]) == Script.FAILED
+    assert count(full, practice_databases) == 0
 
 
 def test_the_daily_job_refuses_the_wrong_login_and_an_empty_backup(
@@ -266,6 +267,7 @@ def test_the_daily_job_refuses_the_wrong_login_and_an_empty_backup(
 ):
     monkeypatch.setenv("DATABASE_URL", db_url)
     file, me = tmp_path / "b.tar.gz", conn.execute("SELECT session_user").fetchone()[0]
-    assert script("backup_database").main([str(file), "--require-login", "mtg_backup"]) == 2
-    assert script("backup_database").main([str(file), "--require-login", me]) == 1
+    backup_script = script("backup_database")
+    assert backup_script.main([str(file), "--require-login", "mtg_backup"]) == Script.REFUSED
+    assert backup_script.main([str(file), "--require-login", me]) == Script.FAILED
     assert not file.exists()

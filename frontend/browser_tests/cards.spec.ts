@@ -36,7 +36,7 @@ test("without Scryfall's pictures, cards and symbols are drawn plainly", async (
   const bolt = page.getByRole("button", { name: /^Test Bolt/ });
   await expect(bolt.locator(".plain_card")).toContainText("Test Bolt deals 3 damage to any target.");
   await expect(page.getByRole("button", { name: "Red" }).locator(".plain_symbol")).toHaveText("R");
-  await expect(page.locator("main img")).toHaveCount(0);
+  await expect(page.locator("main img")).toBeAbsent();
 
   await page.getByRole("button", { name: /^Day Side/ }).click();
   const dialog = page.getByRole("dialog");
@@ -96,15 +96,15 @@ test("a visitor sees rules, symbols and legality, but cannot add", async ({ page
   await dialog.getByText("Playable in 2 of 3 formats").click();
   await expect(dialog).toContainText("Restricted");
   await expect(dialog.getByRole("link", { name: "Sign in" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Add to collection" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Add to collection" })).toBeAbsent();
   await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toBeAbsent();
   const card = page.getByRole("button", { name: /^Test Ring/ });
   await expect(card).toBeFocused(); // back where the visitor was
   await card.click();
   await expect(dialog).toBeVisible();
   await page.mouse.click(5, 5); // the backdrop
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toBeAbsent();
 });
 
 test("copies of other printings are not mistaken for the one shown", async ({ page, site }) => {
@@ -128,7 +128,7 @@ test("the rest of a name is written in gray, and taken with Tab or a click", asy
   await box.press("Tab");
   await expect(box).toHaveValue("Test Ring");
   await expect(box).toBeFocused();
-  await expect(rest).toHaveCount(0);
+  await expect(rest).toBeAbsent();
   await expect(page.locator(status)).toHaveText("1 card");
   await box.press("Tab"); // with nothing to take, Tab moves on as everywhere
   await expect(box).not.toBeFocused();
@@ -152,13 +152,13 @@ test("the rest of a name is written in gray, and taken with Tab or a click", asy
   await box.fill("test");
   await expect(rest).toHaveText("test Ring");
   await box.press("Escape"); // puts it away and keeps the text
-  await expect(rest).toHaveCount(0);
+  await expect(rest).toBeAbsent();
   await expect(box).toHaveValue("test");
   await box.press("End");
   await box.press("Backspace");
   await expect(rest).toHaveText("test Ring");
   await box.press("Enter"); // the text as typed
-  await expect(rest).toHaveCount(0);
+  await expect(rest).toBeAbsent();
   await expect(box).toHaveValue("tes");
 });
 
@@ -175,7 +175,7 @@ test("several colors find cards that are all of them, or only some when asked", 
   await page.getByRole("button", { name: "Colorless" }).click();
   await page.getByRole("button", { name: "Red" }).click();
   await expect(page.locator(status)).toHaveText("3 cards");
-  await expect(some).toHaveCount(0); // one color: nothing to choose
+  await expect(some).toBeAbsent(); // one color: nothing to choose
   await page.getByRole("button", { name: "Colorless" }).click();
   await page.getByRole("button", { name: "Blue" }).click();
   await expect(page.locator(status)).toHaveText("0 cards"); // the bolt is red, not blue and red
@@ -229,11 +229,36 @@ test("a player adds copies, and they reach the collection", async ({ page, site 
   await expect(page.getByRole("main")).toContainText("+$19.10 against what you paid");
 });
 
+test("a set code with a number names its card, and works as a set filter too", async ({ page, site }) => {
+  await page.goto("/cards/");
+  const search = page.getByLabel("Card name or set code");
+  const rest = page.getByTestId("rest");
+  await search.fill("new 34");
+  await expect(page.getByRole("status")).toHaveText("1 card");
+  await expect(rest).toHaveText("new 34  →  Test Bolt");
+  await page.keyboard.press("Enter"); // keeps the code, and so this one printing
+  await expect(search).toHaveValue("new 34");
+  await search.fill("new 3");
+  await expect(rest).toBeAbsent();
+  await search.fill("new 34");
+  await expect(rest).toHaveText("new 34  →  Test Bolt");
+  await page.keyboard.press("Tab");
+  await expect(search).toHaveValue("Test Bolt");
+
+  await search.fill("");
+  const set = page.getByLabel("Set", { exact: true });
+  await set.fill("new 34");
+  await expect(page.getByRole("status")).toHaveText("1 card");
+  await expect.poll(() => site.searches.at(-1)?.get("set")).toBe("new 34");
+  await set.fill("new"); // a code that is not in the set's name
+  await expect(rest).toHaveText("new  →  Test Set");
+});
+
 test("a set is found by its name, and a player's own cards can be left out", async ({ page, site }) => {
   site.own(0, 0);
   await page.goto("/cards/?owned=yes");
   await expect(page.getByRole("status")).toHaveText("3 cards"); // means nothing for a visitor
-  await expect(page.getByLabel("In your collection")).toHaveCount(0);
+  await expect(page.getByLabel("In your collection")).toBeAbsent();
   await page.getByLabel("Set", { exact: true }).fill("tes");
   await expect(page.getByTestId("rest")).toHaveText("test Set");
   await page.keyboard.press("Tab");
@@ -245,7 +270,7 @@ test("a set is found by its name, and a player's own cards can be left out", asy
   await expect(page.getByRole("status")).toHaveText("1 card");
   await page.getByLabel("In your collection").selectOption("Not owned");
   await expect(page.getByRole("status")).toHaveText("2 cards");
-  await expect(page.getByRole("button", { name: /^Test Ring/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeAbsent();
   await page.getByRole("button", { name: "Clear filter" }).click();
   await expect(page.getByRole("status")).toHaveText("3 cards");
 });

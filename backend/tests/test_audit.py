@@ -72,7 +72,9 @@ def test_stats_count_lands_curve_and_identity():
 
 def test_stats_of_an_empty_deck():
     stats = deck_stats([])
-    assert (stats.cards, stats.lands, stats.average_mana_value) == (0, 0, 0.0)
+    assert stats.cards == 0
+    assert stats.lands == 0
+    assert stats.average_mana_value == 0.0
     assert stats.color_identity == []
 
 

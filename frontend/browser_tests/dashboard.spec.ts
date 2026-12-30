@@ -16,7 +16,7 @@ test("signing in leads to the dashboard, and the menu back to it", async ({ page
   const promise = page.getByRole("heading", { level: 1, name: /^Know what is in your boxes/ });
   await expect(promise).toBeVisible();
   const menu = page.getByRole("navigation", { name: "Main" });
-  await expect(menu.getByRole("link", { name: "Dashboard" })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Dashboard" })).toBeAbsent();
   await page.getByRole("link", { name: "Sign in to start" }).click();
   await page.getByLabel("Email").fill(PLAYER.email);
   await page.getByLabel("Password").fill(PLAYER.password);
@@ -30,9 +30,9 @@ test("signing in leads to the dashboard, and the menu back to it", async ({ page
 
   await menu.getByRole("link", { name: "Home" }).click(); // the same page as everyone's, but for its top
   await expect(page.getByRole("heading", { level: 1, name: "Welcome back, Card_Shark7" })).toBeVisible();
-  await expect(promise).toHaveCount(0);
+  await expect(promise).toBeAbsent();
   await expect(page.getByRole("heading", { name: "Most played spells" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "With a free account" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "With a free account" })).toBeAbsent();
   await page.getByRole("link", { name: "Open dashboard" }).click();
   await expect(title).toBeVisible();
   await menu.getByRole("link", { name: "Home" }).click();
@@ -77,7 +77,7 @@ test("the first days say what is still to come, instead of an empty chart", asyn
   await expect(main).toContainText("Recording began on Dec 23, 2026, at $12.50.");
   await expect(main).toContainText("so this comparison starts on Dec 30, 2026.");
   await expect(main).toContainText("Needs two recorded days");
-  await expect(main.getByRole("slider", { name: /^Value by day/ })).toHaveCount(0);
+  await expect(main.getByRole("slider", { name: /^Value by day/ })).toBeAbsent();
 });
 
 test("the chart is read by pointer, by keyboard and as a table", async ({ page, site }) => {
@@ -95,7 +95,7 @@ test("the chart is read by pointer, by keyboard and as a table", async ({ page, 
   await page.mouse.move(box.x + 2, box.y + 50);
   await expect(page.getByTestId("day")).toContainText("Dec 20, 2026");
   await page.mouse.move(0, 0);
-  await expect(page.getByTestId("day")).toHaveCount(0);
+  await expect(page.getByTestId("day")).toBeAbsent();
   await page.getByRole("button", { name: "1Y" }).click();
   await expect(page.getByText("+$200.00 in what you paid")).toBeVisible(); // cards bought, not a gain
   await chart.press("Home");
@@ -156,7 +156,7 @@ test("a period is offered once there is history for it, and the one chosen is re
   await page.goto("/dashboard/");
   const periods = page.getByRole("group", { name: "Period" });
   await expect(page.getByText("Longer periods appear as your history grows")).toBeVisible();
-  await expect(periods).toHaveCount(0); // a month would show the same days as the week
+  await expect(periods).toBeAbsent(); // a month would show the same days as the week
   site.history = [day(20, 500), ...site.history];
   await page.reload();
   await expect(periods.getByRole("button")).toHaveText(["1W", "1M"]);

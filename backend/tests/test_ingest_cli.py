@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
+from tests.readable import Run, Script, count, value
 from tests.scryfall_samples import DELVER, FIRE_ICE, SOL_RING, TOKEN, printing, sample
 
 MANIFEST_URL = "https://api.scryfall.com/bulk-data"
@@ -101,23 +102,27 @@ def cli(conn, db_url, monkeypatch, tmp_path, ingest_script):
         ingest_script, "httpx", SimpleNamespace(Client=fake_client, Timeout=httpx.Timeout)
     )
 
-    def run(*argv: str) -> int:
-        return ingest_script.main(list(argv))
+    def run(*argv: str) -> Script:
+        return Script(ingest_script.main(list(argv)))
 
     state.run = run
     return state
 
 
-def _runs(conn) -> list[tuple]:
-    return conn.execute(
+SYNCED_THREE = Run(status="success", cards_seen=3, cards_inserted=3, cards_removed=0, error=None)
+
+
+def _runs(conn) -> list[Run]:
+    rows = conn.execute(
         "SELECT status, cards_seen, cards_inserted, cards_removed, error FROM sync_runs ORDER BY id"
     ).fetchall()
+    return [Run(*row) for row in rows]
 
 
 def test_full_run(cli, conn):
-    assert cli.run() == 0
-    assert conn.execute("SELECT count(*) FROM cards").fetchone()[0] == 3  # token skipped
-    assert _runs(conn) == [("success", 3, 3, 0, None)]
+    assert cli.run() == Script.SUCCEEDED
+    assert count(conn, "cards") == 3  # token skipped
+    assert _runs(conn) == [SYNCED_THREE]
     price = conn.execute("SELECT prices_usd FROM cards WHERE name = 'Sol Ring'").fetchone()[0]
     assert str(price) == "0.89"  # the price pass ran and kept the cheapest printing
     assert cli.scryfall.requested == [
@@ -129,23 +134,23 @@ def test_full_run(cli, conn):
     ]
     codes = conn.execute("SELECT set_code, collector_number FROM printings ORDER BY 1").fetchall()
     assert codes == [("c21", "263"), ("cmm", "400")]
-    assert conn.execute("SELECT printings_seen FROM sync_runs").fetchone()[0] == 2
+    assert value(conn, "SELECT printings_seen FROM sync_runs") == 2
     # the card browser's slim views were rebuilt from the new rows
-    assert conn.execute("SELECT count(*) FROM browse_cards").fetchone()[0] == 3
-    assert conn.execute("SELECT count(*) FROM browse_printings").fetchone()[0] == 2
+    assert count(conn, "browse_cards") == 3
+    assert count(conn, "browse_printings") == 2
 
 
 def test_the_required_login_runs(cli, conn):
     login = conn.execute("SELECT session_user").fetchone()[0]
-    assert cli.run("--require-login", login) == 0
+    assert cli.run("--require-login", login) == Script.SUCCEEDED
     assert len(_runs(conn)) == 1
 
 
 def test_any_other_login_is_refused_before_anything_happens(cli, conn, caplog):
-    assert cli.run("--require-login", "someone_else", "--force") == 2
+    assert cli.run("--require-login", "someone_else", "--force") == Script.REFUSED
     assert cli.scryfall.requested == []  # not even the manifest
     assert _runs(conn) == []
-    assert conn.execute("SELECT count(*) FROM cards").fetchone()[0] == 0
+    assert count(conn, "cards") == 0
     assert "refusing to run" in caplog.text
 
 
@@ -173,9 +178,9 @@ def test_sends_scryfall_identification_headers(cli):
 
 
 def test_skip_prices_writes_no_prices_or_printings(cli, conn):
-    assert cli.run("--skip-prices") == 0
+    assert cli.run("--skip-prices") == Script.SUCCEEDED
     assert DEFAULT_URL in cli.scryfall.requested  # still read: it decides which cards are real
-    assert conn.execute("SELECT count(*) FROM printings").fetchone()[0] == 0
+    assert count(conn, "printings") == 0
     price = conn.execute("SELECT prices_usd FROM cards WHERE name = 'Sol Ring'").fetchone()[0]
     assert str(price) == "1.49"  # the oracle file's own price, not the cheapest printing
 
@@ -201,7 +206,7 @@ def test_a_real_card_shown_by_a_memorabilia_printing_is_kept(cli, conn):
             printing(hero, "thp1", "1", set_type="memorabilia"),  # its only printing
         ],
     )
-    assert cli.run() == 0
+    assert cli.run() == Script.SUCCEEDED
     names = {r[0] for r in conn.execute("SELECT name FROM cards").fetchall()}
     assert names == {"Tundra"}
     codes = conn.execute("SELECT set_code FROM printings").fetchall()
@@ -214,21 +219,22 @@ def test_a_run_that_would_remove_many_cards_is_refused(cli, conn, monkeypatch, i
         for n in range(20)
     ]
     _serve(cli, cards, [printing(c, "set", str(n)) for n, c in enumerate(cards)])
-    assert cli.run() == 0
+    assert cli.run() == Script.SUCCEEDED
     monkeypatch.setattr(ingest_script.repo, "MAX_CARDS_REMOVED_PER_RUN", 1)
     _serve(cli, cards[:18], [printing(c, "set", str(n)) for n, c in enumerate(cards[:18])])
-    assert cli.run("--force") == 1  # 2 to remove > limit 1 (18 of 20 passes the 90% guard)
-    assert conn.execute("SELECT count(*) FROM cards").fetchone()[0] == 20
+    # 2 to remove > limit 1 (18 of 20 passes the 90% guard)
+    assert cli.run("--force") == Script.FAILED
+    assert count(conn, "cards") == 20
     error = conn.execute("SELECT error FROM sync_runs ORDER BY id DESC LIMIT 1").fetchone()[0]
     assert "would remove 2 cards" in error and "--allow-mass-removal" in error
-    assert cli.run("--force", "--allow-mass-removal") == 0
-    assert conn.execute("SELECT count(*) FROM cards").fetchone()[0] == 18
+    assert cli.run("--force", "--allow-mass-removal") == Script.SUCCEEDED
+    assert count(conn, "cards") == 18
 
 
 def test_unchanged_bulk_file_is_not_downloaded_again(cli, conn):
     cli.run("--skip-prices")
     cli.scryfall.requested.clear()
-    assert cli.run("--skip-prices") == 0
+    assert cli.run("--skip-prices") == Script.SUCCEEDED
     assert cli.scryfall.requested == [
         MANIFEST_URL,
         SETS_URL,
@@ -239,7 +245,7 @@ def test_unchanged_bulk_file_is_not_downloaded_again(cli, conn):
 def test_force_downloads_an_unchanged_file(cli):
     cli.run("--skip-prices")
     cli.scryfall.requested.clear()
-    assert cli.run("--skip-prices", "--force") == 0
+    assert cli.run("--skip-prices", "--force") == Script.SUCCEEDED
     assert ORACLE_URL in cli.scryfall.requested
 
 
@@ -252,31 +258,31 @@ def test_every_run_updates_the_sets_even_without_new_cards(cli, conn):
     assert _sets(conn) == [("c21", "Commander 2021"), ("cmm", "Commander Masters")]
     cli.scryfall.sets += [{"code": "new", "name": "Just Announced", "set_type": "expansion"}]
     cli.scryfall.sets[0]["name"] = "Commander (2021)"
-    assert cli.run() == 0
+    assert cli.run() == Script.SUCCEEDED
     assert _sets(conn) == [
         ("c21", "Commander (2021)"),
         ("cmm", "Commander Masters"),
         ("new", "Just Announced"),
     ]
     cli.scryfall.sets = [{"no": "code"}, *(cli.scryfall.sets * 10)[:1]]  # cut short
-    assert cli.run() == 1
+    assert cli.run() == Script.FAILED
     assert len(_sets(conn)) == 3
 
 
 def test_without_the_sets_the_cards_are_still_updated(cli, conn, caplog):
     cli.scryfall.sets = None
-    assert cli.run() == 1  # so the daily job emails
-    assert _runs(conn) == [("success", 3, 3, 0, None)]
+    assert cli.run() == Script.FAILED  # so the daily job emails
+    assert _runs(conn) == [SYNCED_THREE]
     assert "updating the list of sets failed" in caplog.text
 
 
 def test_failed_download_records_a_failed_run(cli, conn):
     cli.scryfall.fail_oracle = True
-    assert cli.run() == 1
-    [(status, *_rest, error)] = _runs(conn)
-    assert status == "failed"
-    assert "HTTPStatusError" in error
-    assert conn.execute("SELECT count(*) FROM cards").fetchone()[0] == 0
+    assert cli.run() == Script.FAILED
+    [run] = _runs(conn)
+    assert run.status == "failed"
+    assert "HTTPStatusError" in run.error
+    assert count(conn, "cards") == 0
 
 
 @pytest.mark.parametrize("fail", [False, True])
@@ -288,21 +294,21 @@ def test_temp_files_are_always_removed(cli, fail):
 
 def test_missing_database_url_exits_2(cli, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "")
-    assert cli.run() == 2
+    assert cli.run() == Script.REFUSED
     assert cli.scryfall.requested == []
 
 
 def test_needs_no_api_keys(cli, monkeypatch):
     for key in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.delenv(key, raising=False)
-    assert cli.run("--skip-prices") == 0
+    assert cli.run("--skip-prices") == Script.SUCCEEDED
 
 
 def test_every_run_logs_the_database_size(cli, caplog):
     """The daily job's log is where the trend toward Supabase's 500 MB shows."""
     caplog.set_level("INFO", logger="ingest_scryfall")
-    assert cli.run() == 0  # a full sync
-    assert cli.run() == 0  # nothing new: returns early
+    assert cli.run() == Script.SUCCEEDED  # a full sync
+    assert cli.run() == Script.SUCCEEDED  # nothing new: returns early
     sizes = [r.getMessage() for r in caplog.records if r.getMessage().startswith("database size:")]
     assert len(sizes) == 2
     assert all(m.endswith(" MB") and int(m.split()[2]) > 0 for m in sizes)

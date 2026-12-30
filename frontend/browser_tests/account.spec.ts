@@ -3,7 +3,7 @@ import { SITE } from "./addresses";
 import { expect, LEAKED_PASSWORD, PLAYER, signedOut, signIn, signOut, test } from "./stand_ins";
 
 const expectNothingSaved = (page: Page) =>
-  expect.poll(() => page.evaluate(() => Object.keys(localStorage).length)).toBe(0);
+  expect.poll(() => page.evaluate(() => Object.keys(localStorage))).toEqual([]);
 
 test("a wrong password is refused in plain words", async ({ page }) => {
   await page.goto("/sign_in/");
@@ -11,7 +11,7 @@ test("a wrong password is refused in plain words", async ({ page }) => {
   await page.getByLabel("Password").fill("not the password");
   await page.getByRole("main").getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("That email and password do not match an account.")).toBeVisible();
-  await expect(page.getByText("raw provider text")).toHaveCount(0);
+  await expect(page.getByText("raw provider text")).toBeAbsent();
 });
 
 test("signing in before the page has started never puts the password in the address", async ({ page }) => {
@@ -180,7 +180,7 @@ test("a username can be changed, then not again for a year", async ({ page, site
   expect(site.username).toBe("New_Name");
   await page.reload();
   await expect(page.getByText("You can change it again on Dec 23, 2027.")).toBeVisible();
-  await expect(field).toHaveCount(0);
+  await expect(field).toBeAbsent();
 });
 
 test("a player without a username can still sign out or delete the account", async ({ page, site }) => {
@@ -209,7 +209,7 @@ test("signing out leaves nothing behind", async ({ page, site }) => {
   await expectNothingSaved(page);
   await page.goto("/collection/");
   await expect(page.getByRole("heading", { name: "Sign in first" })).toBeVisible();
-  await expect(page.getByText("Test Ring")).toHaveCount(0);
+  await expect(page.getByText("Test Ring")).toBeAbsent();
 });
 
 test("deleting an account takes a typed confirmation", async ({ page, site }) => {
@@ -297,7 +297,7 @@ test.describe("a link that cannot be used", () => {
     await page.goto(`/confirm/#token_hash=${CODE}&type=email`);
     await page.getByRole("button", { name: "Confirm my email" }).click();
     await expect(page.getByText("That link has expired or was already used.")).toBeVisible();
-    await expect(page.getByText("raw provider text")).toHaveCount(0);
+    await expect(page.getByText("raw provider text")).toBeAbsent();
     await page.getByRole("main").getByRole("link", { name: "Go to sign in" }).click();
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   });

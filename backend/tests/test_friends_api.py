@@ -53,7 +53,8 @@ def test_a_request_is_sent_and_accepted(act):
     assert act("Ann") == NOBODY
     assert act("Ann", "request", "bEN") == NOBODY | {"sent": ["Ben"]}
     assert act("Ann", "request", "Ben") == NOBODY | {"sent": ["Ben"]}  # asking twice
-    assert (act.waiting("Ann"), act.waiting("Ben")) == (0, 1)
+    assert act.waiting("Ann") == 0
+    assert act.waiting("Ben") == 1
     assert act("Ben") == NOBODY | {"received": ["Ann"]}
     assert act("Cat") == NOBODY
     assert act("Ann", "accept", "Ben", 404) == "That request is no longer there."  # not by oneself
@@ -121,7 +122,8 @@ def test_who_cannot_be_asked(act, client, supa):  # noqa: F811
     assert act("Ann", "request", "ann", 409) == "That is your own username."
     headers = {"Authorization": f"Bearer {supa.token(sub=USER_ID)}"}  # has no username yet
     resp = client.post("/api/friends/request", json={"username": "Ann"}, headers=headers)
-    assert (resp.status_code, resp.json()["detail"]) == (409, "Choose a username first.")
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "Choose a username first."
     bad = client.post("/api/friends/request", json={"username": "a@b.example"}, headers=headers)
     assert bad.status_code == 422 and "a@b.example" not in bad.text
     extra = {"username": "Ann", "user_id": IDS["Ben"]}
@@ -195,7 +197,8 @@ def see(act, client, supa, conn):  # noqa: F811
         # The names offered while typing are open and closed exactly as the collection is.
         names = client.get(f"{url}/names", params=person | {"q": "ol"}, headers=headers[who])
         if seen.status_code in (403, 404):
-            assert (names.status_code, names.json()) == (seen.status_code, seen.json())
+            assert names.status_code == seen.status_code
+            assert names.json() == seen.json()
         elif whom.lower() == "ann" and not params:
             assert names.json() == {"names": ["Sol Ring"]}
         return seen
@@ -206,7 +209,8 @@ def see(act, client, supa, conn):  # noqa: F811
 def test_a_friend_sees_cards_and_prices_and_nothing_else(see):
     resp = see("Ben", "aNN")
     body = resp.json()
-    assert (resp.status_code, body["username"]) == (200, "Ann")
+    assert resp.status_code == 200
+    assert body["username"] == "Ann"
     assert [(i["name"], i["quantity"], i["price_usd"], i["value_usd"]) for i in body["items"]] == [
         ("Delver of Secrets // Insectile Aberration", 1, 0.25, 0.25),
         ("Sol Ring", 2, 1.5, 3.0),
@@ -233,7 +237,8 @@ def test_a_friends_collection_is_searched_filtered_and_sorted(see):
     assert names(sort="value_desc") == ["Sol Ri", "Delver"]
     assert names(limit=1, offset=1) == ["Sol Ri"]
     found = see("Ben", "Ann", q="sol").json()
-    assert (found["found"]["copies"], found["totals"]["copies"]) == (2, 3)
+    assert found["found"]["copies"] == 2
+    assert found["totals"]["copies"] == 3
 
 
 def test_a_friends_cards_that_i_do_not_own(see, client, supa):  # noqa: F811
@@ -337,9 +342,8 @@ def hide(client, supa):  # noqa: F811
 def test_a_private_collection_is_closed_to_friends_until_it_is_opened(see, hide):
     assert hide("Ann")["collection_private"] is True
     resp = see("Ben", "aNN")
-    assert (resp.status_code, resp.json()) == (
-        403, {"detail": "Ann keeps their collection private."},
-    )  # fmt: skip
+    assert resp.status_code == 403
+    assert resp.json() == {"detail": "Ann keeps their collection private."}
     assert see("Ann", "Ben").status_code == 200  # hers alone is closed
     assert hide("Ann")["collection_private"] is True  # the same again changes nothing
     assert hide("Ann", False)["collection_private"] is False

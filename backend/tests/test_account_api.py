@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app import auth, db
 from app.main import app
 from tests.fake_supabase import ISSUER, SUPABASE_URL, USER_ID, FakeSupabase
+from tests.readable import count
 
 
 @pytest.fixture
@@ -156,7 +157,8 @@ def test_a_username_can_be_changed_once_a_year(client, supa, conn):
     until = conn.execute(
         "SELECT (changed_on + interval '1 year')::date::text FROM players"
     ).fetchone()[0]
-    assert (now["username"], now["username_locked_until"]) == ("Second_Name", until)
+    assert now["username"] == "Second_Name"
+    assert now["username_locked_until"] == until
     assert not free("Third_Name") and not free("Card_Shark7") and not free("second_name")
     assert free("Second_Name")  # not a change
     changed("360 days")
@@ -191,7 +193,7 @@ def test_a_username_belongs_to_one_player_whatever_the_capitals(client, supa, co
     assert taken.status_code == 409
     assert taken.json() == {"detail": "That username is not available. Try another."}
     assert me(client, other).json()["username"] is None
-    assert conn.execute("SELECT count(*) FROM players").fetchone()[0] == 1
+    assert count(conn, "players") == 1
 
 
 @pytest.mark.parametrize("name", ["admin", "Deck_Wright", "__SUPPORT__"])
@@ -206,13 +208,13 @@ def test_other_usernames_are_refused_without_repeating_them(client, supa, conn, 
     resp = choose(client, supa.token(), bad)
     assert resp.status_code == 422
     assert not bad or bad not in resp.text
-    assert conn.execute("SELECT count(*) FROM players").fetchone()[0] == 0
+    assert count(conn, "players") == 0
 
 
 def test_a_username_is_only_ever_set_for_the_player_in_the_token(client, supa, conn):
     assert choose(client, supa.token(), "Card_Shark7", user_id=OTHER_ID).status_code == 422
     assert client.post("/api/me/username", json={"username": "Card_Shark7"}).status_code == 401
-    assert conn.execute("SELECT count(*) FROM players").fetchone()[0] == 0
+    assert count(conn, "players") == 0
 
 
 def test_no_route_sends_one_player_anothers_email_address(client, supa, conn):
@@ -266,7 +268,7 @@ def test_delete_account_needs_the_exact_confirmation(with_account, supa, conn):
     assert with_account.delete("/api/me", headers=headers).status_code == 422
     resp = with_account.delete("/api/me", params={"confirm": "yes"}, headers=headers)
     assert resp.status_code == 400
-    assert conn.execute("SELECT count(*) FROM auth.users").fetchone()[0] == 2
+    assert count(conn, "auth.users") == 2
 
 
 def test_delete_account_removes_the_token_users_account_only(with_account, supa, conn):

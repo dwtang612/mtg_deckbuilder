@@ -11,6 +11,7 @@ from app.ingest.repository import refresh_browse, sync_printings, upsert_cards
 from app.ingest.scryfall_mapping import map_card, map_printing
 from app.services import swap, trades
 from tests.fake_supabase import USER_ID
+from tests.readable import Held, count, value
 from tests.scryfall_samples import DELVER, SOL_RING, printing
 from tests.test_account_api import client, supa  # noqa: F401
 
@@ -83,18 +84,26 @@ def test_an_offer_shows_both_players_their_own_side(ask):
         ask, give=[copies(RING, 2), copies(RARE)], get=[copies(FLIP, 3)],
         cash_usd="1.25", cash_from_you=False,
     )  # fmt: skip
-    assert (sent["username"], sent["status"], sent["your_turn"]) == ("Ben", "open", False)
-    assert (sent["give_usd"], sent["get_usd"]) == (3.0, 0.75)
+    assert sent["username"] == "Ben"
+    assert sent["status"] == "open"
+    assert sent["your_turn"] is False
+    assert sent["give_usd"] == 3.0
+    assert sent["get_usd"] == 0.75
     assert [(i["name"], i["quantity"], i["price_usd"]) for i in sent["give"]] == [
         ("Sol Ring", 2, 1.5),
         ("Sol Ring", 1, None),  # no price is said, never counted as free
     ]
     (seen,) = ask("Ben", "/api/trades")["trades"]
-    assert (seen["username"], seen["your_turn"]) == ("Ann", True)
-    assert (seen["give"], seen["get"]) == (sent["get"], sent["give"])
-    assert (seen["give_usd"], seen["get_usd"]) == (0.75, 3.0)
-    assert (sent["cash_usd"], sent["cash_from_you"]) == (1.25, False)
-    assert (seen["cash_usd"], seen["cash_from_you"]) == (1.25, True)
+    assert seen["username"] == "Ann"
+    assert seen["your_turn"] is True
+    assert seen["give"] == sent["get"]
+    assert seen["get"] == sent["give"]
+    assert seen["give_usd"] == 0.75
+    assert seen["get_usd"] == 3.0
+    assert sent["cash_usd"] == 1.25
+    assert sent["cash_from_you"] is False
+    assert seen["cash_usd"] == 1.25
+    assert seen["cash_from_you"] is True
     assert ask("Ben", "/api/me")["trade_offers"] == 1
     assert ask("Ann", "/api/me")["trade_offers"] == 0
     # Written out rather than taken from the code: a new field must be shared on purpose.
@@ -113,9 +122,12 @@ def test_prices_are_kept_as_they_were_beside_todays(ask, conn):
     offer(ask, give=[copies(RING, 2)], get=[copies(FLIP)])
     conn.execute("UPDATE printings SET usd = 5 WHERE set_code = 'c21'")
     (seen,) = ask("Ann", "/api/trades")["trades"]
-    assert (seen["give_usd"], seen["give_today_usd"]) == (3.0, 10.0)
-    assert (seen["get_usd"], seen["get_today_usd"]) == (0.25, 0.25)
-    assert (seen["give"][0]["price_usd"], seen["give"][0]["price_today_usd"]) == (1.5, 5.0)
+    assert seen["give_usd"] == 3.0
+    assert seen["give_today_usd"] == 10.0
+    assert seen["get_usd"] == 0.25
+    assert seen["get_today_usd"] == 0.25
+    assert seen["give"][0]["price_usd"] == 1.5
+    assert seen["give"][0]["price_today_usd"] == 5.0
 
 
 def test_accepting_changes_no_collection(ask, conn):
@@ -137,7 +149,8 @@ def test_accepting_changes_no_collection(ask, conn):
 def test_an_offer_goes_back_and_forth_until_one_of_them_ends_it(ask):
     sent = offer(ask, give=[copies(RING)], get=[copies(FLIP, 3)])
     back = answer(ask, "Ben", sent, "change", give=[copies(FLIP)], get=[copies(RING, 2)])
-    assert (back["revision"], back["your_turn"]) == (2, False)
+    assert back["revision"] == 2
+    assert back["your_turn"] is False
     (seen,) = ask("Ann", "/api/trades")["trades"]
     assert seen["your_turn"] and [i["quantity"] for i in seen["give"]] == [2]
     # Ann may not answer the offer she saw before; only the one in force.
@@ -156,9 +169,11 @@ def test_cash_stays_with_who_pays_it_through_a_change(ask):
     back = answer(
         ask, "Ben", sent, "change", give=[], get=[copies(RING)], cash_usd="1.5", cash_from_you=True
     )
-    assert (back["cash_usd"], back["cash_from_you"]) == (1.5, True)
+    assert back["cash_usd"] == 1.5
+    assert back["cash_from_you"] is True
     (seen,) = ask("Ann", "/api/trades")["trades"]
-    assert (seen["cash_usd"], seen["cash_from_you"]) == (1.5, False)
+    assert seen["cash_usd"] == 1.5
+    assert seen["cash_from_you"] is False
 
 
 def test_only_cards_that_are_there_can_be_offered(ask, conn):
@@ -173,7 +188,7 @@ def test_only_cards_that_are_there_can_be_offered(ask, conn):
     )
     nothing = {"id": "99999999-9999-4999-8999-999999999999"}
     assert "that card" in offer(ask, give=[copies(nothing)], expect=409)
-    assert conn.execute("SELECT count(*) FROM trades").fetchone()[0] == 0
+    assert count(conn, "trades") == 0
 
 
 def test_cards_that_are_gone_stop_an_acceptance(ask):
@@ -247,7 +262,7 @@ def test_only_friends_of_this_moment_trade(ask):
 def test_an_offer_expires(ask, conn):
     sent = offer(ask, give=[copies(RING)])
     days = "SELECT round(extract(epoch FROM expires_at - now()) / 86400) FROM trades"
-    assert conn.execute(days).fetchone()[0] == 14
+    assert value(conn, days) == 14
     conn.execute("UPDATE trades SET expires_at = now()")
     assert mine(ask, "Ben") == [("Ann", "expired", False)]
     assert ask("Ben", "/api/me")["trade_offers"] == 0
@@ -263,8 +278,8 @@ def test_changing_an_offer_gives_it_new_time(ask, conn):
     sent = offer(ask, give=[copies(RING)])
     conn.execute("UPDATE trades SET expires_at = now() + interval '1 hour'")
     answer(ask, "Ben", sent, "change", give=[], get=[copies(RING, 2)])
-    left = conn.execute("SELECT expires_at - now() > interval '13 days' FROM trades")
-    assert left.fetchone()[0] is True
+    two_weeks_again = value(conn, "SELECT expires_at - now() > interval '13 days' FROM trades")
+    assert two_weeks_again is True
 
 
 def test_those_that_wait_for_you_come_first(ask):
@@ -307,7 +322,7 @@ def test_offers_are_limited_and_old_ones_thinned_out(ask, conn, monkeypatch):
 )
 def test_offers_that_make_no_sense_are_refused(ask, conn, body):
     ask("Ann", "/api/trades", {"username": "Ben", **body}, 422)
-    assert conn.execute("SELECT count(*) FROM trades").fetchone()[0] == 0
+    assert count(conn, "trades") == 0
 
 
 def test_every_route_needs_sign_in(client):  # noqa: F811
@@ -352,7 +367,7 @@ def test_a_deleted_account_takes_its_trades_along(ask, conn):
     offer(ask, give=[copies(RING)], get=[copies(FLIP)])
     conn.execute("SELECT app_private.delete_account(%s)", (IDS["Ann"],))
     assert ask("Ben", "/api/trades")["trades"] == []
-    assert conn.execute("SELECT count(*) FROM trade_items").fetchone()[0] == 0
+    assert count(conn, "trade_items") == 0
 
 
 # ---------------------------------------------------------------- swapping (version 1.5)
@@ -362,10 +377,10 @@ def agree(ask, who="Ann", whom="Ben", **sides) -> dict:
     return answer(ask, whom, offer(ask, who, whom, **sides), "accept")
 
 
-def holds(conn, who: str) -> dict[str, tuple]:
-    """Set code -> copies, copies with a price of their own, and what those cost."""
+def holds(conn, who: str) -> dict[str, Held]:
+    """What a player has, by set code."""
     return {
-        code: (copies, paid, float(usd))
+        code: Held(copies, paid, float(usd))
         for code, copies, paid, usd in conn.execute(
             "SELECT p.set_code, i.quantity, i.paid_copies, i.paid_usd FROM inventory_items i"
             " JOIN printings p USING (scryfall_id) WHERE user_id = %s",
@@ -378,18 +393,21 @@ def test_cards_change_hands_once_both_say_so(ask, conn):
     trade = agree(ask, give=[copies(RING)], get=[copies(FLIP, 3)])
     before = holds(conn, "Ann"), holds(conn, "Ben")
     said = answer(ask, "Ann", trade, "confirm")
-    assert (said["status"], said["you_confirmed"], said["they_confirmed"]) == (
-        "accepted", True, False,
-    )  # fmt: skip
+    assert said["status"] == "accepted"
+    assert said["you_confirmed"] is True
+    assert said["they_confirmed"] is False
     assert answer(ask, "Ann", trade, "confirm") == said  # a second press is not Ben's
     assert (holds(conn, "Ann"), holds(conn, "Ben")) == before
     # Ben is told that it waits for him; Ann is not told about her own.
-    assert [ask(who, "/api/me")["trade_offers"] for who in ("Ann", "Ben")] == [0, 1]
+    assert ask("Ann", "/api/me")["trade_offers"] == 0
+    assert ask("Ben", "/api/me")["trade_offers"] == 1
 
     done = answer(ask, "Ben", trade, "confirm")
-    assert (done["status"], done["you_confirmed"], done["they_confirmed"]) == ("done", True, True)
-    assert {k: v[0] for k, v in holds(conn, "Ann").items()} == {"c21": 1, "lea": 1, "isd": 3}
-    assert {k: v[0] for k, v in holds(conn, "Ben").items()} == {"c21": 1}
+    assert done["status"] == "done"
+    assert done["you_confirmed"] is True
+    assert done["they_confirmed"] is True
+    assert {k: v.copies for k, v in holds(conn, "Ann").items()} == {"c21": 1, "lea": 1, "isd": 3}
+    assert {k: v.copies for k, v in holds(conn, "Ben").items()} == {"c21": 1}
     after = holds(conn, "Ann"), holds(conn, "Ben")
     for who in ("Ann", "Ben"):
         assert answer(ask, who, trade, "confirm")["status"] == "done"  # and nothing moves again
@@ -410,7 +428,7 @@ def test_only_an_agreed_trade_can_be_confirmed_and_only_by_its_players(ask, conn
     answer(ask, "Ann", trade, "end")  # called off before both had said so
     for who in ("Ann", "Ben"):
         assert "closed" in answer(ask, who, trade, "confirm", 409)
-    assert holds(conn, "Ben") == {"isd": (3, 3, 231.93)}
+    assert holds(conn, "Ben") == {"isd": Held(copies=3, with_own_price=3, cost=231.93)}
 
 
 @pytest.mark.parametrize(("cash", "from_ann"), [("0", True), ("2.01", True), ("2.01", False)])
@@ -433,7 +451,7 @@ def test_what_the_cards_cost_carries_over(ask, conn, cash, from_ann):
     # Ben gave 2 from a pack and 1 at $77.31, which he divides by the prices of what he got.
     got = holds(conn, "Ben")
     cost = Decimal("78.11") - paid
-    assert got["isd"] == (2, 2, 154.62)
+    assert got["isd"] == Held(copies=2, with_own_price=2, cost=154.62)
     assert Decimal(str(got["c21"][2])) + Decimal(str(got["lea"][2])) == cost
     assert got["c21"][2] > got["lea"][2] > 0
 
@@ -442,8 +460,8 @@ def test_more_cash_than_the_cards_cost_leaves_nothing_paid(ask, conn):
     trade = agree(ask, give=[copies(RING)], get=[copies(FLIP)], cash_usd="99", cash_from_you=False)
     answer(ask, "Ann", trade, "confirm")
     answer(ask, "Ben", trade, "confirm")
-    assert holds(conn, "Ann")["isd"] == (1, 1, 0.0)
-    assert holds(conn, "Ben")["c21"] == (1, 1, 176.31)
+    assert holds(conn, "Ann")["isd"] == Held(copies=1, with_own_price=1, cost=0.0)
+    assert holds(conn, "Ben")["c21"] == Held(copies=1, with_own_price=1, cost=176.31)
 
 
 def test_received_copies_join_the_ones_already_owned(ask, conn):
@@ -451,8 +469,8 @@ def test_received_copies_join_the_ones_already_owned(ask, conn):
     trade = agree(ask, get=[copies(FLIP, 2)])  # a gift
     answer(ask, "Ann", trade, "confirm")
     answer(ask, "Ben", trade, "confirm")
-    assert holds(conn, "Ann")["isd"] == (3, 3, 1.0)
-    assert holds(conn, "Ben") == {"isd": (1, 1, 77.31)}
+    assert holds(conn, "Ann")["isd"] == Held(copies=3, with_own_price=3, cost=1.0)
+    assert holds(conn, "Ben") == {"isd": Held(copies=1, with_own_price=1, cost=77.31)}
 
 
 def test_agreed_cards_are_set_aside(ask):
@@ -481,7 +499,8 @@ def test_a_card_that_is_gone_stops_the_whole_swap(ask, conn):
     assert "Ann no longer has enough copies of Sol Ring" in refused
     assert (holds(conn, "Ann"), holds(conn, "Ben")) == before
     (seen,) = ask("Ben", "/api/trades")["trades"]
-    assert (seen["status"], seen["you_confirmed"]) == ("accepted", False)
+    assert seen["status"] == "accepted"
+    assert seen["you_confirmed"] is False
     ask("Ann", "/api/inventory/add", copies(RING))
     assert answer(ask, "Ben", trade, "confirm")["status"] == "done"
 
@@ -534,7 +553,7 @@ def test_no_copy_is_lost_doubled_or_promised_twice_at_once(ask, conn, monkeypatc
                     for w in ("Ann", n)]  # fmt: skip
             assert all(pool.map(lambda job: tried(*job, "confirm"), jobs))
             assert conn.execute(count).fetchall() == all_copies
-            assert holds(conn, "Ann")["isd"][0] == 2 and "c21" not in holds(conn, "Ann")
+            assert holds(conn, "Ann")["isd"].copies == 2 and "c21" not in holds(conn, "Ann")
             for n in ("Ben", "Cat"):  # and back again
                 back = agree(ask, n, "Ann", give=[copies(RING)], get=[copies(FLIP)])
                 answer(ask, n, back, "confirm")
