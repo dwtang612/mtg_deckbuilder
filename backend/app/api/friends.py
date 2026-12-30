@@ -18,13 +18,12 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.api.account import CurrentUser
 from app.api.cards import PART
-from app.api.inventory import Listing
+from app.api.inventory import SUGGEST, Listing, NamesOf
 from app.api.limits import free_rate_limit, require_https
 from app.db import get_pool
 from app.services import inventory as inv
 from app.services import trades
 from app.services.friendship import find_friend, lock_pair
-from app.services.suggestions import suggest_names
 
 MAX_WAITING = 50  # unanswered requests of one player, so nobody can write to everybody
 
@@ -146,15 +145,16 @@ def friend_collection(
 
 @router.get("/collection/names")
 def friend_names(
-    username: Annotated[str, Query(pattern=USERNAME)], user: CurrentUser, q: PART
+    username: Annotated[str, Query(pattern=USERNAME)],
+    user: CurrentUser,
+    q: PART,
+    of: NamesOf = "cards",
 ) -> dict[str, Any]:
-    """Up to 8 names of cards a friend owns, to offer while typing. Refused exactly as their
-    collection is."""
+    """Up to 8 names of cards a friend owns, or of their sets, to offer while typing.
+    Refused exactly as their collection is."""
     with get_pool().connection() as conn:
         try:
-            return {
-                "names": suggest_names(conn, q, _open_friend(conn, user.id, username)["user_id"])
-            }
+            return {"names": SUGGEST[of](conn, q, _open_friend(conn, user.id, username)["user_id"])}
         except inv.InventoryError as exc:
             raise HTTPException(exc.status, exc.message) from None
 

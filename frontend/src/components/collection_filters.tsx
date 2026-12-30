@@ -99,36 +99,49 @@ export function CollectionFilters({
         type={type}
         choose={choose}
         first={
-          <Field label="Finish" className="max-sm:col-span-4">
-            <select
-              className="field"
-              data-on={search.finish !== ""}
-              value={search.finish}
-              onChange={(e) => choose({ finish: e.target.value })}
-            >
-              <option value="">{any("Finish")}</option>
-              {options(FINISHES)}
-            </select>
-          </Field>
+          <SearchBox
+            label="Set"
+            labelHidden="phone"
+            placeholder="Set name or code"
+            className="min-w-0 max-sm:col-span-6"
+            source={friend ? "friend_sets" : "my_sets"}
+            friend={friend}
+            value={search.set}
+            onType={(set) => type({ set })}
+            onChoose={(set) => choose({ set })}
+          />
         }
         second={
-          friend ? (
-            <Toggle
-              label="I don't own"
-              title="Only cards you do not own yourself"
-              className="max-sm:col-span-4"
-              on={search.missing === "1"}
-              onChange={(on) => choose({ missing: on ? "1" : "" })}
-            />
-          ) : (
-            <Toggle
-              label={phone ? "Extras" : "Extras: 2 or more"}
-              title="Only cards you own two or more copies of, in any printing"
-              className="max-sm:col-span-4"
-              on={search.extras === "1"}
-              onChange={(on) => choose({ extras: on ? "1" : "" })}
-            />
-          )
+          <>
+            <Field label="Finish" className="max-sm:col-span-6">
+              <select
+                className="field"
+                data-on={search.finish !== ""}
+                value={search.finish}
+                onChange={(e) => choose({ finish: e.target.value })}
+              >
+                <option value="">{any("Finish")}</option>
+                {options(FINISHES)}
+              </select>
+            </Field>
+            {friend ? (
+              <Toggle
+                label="I don't own"
+                title="Only cards you do not own yourself"
+                className="max-sm:col-span-6"
+                on={search.missing === "1"}
+                onChange={(on) => choose({ missing: on ? "1" : "" })}
+              />
+            ) : (
+              <Toggle
+                label="Extras: 2 or more"
+                title="Only cards you own two or more copies of, in any printing"
+                className="max-sm:col-span-6"
+                on={search.extras === "1"}
+                onChange={(on) => choose({ extras: on ? "1" : "" })}
+              />
+            )}
+          </>
         }
       />
     </>

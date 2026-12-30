@@ -24,6 +24,14 @@ export const GROUPS = [
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: "1.7.0",
+    day: "2026-12-29",
+    title: "See your cards of one set",
+    added: [
+      "Collections, yours and a friend's, have a set filter. Type a set's name or code: it completes the names of the sets in that collection when you press Tab.",
+    ],
+  },
+  {
     version: "1.6.0",
     day: "2026-12-29",
     title: "Made for your phone, and better filters",

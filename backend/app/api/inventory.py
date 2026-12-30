@@ -23,6 +23,7 @@ from app.db import get_pool
 from app.services import dashboard as dash
 from app.services import inventory as inv
 from app.services.collection_import import Mode, Prices, import_collection
+from app.services.sets import suggest_sets
 from app.services.suggestions import suggest_names
 
 router = APIRouter(
@@ -85,6 +86,10 @@ class DeleteRequest(BaseModel):
     entries: Annotated[list[OwnedEntry], Field(min_length=1, max_length=1000)]
 
 
+NamesOf = Annotated[Literal["cards", "sets"], Query(description="whose names: cards or sets")]
+SUGGEST = {"cards": suggest_names, "sets": suggest_sets}
+
+
 def _run(fn, *args) -> Any:
     try:
         with get_pool().connection() as conn:
@@ -112,6 +117,7 @@ def _listing(
     min_price: cards.MIN_PRICE = None,
     max_price: cards.MAX_PRICE = None,
     rarity: cards.RARITY = None,
+    set_code: cards.SET = None,
     finish: inv.Finish | None = None,
     condition: inv.Condition | None = None,
     extras: Annotated[bool, Query(description="only cards with two copies or more")] = False,
@@ -137,7 +143,9 @@ def _listing(
         identity_all=identity_all,
         min_cmc=min_cmc,
     )
-    filters = inv.Filters(where, values, rarity, finish, condition, min_price, max_price, extras)
+    filters = inv.Filters(
+        where, values, rarity, finish, condition, min_price, max_price, extras, in_set=set_code
+    )
     return {"q": q, "filters": filters, "limit": limit, "offset": offset, "sort": sort}
 
 
@@ -152,9 +160,10 @@ def list_collection(user: CurrentUser, listing: Listing) -> dict[str, Any]:
 
 
 @router.get("/names")
-def names(user: CurrentUser, q: cards.PART) -> dict[str, Any]:
-    """Up to 8 names of cards you own to offer while typing, the likeliest first."""
-    return {"names": _run(lambda c: suggest_names(c, q, user.id))}
+def names(user: CurrentUser, q: cards.PART, of: NamesOf = "cards") -> dict[str, Any]:
+    """Up to 8 names of cards you own, or of their sets, to offer while typing, the likeliest
+    first."""
+    return {"names": _run(SUGGEST[of], q, user.id)}
 
 
 @router.post("/add")

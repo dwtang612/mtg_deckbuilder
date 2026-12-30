@@ -16,6 +16,8 @@ import { collectionOrders } from "./sorting";
 /** A search of the player's own cards, as typed: what describes the card, and the copy. */
 export interface CollectionSearch extends Filters {
   q: string;
+  /** A set's code, or its name or part of it. */
+  set: string;
   finish: string;
   /** "1" in the player's own collection: only cards they have two or more of. */
   extras: string;
@@ -23,11 +25,11 @@ export interface CollectionSearch extends Filters {
   missing: string;
 }
 export const EVERYTHING: CollectionSearch = {
-  ...NO_FILTERS, q: "", finish: "", extras: "", missing: "",
+  ...NO_FILTERS, q: "", set: "", finish: "", extras: "", missing: "",
 };
 
 /** How many filters are on, not counting the words searched for. */
-export const filtersOn = (s: CollectionSearch) => activeFilters(s, s.finish, s.extras, s.missing);
+export const filtersOn = (s: CollectionSearch) => activeFilters(s, s.set.trim(), s.finish, s.extras, s.missing);
 export const isFiltered = (s: CollectionSearch) => Boolean(s.q.trim() || filtersOn(s));
 
 /** What a collection page shows: which cards, in which order and from where, and how. */
@@ -52,6 +54,7 @@ export function readShown(
     search: {
       q: readWords(params, "q", 100),
       ...readFilters(params),
+      set: readWords(params, "set", 100),
       finish: readOneOf(params, "finish", Object.keys(FINISHES)),
       extras: friend ? "" : readOneOf(params, "extras", ["1"]),
       missing: friend ? readOneOf(params, "missing", ["1"]) : "",
@@ -78,6 +81,7 @@ export function collectionQuery(
   });
   addFilters(params, search);
   if (search.q.trim()) params.set("q", search.q.trim());
+  if (search.set.trim()) params.set("set", search.set.trim());
   if (search.finish) params.set("finish", search.finish);
   if (search.extras) params.set("extras", "true");
   if (search.missing) params.set("missing", "true");

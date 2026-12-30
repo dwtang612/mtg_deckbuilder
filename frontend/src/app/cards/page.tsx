@@ -130,6 +130,7 @@ function Cards() {
           filters={search}
           type={type}
           choose={choose}
+          thirds={signedIn}
           first={
             signedIn && (
               <Field label="In your collection" className="max-sm:col-span-4">

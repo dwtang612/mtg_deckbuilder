@@ -29,18 +29,20 @@ export function useAny() {
 
 /** What describes a card, for the card search and the collection alike. Beside the results where
  *  there is room, else above them: the page's grid has this first column. On a phone all of it stands
- *  in four short lines of a grid of twelve, each filter with its name inside it. A page's own filters
- *  are `first` and `second`, beside the rules text. */
+ *  in a few short lines of a grid of twelve, each filter with its name inside it. A page's own filters
+ *  are `first` and `second`, after the rules text; `thirds`: all three share a line there. */
 export function CardFilters({
   filters,
   type,
   choose,
+  thirds = false,
   first,
   second,
 }: {
   filters: Filters;
   type: (change: Partial<Filters>) => void; // typing: waits for a pause
   choose: (change: Partial<Filters>) => void; // applies at once
+  thirds?: boolean;
   first?: ReactNode;
   second: ReactNode;
 }) {
@@ -107,7 +109,7 @@ export function CardFilters({
           {options(FORMATS)}
         </select>
       </Field>
-      <Field label="Rules text contains" className={first ? "max-sm:col-span-4" : "max-sm:col-span-6"}>
+      <Field label="Rules text contains" className={thirds ? "max-sm:col-span-4" : "max-sm:col-span-6"}>
         <input
           className="field"
           data-on={filters.text.trim() !== ""}

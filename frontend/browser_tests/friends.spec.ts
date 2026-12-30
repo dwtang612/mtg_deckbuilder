@@ -128,6 +128,13 @@ test("a friend's collection can show only what you do not own", async ({ page, s
   await page.getByRole("button", { name: "I don't own" }).click();
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText("Test Bolt");
+  const set = page.getByLabel("Set", { exact: true });
+  await set.fill("tes"); // the names of their sets, not of ours
+  await expect(page.getByTestId("rest")).toHaveText("test Set");
+  await page.keyboard.press("Tab");
+  await expect(page).toHaveURL(/missing=1/);
+  await expect(page).toHaveURL(/set=Test\+Set/);
+  await expect(cards).toHaveCount(1);
 });
 
 test("a collection closes as soon as two players are no longer friends", async ({ page, site }) => {
