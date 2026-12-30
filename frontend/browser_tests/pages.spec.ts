@@ -341,7 +341,7 @@ test("the timeline opens on the next set, and shows any other when its name is p
   await expect(timeline).toContainText("Out in 44 days, 21 cards shown so far");
   await timeline.getByRole("button", { name: /^Far Set/ }).click();
   await expect(timeline).toContainText("Out in 107 days, no cards shown yet");
-  await expect(timeline.getByRole("link")).toHaveCount(0);
+  await expect(timeline.getByRole("link")).toBeAbsent();
   await timeline.getByRole("button", { name: "Set with quite a long name (Nov 20, 2026)" }).click();
   await expect(timeline).toContainText("Out for 33 days, 21 cards");
   await timeline.getByRole("button", { name: /^Newest Set/ }).click();
@@ -394,7 +394,7 @@ test("arrows slide the timeline's cards, and are only there when some are out of
   await expect(on).toBeEnabled();
   await page.getByRole("button", { name: /^Small Set/ }).click();
   await expect(page.getByRole("list", { name: "Cards of Small Set" })).toBeVisible();
-  await expect(on).toHaveCount(0);
+  await expect(on).toBeAbsent();
   await page.getByRole("button", { name: /^Next Set/ }).click();
   await expect(on).toBeEnabled();
   await page.setViewportSize({ width: 390, height: 800 });
@@ -415,7 +415,7 @@ test("a phone's timeline begins at the next set", async ({ page, site }) => {
 test("the home page goes on without a timeline", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Most played spells" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Set releases" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Set releases" })).toBeAbsent();
 });
 
 test("a search typed before the page has started is not lost", async ({ page }) => {
@@ -442,7 +442,7 @@ test("the search under the menu works from any page", async ({ page }) => {
   await box.press("Tab");
   await expect(page).toHaveURL("/cards/?q=Test+Bolt");
   await expect(page.getByLabel("Card name or set code")).toHaveValue("Test Bolt");
-  await expect(box).toHaveCount(0); // the page's own search is enough
+  await expect(box).toBeAbsent(); // the page's own search is enough
   await page.goto("/updates/");
   await box.fill("ring");
   await box.press("Enter"); // the text as typed

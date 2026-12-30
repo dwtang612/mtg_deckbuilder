@@ -41,13 +41,11 @@ def test_a_manabox_export_maps_every_field():
     assert first == cc.ImportRow(
         2, "Sol Ring", UUID(ID), "c21", "263", "nonfoil", "NM", "en", 2, Decimal("1.10")
     )
-    assert (second.name, second.scryfall_id, second.finish, second.condition, second.language) == (
-        "Nashi, Searcher in the Dark",
-        None,
-        "foil",
-        "LP",
-        "ja",
-    )
+    assert second.name == "Nashi, Searcher in the Dark"
+    assert second.scryfall_id is None
+    assert second.finish == "foil"
+    assert second.condition == "LP"
+    assert second.language == "ja"
 
 
 @pytest.mark.parametrize(
@@ -64,7 +62,10 @@ def test_headers_are_found_whatever_the_spelling(header):
     parsed = cc.parse_collection_csv(header + "\n" + sep.join(["Sol Ring", "C21", "263", "3"]))
     assert parsed.problems == []
     row = parsed.rows[0]
-    assert (row.name, row.set_code, row.number, row.quantity) == ("Sol Ring", "c21", "263", 3)
+    assert row.name == "Sol Ring"
+    assert row.set_code == "c21"
+    assert row.number == "263"
+    assert row.quantity == 3
 
 
 def test_a_file_without_a_card_column_is_refused():
@@ -130,7 +131,8 @@ def test_each_unusable_row_is_reported_with_its_line_and_reason(line, code):
     parsed = cc.parse_collection_csv(text)
     assert len(parsed.rows) == 1
     [problem] = parsed.problems
-    assert (problem.line, problem.code) == (3, code)
+    assert problem.line == 3
+    assert problem.code == code
     assert problem.message == cc.MESSAGES[code]
     assert problem.name is None or len(problem.name) <= cc.MAX_NAME_LENGTH
 
@@ -138,7 +140,9 @@ def test_each_unusable_row_is_reported_with_its_line_and_reason(line, code):
 def test_a_broken_scryfall_id_falls_back_to_the_other_identifiers():
     parsed = cc.parse_collection_csv("Scryfall ID,Set code,Collector number\nnot-an-id,C21,263")
     row = parsed.rows[0]
-    assert (row.scryfall_id, row.set_code, row.number) == (None, "c21", "263")
+    assert row.scryfall_id is None
+    assert row.set_code == "c21"
+    assert row.number == "263"
     only_id = cc.parse_collection_csv("Scryfall ID,Name\nnot-an-id,")
     assert only_id.problems[0].code == "no_card"
 

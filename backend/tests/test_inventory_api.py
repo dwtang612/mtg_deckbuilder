@@ -15,6 +15,7 @@ from app.main import app
 from app.services import collection_import
 from app.services import inventory as inv
 from tests.fake_supabase import ISSUER, SUPABASE_URL, FakeSupabase
+from tests.readable import Paid
 from tests.scryfall_samples import DELVER, FIRE_ICE, SOL_RING, printing
 
 OTHER_USER = "4b1d2c3e-0000-4000-8000-00000000beef"
@@ -113,7 +114,9 @@ def test_finish_condition_and_language_make_separate_entries(client):
     add(client, set="c21", number="263", language="ja")
     add(client, set="c21", number="263", language="tlh")  # Klingon exists on Scryfall
     totals = collection(client)["totals"]
-    assert (totals["entries"], totals["copies"], totals["cards"]) == (5, 5, 1)
+    assert totals["entries"] == 5
+    assert totals["copies"] == 5
+    assert totals["cards"] == 1
 
 
 def test_a_finish_the_printing_never_had_is_refused(client):
@@ -277,7 +280,8 @@ def test_extras_are_cards_with_two_copies_over_all_printings(client, other):
     add(client, set="cmm", number="400")
     found = collection(client, extras=True)
     assert [i["code"] for i in found["items"]] == ["C21 263", "CMM 400"]
-    assert (found["found"]["copies"], found["totals"]["copies"]) == (2, 3)
+    assert found["found"]["copies"] == 2
+    assert found["totals"]["copies"] == 3
     assert [i["code"] for i in collection(client, extras=True, q="cmm")["items"]] == ["CMM 400"]
 
 
@@ -333,13 +337,13 @@ def test_card_search_knows_what_i_own_and_tells_nobody_else(client, other, conn)
         found = client.get("/api/cards/printings", params=params, headers=headers).json()
         return {p["set_code"] for p in found["printings"]}
 
-    assert (names(owned="true"), names(owned="false")) == ({"Sol"}, {"Delver", "Fire"})
-    assert (names(other, owned="true"), names(other, owned="false")) == (
-        {"Delver"},
-        {"Sol", "Fire"},
-    )
+    assert names(owned="true") == {"Sol"}
+    assert names(owned="false") == {"Delver", "Fire"}
+    assert names(other, owned="true") == {"Delver"}
+    assert names(other, owned="false") == {"Sol", "Fire"}
     # in the list of printings it is about that very printing
-    assert (codes(owned="true"), codes(owned="false")) == ({"C21"}, {"CMM", "ISD"})
+    assert codes(owned="true") == {"C21"}
+    assert codes(owned="false") == {"CMM", "ISD"}
     assert codes(other, owned="true") == {"ISD"}
     assert names(owned="true", type="creature") == set()
     remove(client, set="c21", number="263")  # at once, not after the hour other answers are kept
@@ -398,7 +402,8 @@ def test_every_column_sorts_both_ways_with_empty_cells_last(client):
     }
     assert {f"{c}_{way}" for c in expected for way in ("asc", "desc")} == set(inv.SORTS)
     for column, (up, down) in expected.items():
-        assert (order(f"{column}_asc"), order(f"{column}_desc")) == (up, down), column
+        assert order(f"{column}_asc") == up, column
+        assert order(f"{column}_desc") == down, column
     for sort in inv.SORTS:  # pages neither repeat nor skip
         assert "".join(order(sort, limit=1, offset=n) for n in range(4)) == order(sort)
     assert collection(client)["items"] == collection(client, sort="name_asc")["items"]
@@ -551,7 +556,9 @@ def test_import_needs_sign_in(client):
 
 def test_the_default_is_a_preview_that_writes_nothing(client):
     report = upload(client, FILE).json()
-    assert (report["mode"], report["dry_run"], report["committed"]) == ("replace", True, False)
+    assert report["mode"] == "replace"
+    assert report["dry_run"] is True
+    assert report["committed"] is False
     assert report["importing"] == {
         "rows": 3, "entries": 3, "copies": 4, "merged_rows": 0, "copies_with_price": 0,
     }  # fmt: skip
@@ -730,11 +737,11 @@ def set_price(client, paid_each, headers=None, **body):
     return client.post("/api/inventory/price", json=body, headers=headers)
 
 
-def paid(client, headers=None) -> list[tuple]:
-    """(copies, copies with a price, total paid, average, gain) per entry."""
+def paid(client, headers=None) -> list[Paid]:
+    """What each entry cost."""
     fields = ("quantity", "paid_copies", "paid_usd", "paid_each_usd", "gain_usd")
     return [
-        tuple(i[f] if i[f] is None else round(i[f], 2) for f in fields)
+        Paid(*(i[f] if i[f] is None else round(i[f], 2) for f in fields))
         for i in collection(client, headers)["items"]
     ]
 
@@ -742,18 +749,19 @@ def paid(client, headers=None) -> list[tuple]:
 def test_different_prices_average_and_the_rest_come_from_packs(client):
     add(client, **RING, paid_each="0.79")
     add(client, **RING, paid_each="1.29")
-    assert paid(client) == [(2, 2, 2.08, 1.04, 0.92)]
+    assert paid(client) == [Paid(copies=2, with_own_price=2, total=2.08, each=1.04, gain=0.92)]
     add(client, **RING, quantity=3)  # no price: 1/15 of a $6 pack each, 1.20 together
-    assert paid(client) == [(5, 2, 3.28, 0.66, 4.22)]
+    assert paid(client) == [Paid(copies=5, with_own_price=2, total=3.28, each=0.66, gain=4.22)]
     held = client.get(f"/api/inventory/cards/{SOL_RING['oracle_id']}").json()["items"][0]
-    assert (held["paid_usd"], held["paid_copies"]) == (3.28, 2)
+    assert held["paid_usd"] == 3.28
+    assert held["paid_copies"] == 2
 
 
 def test_a_loss_is_negative_and_free_is_a_price(client):
     add(client, **RING, paid_each="5")
-    assert paid(client) == [(1, 1, 5.0, 5.0, -3.5)]
+    assert paid(client) == [Paid(copies=1, with_own_price=1, total=5.0, each=5.0, gain=-3.5)]
     set_price(client, 0)
-    assert paid(client) == [(1, 1, 0.0, 0.0, 1.5)]
+    assert paid(client) == [Paid(copies=1, with_own_price=1, total=0.0, each=0.0, gain=1.5)]
 
 
 def test_totals_compare_only_copies_with_a_price_today(client):
@@ -761,9 +769,11 @@ def test_totals_compare_only_copies_with_a_price_today(client):
     add(client, set="cmm", number="400")  # from a pack: gain 0.89 - 0.40
     add(client, set="isd", number="51", finish="foil", paid_each="3")  # no price today
     totals = collection(client)["totals"]
-    assert (totals["paid_usd"], totals["paid_copies"]) == (5.4, 3)
-    assert (totals["gain_usd"], totals["gain_copies"]) == (1.49, 3)
-    assert (1, 1, 3.0, 3.0, None) in paid(client)
+    assert totals["paid_usd"] == 5.4
+    assert totals["paid_copies"] == 3
+    assert totals["gain_usd"] == 1.49
+    assert totals["gain_copies"] == 3
+    assert Paid(copies=1, with_own_price=1, total=3.0, each=3.0, gain=None) in paid(client)
 
 
 def test_removing_takes_unpriced_copies_first_then_the_average(client):
@@ -771,9 +781,9 @@ def test_removing_takes_unpriced_copies_first_then_the_average(client):
     add(client, **RING, paid_each="3.00")
     add(client, **RING, quantity=2)
     remove(client, **RING, quantity=2)
-    assert paid(client) == [(4, 4, 6.0, 1.5, 0.0)]
+    assert paid(client) == [Paid(copies=4, with_own_price=4, total=6.0, each=1.5, gain=0.0)]
     remove(client, **RING, quantity=1)
-    assert paid(client) == [(3, 3, 4.5, 1.5, 0.0)]
+    assert paid(client) == [Paid(copies=3, with_own_price=3, total=4.5, each=1.5, gain=0.0)]
     assert remove(client, **RING, quantity=3).json()["quantity"] == 0
 
 
@@ -781,10 +791,12 @@ def test_a_price_can_be_corrected_and_forgotten(client, other):
     add(client, **RING, quantity=2)
     add(client, **RING, headers=other, paid_each="9")
     assert set_price(client, "2.25").json()["quantity"] == 2
-    assert paid(client) == [(2, 2, 4.5, 2.25, -1.5)]
-    assert paid(client, other) == [(1, 1, 9.0, 9.0, -7.5)]  # another player's is untouched
+    assert paid(client) == [Paid(copies=2, with_own_price=2, total=4.5, each=2.25, gain=-1.5)]
+    # another player's is untouched
+    assert paid(client, other) == [Paid(copies=1, with_own_price=1, total=9.0, each=9.0, gain=-7.5)]
     assert set_price(client, None).status_code == 200
-    assert paid(client) == [(2, 0, 0.8, 0.4, 2.2)]  # back to a pack's price
+    # back to a pack's price
+    assert paid(client) == [Paid(copies=2, with_own_price=0, total=0.8, each=0.4, gain=2.2)]
     assert set_price(client, "1", set="cmm", number="400").status_code == 404
 
 
@@ -814,11 +826,11 @@ def test_import_records_prices_and_reports_the_ones_it_cannot_use(client):
     assert report["unused_prices"]["by_reason"] == {"bad_price": 1, "other_currency": 1}
     assert [i["line"] for i in report["unused_prices"]["items"]] == [4, 5]
     assert "cheap" not in str(report)
-    assert (2, 2, 2.08, 1.04, 0.92) in paid(client)
+    assert Paid(copies=2, with_own_price=2, total=2.08, each=1.04, gain=0.92) in paid(client)
     again = upload(client, text, prices="file", dry_run="false").json()["changes"]
     assert again == {"added": 0, "changed": 0, "unchanged": 3, "removed": 0}
     upload(client, text, mode="add", prices="file", dry_run="false")
-    assert (4, 4, 4.16, 1.04, 1.84) in paid(client)
+    assert Paid(copies=4, with_own_price=4, total=4.16, each=1.04, gain=1.84) in paid(client)
 
 
 def test_replacing_from_a_file_without_prices_keeps_them(client):
@@ -826,32 +838,35 @@ def test_replacing_from_a_file_without_prices_keeps_them(client):
     same = csv_file("Sol Ring,C21,263,normal,3,,,")
     assert upload(client, same, dry_run="false").json()["changes"]["unchanged"] == 1
     upload(client, csv_file("Sol Ring,C21,263,normal,2,,,"), dry_run="false")
-    assert paid(client) == [(2, 2, 4.0, 2.0, -1.0)]
+    assert paid(client) == [Paid(copies=2, with_own_price=2, total=4.0, each=2.0, gain=-1.0)]
     upload(client, csv_file("Sol Ring,C21,263,normal,5,,,"), dry_run="false")
-    assert paid(client) == [(5, 2, 5.2, 1.04, 2.3)]
+    assert paid(client) == [Paid(copies=5, with_own_price=2, total=5.2, each=1.04, gain=2.3)]
     # a file that has the column decides, blanks included; a price alone counts as a change
     blank = PRICED + "\nSol Ring,C21,263,normal,5,,,,,"
     assert upload(client, blank, prices="file").json()["changes"]["changed"] == 1
-    assert paid(client) == [(5, 2, 5.2, 1.04, 2.3)]  # that was the preview
+    # that was the preview
+    assert paid(client) == [Paid(copies=5, with_own_price=2, total=5.2, each=1.04, gain=2.3)]
     upload(client, blank, prices="file", dry_run="false")
-    assert paid(client) == [(5, 0, 2.0, 0.4, 5.5)]
+    assert paid(client) == [Paid(copies=5, with_own_price=0, total=2.0, each=0.4, gain=5.5)]
 
 
 def test_another_apps_prices_are_read_only_when_asked(client):
     """ManaBox fills in the market price of the day, which nobody paid."""
     text = PRICED + "\nSol Ring,C21,263,normal,3,,,,61.42,USD\nSol Ring,CMM,400,normal,1,,,,x,USD"
     report = upload(client, text, dry_run="false").json()
-    assert (report["prices"], report["file_prices"]) == ("pack", 3)
+    assert report["prices"] == "pack"
+    assert report["file_prices"] == 3
     assert report["importing"]["copies_with_price"] == 0
     assert report["unused_prices"]["rows"] == 0  # none was wanted
-    assert (3, 0, 1.2, 0.4, 3.3) in paid(client)
+    assert Paid(copies=3, with_own_price=0, total=1.2, each=0.4, gain=3.3) in paid(client)
     report = upload(client, text, prices="file", dry_run="false").json()
-    assert (report["prices"], report["file_prices"]) == ("file", 3)
-    assert (3, 3, 184.26, 61.42, -179.76) in paid(client)
+    assert report["prices"] == "file"
+    assert report["file_prices"] == 3
+    assert Paid(copies=3, with_own_price=3, total=184.26, each=61.42, gain=-179.76) in paid(client)
     # A price given here survives a later import that does not read prices, and is counted.
     report = upload(client, text, prices="pack", dry_run="false").json()
     assert report["importing"]["copies_with_price"] == 3
-    assert (3, 3, 184.26, 61.42, -179.76) in paid(client)
+    assert Paid(copies=3, with_own_price=3, total=184.26, each=61.42, gain=-179.76) in paid(client)
     assert upload(client, text, prices="guess").status_code == 422
 
 
@@ -867,8 +882,10 @@ def test_all_prices_are_forgotten_only_when_confirmed_and_only_mine(client, othe
     done = client.post(url, params={"confirm": "all-prices"})
     assert done.json() == {"changed_entries": 1}  # the other had no price to forget
     totals = collection(client)["totals"]
-    assert (totals["paid_usd"], totals["paid_copies"], totals["copies"]) == (1.2, 0, 3)
-    assert paid(client, other) == [(1, 1, 9.0, 9.0, -7.5)]
+    assert totals["paid_usd"] == 1.2
+    assert totals["paid_copies"] == 0
+    assert totals["copies"] == 3
+    assert paid(client, other) == [Paid(copies=1, with_own_price=1, total=9.0, each=9.0, gain=-7.5)]
     assert upload(client, text, dry_run="false").json()["prices"] == "file"  # an export undoes it
     assert collection(client)["totals"]["paid_usd"] == 18.4
 
@@ -876,8 +893,12 @@ def test_all_prices_are_forgotten_only_when_confirmed_and_only_mine(client, othe
 def test_a_pack_price_is_never_written_down(client, conn):
     """It is worked out when read: an export leaves it out, so importing cannot make it a fact."""
     add(client, **RING, quantity=2)
-    assert paid(client) == [(2, 0, 0.8, 0.4, 2.2)]
-    assert conn.execute("SELECT paid_copies, paid_usd FROM inventory_items").fetchone() == (0, 0)
+    assert paid(client) == [Paid(copies=2, with_own_price=0, total=0.8, each=0.4, gain=2.2)]
+    copies_with_own_price, paid_usd = conn.execute(
+        "SELECT paid_copies, paid_usd FROM inventory_items"
+    ).fetchone()
+    assert copies_with_own_price == 0
+    assert paid_usd == 0
     assert "0.4" not in client.get("/api/inventory/export").text
 
 

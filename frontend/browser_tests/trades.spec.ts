@@ -23,7 +23,7 @@ test("a trade is put together from both collections, and sent", async ({ page, s
   await page.getByRole("button", { name: "More for Ann" }).click();
   await page.getByRole("link", { name: "Offer Ann a trade" }).click();
   await expect(page).toHaveURL("/trades/offer/?player=Ann");
-  await expect(page.getByRole("dialog", { name: "Friends" })).toHaveCount(0); // out of the way
+  await expect(page.getByRole("dialog", { name: "Friends" })).toBeAbsent(); // out of the way
   const send = offer(page).getByRole("button", { name: "Send offer" });
   await expect(send).toBeDisabled();
 
@@ -56,7 +56,7 @@ test("a trade is put together from both collections, and sent", async ({ page, s
   await expect(page).toHaveURL("/trades/");
   const sent = page.getByRole("region", { name: "Waiting for their answer" });
   await expect(sent.getByRole("article", { name: "Trade with Ann" })).toContainText("open until Jan 6, 2027");
-  await expect(sent.getByRole("button", { name: "Accept" })).toHaveCount(0);
+  await expect(sent.getByRole("button", { name: "Accept" })).toBeAbsent();
   const key = { finish: "nonfoil", condition: "NM", language: "en", quantity: 2 };
   expect(site.offers).toEqual([{ path: "new", body: {
     username: "Ann", cash_usd: "1.60", cash_from_you: false,
@@ -97,7 +97,7 @@ test("an agreed trade is finished once both have said they traded", async ({ pag
   await card.getByRole("button", { name: "We traded" }).click();
   await card.getByRole("button", { name: "Yes, we traded" }).click();
   await expect(card).toContainText("Both collections change once Ann says so too");
-  await expect(card.getByRole("button", { name: "We traded" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "We traded" })).toBeAbsent();
   await expect(card.getByRole("button", { name: "Call off" })).toBeVisible();
 
   // The other way round: Ann said so first, and it waits for the player.
@@ -112,7 +112,7 @@ test("an agreed trade is finished once both have said they traded", async ({ pag
   await waiting.getByRole("button", { name: "Yes, we traded" }).click();
   await expect(page.getByText("You and Ann have traded, and both collections are up to date.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Past" })).toContainText("Ann · Traded Dec 22, 2026");
-  await expect(page.getByRole("region", { name: "Agreed" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Agreed" })).toBeAbsent();
 });
 
 test("a swap that cannot be made says why, and stays agreed", async ({ page, site }) => {
@@ -157,7 +157,7 @@ test("declining and taking back are asked about first, and end up under past tra
     await trade.getByRole("button", { name: "Keep" }).click();
     await trade.getByRole("button", { name: what }).click();
     await trade.getByRole("button", { name: `${what} for good` }).click();
-    await expect(trade).toHaveCount(0);
+    await expect(trade).toBeAbsent();
   }
   const past = page.getByRole("region", { name: "Past" });
   await expect(past).toContainText("Ann · Declined Dec 22, 2026");
@@ -190,7 +190,7 @@ test("nothing can be picked from a private collection, only what its owner put i
   await page.getByRole("link", { name: "Offer Ann a trade" }).click();
   await cards(page).getByRole("button", { name: "Their cards" }).click();
   await expect(cards(page)).toContainText("Ann keeps their collection private, so only they can add");
-  await expect(cards(page).getByLabel(/^Search /)).toHaveCount(0);
+  await expect(cards(page).getByLabel(/^Search /)).toBeAbsent();
 
   const trade = site.trade([], [site.friendCards[0]!], { private: true });
   await page.goto(`/trades/offer/?trade=${trade.id}`);

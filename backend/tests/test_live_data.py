@@ -19,6 +19,7 @@ from app.ingest.scryfall_mapping import SKIPPED_LAYOUTS
 from app.main import app
 from app.services.deck_validation import check_decklist, lookup_cards
 from app.services.search import SearchFilters, search_cards
+from tests.readable import count
 
 pytestmark = pytest.mark.live
 
@@ -79,7 +80,7 @@ def test_cards_scryfall_shows_by_a_memorabilia_printing_are_present(live_conn):
         ).fetchall()
     }
     assert found == set(names)
-    assert live_conn.execute("SELECT count(*) FROM cards").fetchone()[0] > 34_900
+    assert count(live_conn, "cards") > 34_900
 
 
 def test_memorabilia_only_objects_stay_out(live_conn):
@@ -143,15 +144,15 @@ def test_sol_ring_has_many_printings_and_the_card_price_is_the_cheapest(live_con
 
 
 def test_set_code_and_collector_number_name_one_printing(live_conn):
-    dupes = live_conn.execute(
-        "SELECT count(*) FROM (SELECT 1 FROM printings"
-        " GROUP BY set_code, collector_number HAVING count(*) > 1) d"
-    ).fetchone()[0]
-    assert dupes == 0  # also enforced by a unique index; this states the data assumption
-    codes = live_conn.execute(
-        "SELECT count(*) FROM printings WHERE set_code <> lower(set_code)"
-    ).fetchone()[0]
-    assert codes == 0
+    shared = live_conn.execute(
+        "SELECT set_code, collector_number FROM printings"
+        " GROUP BY set_code, collector_number HAVING count(*) > 1 LIMIT 10"
+    ).fetchall()
+    assert shared == []  # also enforced by a unique index; this states the data assumption
+    with_capitals = live_conn.execute(
+        "SELECT DISTINCT set_code FROM printings WHERE set_code <> lower(set_code) LIMIT 10"
+    ).fetchall()
+    assert with_capitals == []
 
 
 # --- validator assumptions -------------------------------------------------------------
@@ -260,7 +261,7 @@ def test_api_reports_the_live_card_count(live_conn, monkeypatch):
         stats = client.get("/api/cards/stats").json()
         sol = client.get("/api/cards", params={"q": "Sol Ring", "format": "commander"}).json()
     db.close_pool()
-    assert stats["cards"] == live_conn.execute("SELECT count(*) FROM cards").fetchone()[0]
+    assert stats["cards"] == count(live_conn, "cards")
     assert sol["cards"][0]["name"] == "Sol Ring"
 
 
@@ -330,13 +331,8 @@ def test_search_is_fast_on_the_full_table(live_conn):
 
 def test_browse_views_match_the_tables(live_conn):
     """The sync rebuilds them every run; stale or missing views would show wrong results."""
-    counts = live_conn.execute(
-        """
-        SELECT (SELECT count(*) FROM cards), (SELECT count(*) FROM browse_cards),
-               (SELECT count(*) FROM printings), (SELECT count(*) FROM browse_printings)
-        """
-    ).fetchone()
-    assert counts[0] == counts[1] and counts[2] == counts[3], counts
+    assert count(live_conn, "browse_cards") == count(live_conn, "cards")
+    assert count(live_conn, "browse_printings") == count(live_conn, "printings")
 
 
 def test_the_sets_tell_releases_from_what_comes_beside_them(live_conn):
@@ -349,18 +345,18 @@ def test_the_sets_tell_releases_from_what_comes_beside_them(live_conn):
     if not kinds:
         pytest.skip("no sets yet: apply db/schema.sql, then run the sync")
     assert kinds == {"fra": "(expansion,t)", "mul": "(masterpiece,f)", "cmm": "(masters,t)"}
-    without = live_conn.execute(
+    (printed_sets_not_listed,) = live_conn.execute(
         "SELECT count(DISTINCT set_code) FROM printings"
         " WHERE NOT EXISTS (SELECT 1 FROM sets WHERE code = set_code)"
     ).fetchone()
-    assert without[0] <= 3  # a set can be a day ahead of the other file
+    assert printed_sets_not_listed <= 3  # a set can be a day ahead of the other file
 
 
 @pytest.mark.skipif(not os.environ.get("LIVE_DB_REQUIRED"), reason="only right after a sync")
 def test_the_sync_recorded_every_collection(live_conn):
     """A day not recorded can never be filled in, so the daily job fails if one is missing.
     A collection started since the sync is left out."""
-    missing = live_conn.execute(
+    (collections_not_recorded,) = live_conn.execute(
         """
         SELECT count(*) FROM (SELECT user_id FROM inventory_items GROUP BY user_id
                               HAVING min(added_at) < now() - interval '1 hour') AS player
@@ -368,4 +364,4 @@ def test_the_sync_recorded_every_collection(live_conn):
                           AND v.day >= (now() AT TIME ZONE 'utc')::date - 1)
         """
     ).fetchone()
-    assert missing[0] == 0
+    assert collections_not_recorded == 0

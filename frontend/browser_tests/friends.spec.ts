@@ -17,7 +17,7 @@ test("a request is sent, taken back, and refused for a name nobody has", async (
   await expect(page.getByText("Request sent to Ann.")).toBeVisible();
   await expect(field).toHaveValue("");
   await page.getByRole("button", { name: "Cancel Ann" }).click();
-  await expect(page.getByRole("region", { name: "Waiting for an answer" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Waiting for an answer" })).toBeAbsent();
   expect(site.friends.sent).toEqual([]);
 });
 
@@ -32,7 +32,7 @@ test("requests are announced, and accepted or declined", async ({ page, site }) 
   await expect(page.getByRole("region", { name: "Your friends" })).toContainText("Ann");
   await expect(button).toHaveAccessibleName("Friends, 1 waiting for your answer");
   await page.getByRole("button", { name: "Decline Ben" }).click();
-  await expect(page.getByRole("region", { name: "Requests for you" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Requests for you" })).toBeAbsent();
   await expect(button).toHaveAccessibleName("Friends");
   expect(site.friends).toMatchObject({ friends: [{ username: "Ann" }], received: [] });
 });
@@ -61,11 +61,11 @@ test("removing and blocking a friend are asked about first", async ({ page, site
     await page.getByRole("button", { name: what }).click();
     await expect(page.getByRole("button", { name: "Keep" })).toBeVisible();
     await page.getByRole("button", { name: what }).click();
-    await expect(page.getByRole("button", { name: "Keep" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Keep" })).toBeAbsent();
   }
   await expect(page.getByText("Nobody yet.")).toBeVisible();
   await page.getByRole("button", { name: "Unblock Ben" }).click();
-  await expect(page.getByRole("region", { name: "Blocked" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Blocked" })).toBeAbsent();
   expect(site.friends).toEqual({ friends: [], received: [], sent: [], blocked: [] });
 });
 
@@ -79,7 +79,7 @@ test("the address needs a sign-in, and opens the window", async ({ page, site })
   await page.goto("/friends/");
   await expect(page.getByText("Ann", { exact: true })).toBeVisible();
   await signOut(page);
-  await expect(page.getByText("Ann", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Ann", { exact: true })).toBeAbsent();
 });
 
 test("a friend's cards are shown with today's prices, and nothing of what was paid", async ({ page, site }) => {
@@ -107,12 +107,12 @@ test("a friend's cards are shown with today's prices, and nothing of what was pa
   await expect(main.getByRole("columnheader")).toHaveCount(7);
   await expect(main).not.toContainText(/paid|gain|0\.77/i);
   for (const name of ["Select", "Import", "Export", "Delete all"])
-    await expect(main.getByRole("button", { name })).toHaveCount(0);
+    await expect(main.getByRole("button", { name })).toBeAbsent();
 
   await page.getByLabel("Search this collection").fill("bolt");
   await page.getByLabel("Search this collection").press("Enter"); // puts the suggestions away
   await expect(main).toContainText("1 copy found");
-  await expect(main.getByRole("button", { name: "Test Ring" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Test Ring" })).toBeAbsent();
   await page.getByRole("button", { name: /^Clear/ }).click();
   await expect(main.getByRole("button", { name: "Test Ring" })).toBeVisible();
 });
@@ -186,7 +186,7 @@ test("a friend's private collection says so, and closes while it is open", async
   await signIn(page);
   await page.goto("/friends/");
   await expect(page.getByText("Private collection")).toHaveCount(1);
-  await expect(page.getByRole("link", { name: "See the collection of Ann" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "See the collection of Ann" })).toBeAbsent();
   await page.getByRole("link", { name: "See the collection of Ben" }).click();
   await expect(page.getByRole("button", { name: /^Test Ring/ })).toBeVisible();
   site.friends.friends[1]!.private = true; // Ben closes it while the page is open
@@ -204,8 +204,8 @@ test("no switch and no trades are offered until the server has them", async ({ p
   await page.goto("/friends/");
   await page.getByRole("button", { name: "More for Ann" }).click();
   await expect(page.getByRole("button", { name: "Remove Ann" })).toBeVisible();
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /trade/i })).toHaveCount(0);
+  await expect(page.getByRole("checkbox")).toBeAbsent();
+  await expect(page.getByRole("link", { name: /trade/i })).toBeAbsent();
 });
 
 test("the window stays open from page to page, and closes when asked", async ({ page, site }) => {
@@ -228,15 +228,15 @@ test("the window stays open from page to page, and closes when asked", async ({ 
   await expect(page).toHaveURL(/q=bolt/);
 
   await friends.getByLabel("Add a friend").press("Escape");
-  await expect(friends).toHaveCount(0);
+  await expect(friends).toBeAbsent();
   await button.click();
   await friends.getByRole("button", { name: "Close friends" }).click();
-  await expect(friends).toHaveCount(0);
+  await expect(friends).toBeAbsent();
   await expect(button).toBeFocused();
   await button.click();
   await expect(friends).toBeVisible();
   await button.click();
-  await expect(friends).toHaveCount(0);
+  await expect(friends).toBeAbsent();
 });
 
 for (const [size, width] of [["a wide screen", 1280], ["a phone", 360]] as const)
@@ -250,7 +250,7 @@ for (const [size, width] of [["a wide screen", 1280], ["a phone", 360]] as const
     await expect(friends).toBeVisible();
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
-    await expect(friends).toHaveCount(0);
+    await expect(friends).toBeAbsent();
   });
 
 test("the window is moved by its title, and never out of reach", async ({ page }) => {
@@ -290,10 +290,10 @@ test("the window closes with the sign-in", async ({ page, site }) => {
   await expect(page.getByText("Ann", { exact: true })).toBeVisible();
   await signOut(page);
   const friends = page.getByRole("dialog", { name: "Friends" });
-  await expect(friends).toHaveCount(0);
+  await expect(friends).toBeAbsent();
   await signIn(page);
   await expect(page.getByRole("navigation").getByRole("button", { name: "Friends" })).toBeVisible();
-  await expect(friends).toHaveCount(0); // the next player opens their own
+  await expect(friends).toBeAbsent(); // the next player opens their own
 });
 
 test.describe("on a phone", () => {
@@ -308,12 +308,12 @@ test.describe("on a phone", () => {
     await nav.getByRole("button", { name: "Friends" }).click();
     await friends.getByRole("link", { name: "See the collection of Ann" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Ann" })).toBeVisible();
-    await expect(friends).toHaveCount(0);
+    await expect(friends).toBeAbsent();
     await nav.getByRole("link", { name: "Collection" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Collection" })).toBeVisible();
     await nav.getByRole("button", { name: "Friends" }).click();
     await expect(friends).toBeVisible();
     await nav.getByRole("link", { name: "Collection" }).click(); // the page right behind it
-    await expect(friends).toHaveCount(0);
+    await expect(friends).toBeAbsent();
   });
 });

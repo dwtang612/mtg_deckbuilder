@@ -13,6 +13,7 @@ import pytest
 
 from app.ingest.repository import sync_printings, upsert_cards
 from app.ingest.scryfall_mapping import map_card, map_printing
+from tests.readable import count
 from tests.scryfall_samples import SOL_RING, printing
 
 ME = "11111111-1111-4111-8111-111111111111"
@@ -75,7 +76,7 @@ def test_the_app_role_cannot_read_or_change_supabase_users(auth_users):
 
 def test_the_app_role_can_do_its_own_work(auth_users):
     with as_role(auth_users, "mtg_app") as conn:
-        assert conn.execute("SELECT count(*) FROM inventory_items").fetchone()[0] == 2
+        assert count(conn, "inventory_items") == 2
         # the ingest sync stages rows in a temporary table: that must work as mtg_app too
         stats = sync_printings(conn, [map_printing(printing(SOL_RING, "cmm", "400"))], 0)
         assert stats.inserted == 1 and stats.kept_owned == 1  # owned C21 kept
@@ -83,8 +84,10 @@ def test_the_app_role_can_do_its_own_work(auth_users):
 
 def test_delete_account_removes_only_that_user_and_their_sessions(auth_users):
     with as_role(auth_users, "mtg_app") as conn:
-        row = conn.execute("SELECT * FROM app_private.delete_account(%s)", (ME,)).fetchone()
-    assert row == (1, True)
+        sql = "SELECT * FROM app_private.delete_account(%s)"
+        deleted_entries, account_deleted = conn.execute(sql, (ME,)).fetchone()
+    assert deleted_entries == 1
+    assert account_deleted is True
     assert users(auth_users) == {YOU}
     left = auth_users.execute("SELECT user_id::text FROM inventory_items").fetchall()
     assert left == [(YOU,)]
@@ -95,8 +98,10 @@ def test_delete_account_removes_only_that_user_and_their_sessions(auth_users):
 def test_deleting_an_unknown_or_gone_account_is_harmless(auth_users):
     gone = "33333333-3333-4333-8333-333333333333"
     with as_role(auth_users, "mtg_app") as conn:
-        row = conn.execute("SELECT * FROM app_private.delete_account(%s)", (gone,)).fetchone()
-    assert row == (0, False)
+        sql = "SELECT * FROM app_private.delete_account(%s)"
+        deleted_entries, account_deleted = conn.execute(sql, (gone,)).fetchone()
+    assert deleted_entries == 0
+    assert account_deleted is False
     assert users(auth_users) == {ME, YOU}
 
 
@@ -115,10 +120,11 @@ def test_no_other_role_may_call_the_function(auth_users):
 
 def test_the_function_cannot_be_hijacked_through_search_path(auth_users):
     """A caller's own objects named like ours must not run with the owner's rights."""
-    config = auth_users.execute(
+    settings, runs_as_its_owner = auth_users.execute(
         "SELECT proconfig, prosecdef FROM pg_proc WHERE proname = 'delete_account'"
     ).fetchone()
-    assert config == (["search_path=pg_catalog, pg_temp"], True)
+    assert settings == ["search_path=pg_catalog, pg_temp"]
+    assert runs_as_its_owner is True
 
 
 def test_row_level_security_hides_everything_from_roles_without_a_policy(auth_users):
@@ -126,13 +132,13 @@ def test_row_level_security_hides_everything_from_roles_without_a_policy(auth_us
     auth_users.execute("GRANT SELECT ON cards, inventory_items TO mtg_outsider")
     try:
         with as_role(auth_users, "mtg_outsider") as conn:
-            assert conn.execute("SELECT count(*) FROM cards").fetchone()[0] == 0
-            assert conn.execute("SELECT count(*) FROM inventory_items").fetchone()[0] == 0
+            assert count(conn, "cards") == 0
+            assert count(conn, "inventory_items") == 0
         with as_role(auth_users, "mtg_app") as conn:
-            assert conn.execute("SELECT count(*) FROM cards").fetchone()[0] == 1
-            assert conn.execute("SELECT count(*) FROM inventory_items").fetchone()[0] == 2
+            assert count(conn, "cards") == 1
+            assert count(conn, "inventory_items") == 2
             conn.execute("INSERT INTO sets VALUES ('x', 'X', 'core', NULL, NULL, false, NULL)")
-            assert conn.execute("SELECT count(*) FROM sets").fetchone()[0] == 1
+            assert count(conn, "sets") == 1
     finally:
         auth_users.execute("REVOKE SELECT ON cards, inventory_items FROM mtg_outsider")
 
@@ -140,8 +146,8 @@ def test_row_level_security_hides_everything_from_roles_without_a_policy(auth_us
 def test_the_app_role_can_refresh_and_read_the_browse_views(auth_users):
     with as_role(auth_users, "mtg_app") as conn:
         conn.execute("SELECT app_private.refresh_browse()")
-        assert conn.execute("SELECT count(*) FROM browse_cards").fetchone()[0] == 1
-        assert conn.execute("SELECT count(*) FROM browse_printings").fetchone()[0] == 1
+        assert count(conn, "browse_cards") == 1
+        assert count(conn, "browse_printings") == 1
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("REFRESH MATERIALIZED VIEW browse_cards")  # only through the function
 
@@ -153,10 +159,11 @@ def test_no_other_role_may_refresh_or_read_the_browse_views(auth_users):
     with as_role(auth_users, "mtg_outsider") as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("SELECT count(*) FROM browse_cards")
-    config = auth_users.execute(
+    settings, runs_as_its_owner = auth_users.execute(
         "SELECT proconfig, prosecdef FROM pg_proc WHERE proname = 'refresh_browse'"
     ).fetchone()
-    assert config == (["search_path=pg_catalog, pg_temp"], True)
+    assert settings == ["search_path=pg_catalog, pg_temp"]
+    assert runs_as_its_owner is True
 
 
 def test_the_app_role_records_legality_changes_but_cannot_rewrite_them(auth_users):
@@ -164,7 +171,7 @@ def test_the_app_role_records_legality_changes_but_cannot_rewrite_them(auth_user
         conn.execute(
             "UPDATE cards SET legalities = jsonb_set(legalities, '{commander}', '\"banned\"')"
         )
-        assert conn.execute("SELECT count(*) FROM legality_changes").fetchone()[0] == 1
+        assert count(conn, "legality_changes") == 1
         for sql in (
             "UPDATE legality_changes SET new_status = 'legal'",
             "DELETE FROM legality_changes",
@@ -198,7 +205,7 @@ def test_the_app_role_changes_usernames_but_not_whose_they_are(auth_users):
     try:
         with as_role(auth_users, "mtg_outsider") as conn:  # row-level security: no policy
             for table in ("players", "friendships", "blocks", "trades"):
-                assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+                assert count(conn, table) == 0
     finally:
         auth_users.execute(
             "REVOKE SELECT ON players, friendships, blocks, trades FROM mtg_outsider"
@@ -212,6 +219,6 @@ def test_other_roles_see_no_legality_history(auth_users):
     auth_users.execute("GRANT SELECT ON legality_changes TO mtg_outsider")
     try:
         with as_role(auth_users, "mtg_outsider") as conn:  # row-level security: no policy
-            assert conn.execute("SELECT count(*) FROM legality_changes").fetchone()[0] == 0
+            assert count(conn, "legality_changes") == 0
     finally:
         auth_users.execute("REVOKE SELECT ON legality_changes FROM mtg_outsider")

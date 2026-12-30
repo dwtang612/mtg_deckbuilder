@@ -2,7 +2,14 @@
 // browser, so nothing leaves the machine and no account or secret is needed. Their answers use
 // the site's own types: if those change, this file stops compiling until it matches.
 import { createHash } from "node:crypto";
-import { test as base, expect, type Page, type Request, type Route } from "@playwright/test";
+import {
+  test as base,
+  expect as playwrightExpect,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+} from "@playwright/test";
 import type {
   Card,
   CollectionPage,
@@ -838,6 +845,24 @@ export async function signedOut(page: Page): Promise<void> {
   await expect(nav.getByRole("link", { name: "Sign in" })).toBeVisible();
 }
 
+/** Playwright's own checks, and `toBeAbsent`: waits until nothing on the page matches, however many
+ *  did. It says so in words, where a count of 0 would leave the reader to work out what that means. */
+export const expect = playwrightExpect.extend({
+  async toBeAbsent(locator: Locator) {
+    const found = await playwrightExpect(locator)
+      .toHaveCount(0)
+      .then(
+        () => 0,
+        () => locator.count(),
+      );
+    return {
+      name: "toBeAbsent",
+      pass: found === 0,
+      message: () => `Expected nothing on the page to match ${locator}, but ${found} did.`,
+    };
+  },
+});
+
 /** Nothing sticks out sideways, once the lettering that decides the widths has loaded. */
 export async function expectFits(page: Page, what?: string): Promise<void> {
   await page.evaluate(async () => void (await document.fonts.ready));
@@ -918,4 +943,3 @@ export const test = base.extend<{ site: StandIns; allowErrors: boolean }>({
     { auto: true },
   ],
 });
-export { expect };

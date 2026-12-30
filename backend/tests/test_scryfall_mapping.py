@@ -133,10 +133,16 @@ def test_reversible_printing_counts_for_price():
 def test_map_printing_keeps_identity_prices_and_images():
     row = map_printing(printing(SOL_RING, "C21", "263", prices={"usd": "1.49", "usd_foil": "4.00"}))
     assert row.oracle_id == SOL_RING["oracle_id"]
-    assert (row.set_code, row.set_name, row.collector_number) == ("c21", "C21 Set", "263")
-    assert (row.lang, row.released_at, row.rarity) == ("en", "2021-04-23", "uncommon")
+    assert row.set_code == "c21"
+    assert row.set_name == "C21 Set"
+    assert row.collector_number == "263"
+    assert row.lang == "en"
+    assert row.released_at == "2021-04-23"
+    assert row.rarity == "uncommon"
     assert row.finishes == ("nonfoil", "foil")
-    assert (row.usd, row.usd_foil, row.usd_etched) == (Decimal("1.49"), Decimal("4.00"), None)
+    assert row.usd == Decimal("1.49")
+    assert row.usd_foil == Decimal("4.00")
+    assert row.usd_etched is None
     assert set(row.image_uris) == {"small", "normal", "large", "art_crop"}  # no png, no crops
 
 

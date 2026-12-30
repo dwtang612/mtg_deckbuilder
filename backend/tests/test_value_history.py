@@ -14,6 +14,7 @@ from app.ingest.repository import sync_printings, upsert_cards
 from app.ingest.scryfall_mapping import map_card, map_printing
 from app.ingest.value_history import record_history
 from app.services.inventory import list_collection
+from tests.readable import Script, value
 from tests.scryfall_samples import DELVER, SOL_RING, printing
 from tests.test_ingest_cli import cli  # noqa: F401 (a fixture)
 
@@ -66,7 +67,8 @@ def owned(conn):
 
 def test_the_saved_day_is_what_the_collection_page_shows(owned, db_url):
     stats = record_history(owned, MONDAY)
-    assert (stats.collections, stats.prices) == (2, 2)
+    assert stats.collections == 2
+    assert stats.prices == 2
     with psycopg.connect(db_url, row_factory=dict_row) as reader:
         for user in (ME, YOU):
             shown = list_collection(reader, user, q=None, limit=10, offset=0)["totals"]
@@ -78,8 +80,11 @@ def test_the_saved_day_is_what_the_collection_page_shows(owned, db_url):
     mine = values(owned, ME)[MONDAY]
     # 3 x 1.50 + 4.00 + 5 x 0.80; the unpriced card is counted as such, never as $0 of gain.
     # They cost 1.40 (one from a pack), 0.40 and 6.00
-    assert (mine["value_usd"], mine["gain_usd"]) == (Decimal("12.50"), Decimal("4.70"))
-    assert (mine["copies"], mine["cards"], mine["unpriced_entries"]) == (11, 2, 1)
+    assert mine["value_usd"] == Decimal("12.50")
+    assert mine["gain_usd"] == Decimal("4.70")
+    assert mine["copies"] == 11
+    assert mine["cards"] == 2
+    assert mine["unpriced_entries"] == 1
     assert values(owned, YOU)[MONDAY]["gain_usd"] == Decimal("0.40")
 
 
@@ -107,8 +112,12 @@ def test_an_emptied_collection_is_recorded_as_zero_not_as_a_missing_day(owned):
     owned.execute("DELETE FROM inventory_items WHERE user_id = %s", (ME,))
     record_history(owned, MONDAY + timedelta(days=1))
     empty = values(owned, ME)[MONDAY + timedelta(days=1)]
-    assert (empty["value_usd"], empty["copies"], empty["cards"]) == (0, 0, 0)
-    assert (empty["unpriced_entries"], empty["gain_copies"], empty["gain_usd"]) == (0, 0, None)
+    assert empty["value_usd"] == 0
+    assert empty["copies"] == 0
+    assert empty["cards"] == 0
+    assert empty["unpriced_entries"] == 0
+    assert empty["gain_copies"] == 0
+    assert empty["gain_usd"] is None
 
 
 def test_prices_are_saved_once_a_week_for_owned_cards_with_a_price(owned):
@@ -186,7 +195,7 @@ def test_the_app_role_records_but_cannot_delete_a_players_history(owned):
 
 @pytest.mark.parametrize("situation", ["new file", "unchanged file", "failed download"])
 def test_every_run_of_the_sync_records_the_day(cli, conn, situation):  # noqa: F811
-    assert cli.run() == 0
+    assert cli.run() == Script.SUCCEEDED
     ring = conn.execute("SELECT scryfall_id FROM printings WHERE set_code = 'cmm'").fetchone()[0]
     own(conn, ME, {"id": ring}, 2)
     cli.scryfall.fail_oracle = situation == "failed download"
@@ -202,5 +211,5 @@ def test_a_failure_to_record_fails_the_run(cli, conn, monkeypatch, ingest_script
         raise RuntimeError("no")
 
     monkeypatch.setattr(ingest_script, "record_history", broken)
-    assert cli.run() == 1  # so the daily job emails
-    assert conn.execute("SELECT status FROM sync_runs").fetchone()[0] == "success"
+    assert cli.run() == Script.FAILED  # so the daily job emails
+    assert value(conn, "SELECT status FROM sync_runs") == "success"

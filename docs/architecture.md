@@ -1290,6 +1290,10 @@ thin lines before boxes. Card art is never cropped, tinted or covered where the 
   the database are the real code: `backend/tests/trade_server.py` serves it as `mtg_app` from
   `mtg_two_players_test`, a database it makes anew each time and only on this machine. It runs with the real
   date, since the API's clock cannot be fixed from a browser, so it checks no dates.
+- **Readable tests** (Dennis, 2026-12-30): an assertion says what it means without a key. One value to a line, by
+  name; yes-or-no answers are `True` and `False` (`toBe(true)`), never 1 and 0; a number is compared only where it is
+  really a count or an amount. `backend/tests/readable.py` has the words for the rest: `Script.FAILED` for an
+  exit code, `count(conn, "players")`, `Paid(copies=2, ...)`. On the site, `toBeAbsent()` for what must not be there.
 - **Steady tests** (Dennis, 2026-12-23: "as deterministic as possible"). The same code must give the
   same answer on any machine and any day:
   - The clock is fixed: browser tests take place on `NOW` (`stand_ins.ts`), dashboard API tests on

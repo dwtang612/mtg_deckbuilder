@@ -19,8 +19,8 @@ describe("releases", () => {
       expect(new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10)).toBe(day);
       expect(title).toBeTruthy();
       const groups = GROUPS.map(([group]) => changes[group]).filter((group) => group !== undefined);
-      expect(groups.length).toBeGreaterThan(0);
-      for (const group of groups) expect(group.length).toBeGreaterThan(0); // no empty heading
+      expect(groups).not.toEqual([]);
+      for (const group of groups) expect(group, `an empty heading in ${version}`).not.toEqual([]);
       const [, , fix] = version.split(".");
       if (fix !== "0") expect(changes.added).toBeUndefined(); // something new is a middle number
       const older = RELEASES[i + 1];

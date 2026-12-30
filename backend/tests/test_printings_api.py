@@ -45,7 +45,8 @@ def test_lookup_by_code_is_case_insensitive_on_the_set(client):
 
 def test_lookup_handles_unusual_collector_numbers(client):
     body = client.get("/api/printings", params={"set": "isd", "number": "51★"}).json()
-    assert (body["name"], body["lang"]) == ("Delver of Secrets // Insectile Aberration", "ja")
+    assert body["name"] == "Delver of Secrets // Insectile Aberration"
+    assert body["lang"] == "ja"
     assert len(body["images"]) == 2  # one per face
 
 
@@ -181,7 +182,8 @@ def test_unknown_rarity_is_422_without_echoing_it(client):
 )
 def test_total_is_right_whether_or_not_the_page_is_full(client, limit, offset, rows):
     body = client.get("/api/cards/printings", params={"limit": limit, "offset": offset}).json()
-    assert (body["total"], len(body["printings"])) == (4, rows)
+    assert body["total"] == 4
+    assert len(body["printings"]) == rows
 
 
 # (set code, number, set name, rarity), in no useful order

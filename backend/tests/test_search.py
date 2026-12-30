@@ -7,6 +7,7 @@ import pytest
 from app.ingest.repository import upsert_cards
 from app.ingest.scryfall_mapping import map_card
 from app.services.search import SearchError, SearchFilters, search_cards
+from tests.readable import count
 from tests.scryfall_samples import DELVER, FIRE_ICE, SOL_RING, sample
 
 SOL, DELVER_NAME, FIRE = "Sol Ring", "Delver of Secrets // Insectile Aberration", "Fire // Ice"
@@ -94,7 +95,7 @@ def test_whitespace_is_collapsed(db):
 
 def test_sql_injection_in_the_query_is_just_text(db):
     assert search_cards(db, "'; DROP TABLE cards; --") == []
-    assert db.execute("SELECT count(*) FROM cards").fetchone()[0] == 7
+    assert count(db, "cards") == 7
 
 
 # --- filters ---------------------------------------------------------------------------
@@ -135,11 +136,9 @@ def test_k_limits_results(db):
 
 def test_hit_fields(db):
     [murder] = search_cards(db, '"destroy target creature"')
-    assert (murder.oracle_id, murder.price_usd, murder.edhrec_rank) == (
-        MURDER["oracle_id"],
-        0.25,
-        300,
-    )
+    assert murder.oracle_id == MURDER["oracle_id"]
+    assert murder.price_usd == 0.25
+    assert murder.edhrec_rank == 300
     assert murder.color_identity == ("B",)
     assert murder.oracle_text == "Destroy target creature."
 

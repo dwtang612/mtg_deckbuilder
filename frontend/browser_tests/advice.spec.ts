@@ -14,7 +14,7 @@ async function openDeck(page: Page) {
 test("a review runs on the player's key, and is kept with the deck", async ({ page, site }) => {
   const advice = await openDeck(page);
   await expect(advice).toContainText("never stored there");
-  await expect(advice.getByRole("button", { name: "Review this deck" })).toHaveCount(0);
+  await expect(advice.getByRole("button", { name: "Review this deck" })).toBeAbsent();
   await advice.getByLabel("Anthropic API key").fill("sk-proj-some-other-company");
   await advice.getByRole("button", { name: "Save key" }).click();
   await expect(advice.getByRole("alert")).toContainText("start with sk-ant-");
@@ -37,7 +37,7 @@ test("a review runs on the player's key, and is kept with the deck", async ({ pa
   await page.reload();
   await expect(review).toContainText("A small deck with one good ring.");
   await page.getByLabel("Decklist").fill("1 Test Ring");
-  await expect(advice).toHaveCount(0); // it was about another list
+  await expect(advice).toBeAbsent(); // it was about another list
   await page.getByLabel("Decklist").fill("1 Test Ring\n3 Test Bolt");
   await expect(review).toBeVisible();
   expect(site.aiRequests).toHaveLength(1); // the player paid once
