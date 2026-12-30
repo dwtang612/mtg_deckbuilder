@@ -78,8 +78,9 @@ test("a card slides up from the bottom with its button in reach", async ({ page,
   const add = dialog.getByRole("button", { name: "Add to collection" });
   await expect(add).toBeInViewport({ ratio: 1 });
   const sheet = (await dialog.boundingBox())!;
-  // The page's own width: on Linux, Chrome's scrollbar takes some of the screen's.
-  const width = await page.evaluate(() => document.documentElement.clientWidth);
+  // As wide as the page itself, which leaves room for a scrollbar on Linux (scrollbar-gutter in
+  // globals.css). clientWidth would not do: it counts that room while no scrollbar is drawn.
+  const width = await page.evaluate(() => Math.round(document.documentElement.getBoundingClientRect().width));
   expect([Math.round(sheet.x), Math.round(sheet.width), Math.round(sheet.y + sheet.height)]).toEqual([0, width, 844]);
   await add.click();
   await expect(dialog.getByText("Added 1 copy. You now own 1 of this version.")).toBeInViewport();
